@@ -81,8 +81,12 @@ multiplatform and fast. Qt 6.8+ (QML), C++23, Linux and Windows.
 
 * While working, run only the tests of the area changed, with `--gtest_filter`. Run the whole
   suite once at the end. Run sanitizers before committing substantial changes or merging
-  to `main`, or when investigating a specific memory/lifetime concern. Do not rerun them
-  for routine UI iterations.
+  to `main`, or when investigating a specific memory/lifetime concern, in a build folder of
+  their own; not for routine UI iterations:
+
+      cmake -S . -B build-asan -G Ninja -DCMAKE_BUILD_TYPE=Debug \
+          -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer"
+      cmake --build build-asan && ctest --test-dir build-asan -j8
 * UI tests must run offscreen, or they open windows on the desktop:
 
       QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
@@ -132,23 +136,15 @@ multiplatform and fast. Qt 6.8+ (QML), C++23, Linux and Windows.
 * A new library needs asking first. On Windows it goes in `conanfile.txt`; Linux uses the
   system's packages.
 
-## Rules for git
-
-* Use `--no-ff` when merging larger feature branches
-* Small changes, bugfixes allowed on main
-
 ## How to work
 
 * Design before code for anything larger than a fix: say what will be added and where it fits,
   and wait for agreement.
 * Small changes, one topic each, that can be read in one sitting.
-* Small changes are committed on `main`. Only a feature of several commits gets a branch,
-  from `main`: it is merged with a merge commit (`--no-ff`), named for what it brings, and
-  deleted at once, so that branches do not pile up.
+* Small changes and bug fixes are committed on `main`. Only a feature of several commits gets
+  a branch, from `main`: it is merged with a merge commit (`--no-ff`), named for what it
+  brings, and deleted at once, so that branches do not pile up.
 * Commit only when asked, one topic per commit, files named one by one. Never push or merge
   unasked.
 * Say before opening a window on the real desktop.
 
-## Not wanted
-
-* A slideshow.
