@@ -1464,7 +1464,6 @@ TEST(Keys, TheTreeMovesBetweenFoldersAsAFileManagerDoes) {
     const QString root = f.dir.path();
     auto* tree = qobject_cast<QQuickItem*>(f.find(QStringLiteral("folderTree")));
     ASSERT_NE(tree, nullptr);
-    tree->forceActiveFocus();
     const auto key = [&](Qt::Key k, const QString& expected) {
         QTest::keyClick(f.window, k);
         return waitUntil([&] { return f.context->directory() == expected; });
@@ -1483,7 +1482,17 @@ TEST(Keys, TheTreeMovesBetweenFoldersAsAFileManagerDoes) {
     };
     const QString one = root + QStringLiteral("/one");
     // The model lists folders in the background.
-    ASSERT_TRUE(waitUntil([&] { return isExpanded(root) && rowOf(one) > rowOf(root) && rowOf(root + QStringLiteral("/two")) > rowOf(one); }));
+    // And the tree active, having revealed the folder: it does so only after the window's first
+    // frame, which may come after the rows are listed, and would then unfold the folder moved
+    // to. And its row count caught up with them, which the keys go by. Focused only now, as
+    // while the test waits, the window's start focuses the page.
+    const QString two = root + QStringLiteral("/two");
+    ASSERT_TRUE(waitUntil([&] {
+        return tree->property("active").toBool() && tree->property("revealedPath").toString() == root
+                && isExpanded(root) && rowOf(one) > rowOf(root) && rowOf(two) > rowOf(one)
+                && tree->property("rows").toInt() > rowOf(two);
+    }));
+    tree->forceActiveFocus();
     EXPECT_TRUE(key(Qt::Key_Down, one));
     EXPECT_FALSE(isExpanded(one)) << "moving does not unfold";
     EXPECT_TRUE(key(Qt::Key_Down, root + QStringLiteral("/two"))) << "so the next is beside it, not in it";
