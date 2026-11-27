@@ -8,6 +8,7 @@
 #include "ui/preferences.h"
 #include "ui/theme_palette.h"
 #include "ui/themed_icon.h"
+#include "ui/preference_bindings.h"
 #include "ui/settings_draft.h"
 #include "ui/thumbnail_store.h"
 #include "core/thumbnail_cache.h"
@@ -16,7 +17,8 @@ namespace {
 struct AppearanceFixture : testing::Test {
     QTemporaryDir dir;
     iv::Preferences preferences{dir.filePath("preferences.ini")};
-    iv::ThemePalette theme{preferences};
+    iv::ThemePalette theme{iv::PaletteChoices{}};
+    const bool themeBound = (iv::bindThemeToPreferences(theme, preferences), true);
     iv::AppearanceDraft draft{preferences, theme};
     ~AppearanceFixture() override {
         draft.cancel();
@@ -126,7 +128,8 @@ namespace {
 struct SettingsDraftFixture : testing::Test {
     QTemporaryDir dir;
     iv::Preferences preferences{dir.filePath("settings.ini")};
-    iv::ThemePalette theme{preferences};
+    iv::ThemePalette theme{iv::PaletteChoices{}};
+    const bool themeBound = (iv::bindThemeToPreferences(theme, preferences), true);
     iv::SettingsDraft draft{preferences, theme};
     ~SettingsDraftFixture() override {
         draft.cancel();

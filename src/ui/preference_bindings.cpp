@@ -6,11 +6,24 @@
 
 #include "ui/color_settings.h"
 #include "ui/preferences.h"
+#include "ui/theme_palette.h"
 #include "ui/thumbnail_provider.h"
 
 namespace iv {
 
+void bindThemeToPreferences(ThemePalette& theme, Preferences& preferences) {
+    const auto feed = [&preferences, &theme] {
+        theme.setChoices({.hue = preferences.hue(), .accentChroma = preferences.accentChroma(), .surfaceChroma = preferences.surfaceChroma()});
+    };
+    QObject::connect(&preferences, &Preferences::hueChanged, &theme, feed);
+    QObject::connect(&preferences, &Preferences::accentChromaChanged, &theme, feed);
+    QObject::connect(&preferences, &Preferences::surfaceChromaChanged, &theme, feed);
+    feed();
+}
+
 void bindToPreferences(Preferences& preferences) {
+    bindThemeToPreferences(*ThemePalette::instance(), preferences);
+
     auto* color = ColorSettings::instance();
     const auto feedColor = [&preferences, color] {
         color->setEnabled(preferences.colorManaged());

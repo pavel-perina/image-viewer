@@ -4,15 +4,12 @@
 #include <QGuiApplication>
 #include <QJSEngine>
 
-#include "ui/preferences.h"
 #include "core/palette.h"
 
 namespace iv {
 
-ThemePalette::ThemePalette(QObject* parent) : ThemePalette(*Preferences::instance(), parent) {}
-
 ThemePalette* ThemePalette::instance() {
-    static auto* theme = new ThemePalette(QCoreApplication::instance());
+    static auto* theme = new ThemePalette(PaletteChoices{}, QCoreApplication::instance());
     return theme;
 }
 
@@ -32,27 +29,37 @@ void ThemePalette::clearPreview() {
     update();
 }
 
-ThemePalette::ThemePalette(Preferences& preferences, QObject* parent) : QObject(parent), m_preferences(&preferences) {
-    connect(&preferences, &Preferences::hueChanged, this, &ThemePalette::update);
-    connect(&preferences, &Preferences::accentChromaChanged, this, &ThemePalette::update);
-    connect(&preferences, &Preferences::surfaceChromaChanged, this, &ThemePalette::update);
+ThemePalette::ThemePalette(const PaletteChoices& choices, QObject* parent) : QObject(parent), m_choices(choices) { update(); }
+
+double ThemePalette::hue() const { return m_preview ? m_preview->hue : m_choices.hue; }
+double ThemePalette::accentChroma() const { return m_preview ? m_preview->accentChroma : m_choices.accentChroma; }
+double ThemePalette::surfaceChroma() const { return m_preview ? m_preview->surfaceChroma : m_choices.surfaceChroma; }
+
+void ThemePalette::setChoices(const PaletteChoices& choices) {
+    if (choices.hue == m_choices.hue && choices.accentChroma == m_choices.accentChroma
+        && choices.surfaceChroma == m_choices.surfaceChroma) {
+        return;
+    }
+    m_choices = choices;
     update();
 }
 
-double ThemePalette::hue() const { return m_preview ? m_preview->hue : m_preferences->hue(); }
-double ThemePalette::accentChroma() const { return m_preview ? m_preview->accentChroma : m_preferences->accentChroma(); }
-double ThemePalette::surfaceChroma() const { return m_preview ? m_preview->surfaceChroma : m_preferences->surfaceChroma(); }
-
 void ThemePalette::setHue(double hue) {
-    m_preferences->setHue(hue);
+    PaletteChoices next = m_choices;
+    next.hue = hue;
+    setChoices(next);
 }
 
 void ThemePalette::setAccentChroma(double chroma) {
-    m_preferences->setAccentChroma(chroma);
+    PaletteChoices next = m_choices;
+    next.accentChroma = chroma;
+    setChoices(next);
 }
 
 void ThemePalette::setSurfaceChroma(double chroma) {
-    m_preferences->setSurfaceChroma(chroma);
+    PaletteChoices next = m_choices;
+    next.surfaceChroma = chroma;
+    setChoices(next);
 }
 
 void ThemePalette::update() {

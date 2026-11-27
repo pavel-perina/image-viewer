@@ -1541,8 +1541,14 @@ The About dialog shows `git describe --tags --dirty --always` and the time of th
   `InfoPanel/{panelPinned,panelAnimated,logScale,fitRange}`. These are preferences, not
   a second copy of the state of the current folder, zoom or edit document.
 * Theme choices were not persisted before: new `Appearance/{hue,accentChroma,surfaceChroma}`
-  keys default to 150 degrees, 0.075 and 0. `ThemePalette` derives colours from this owner;
-  its existing setters forward there. `ColorSettings` retains profile validation and the
+  keys default to 150 degrees, 0.075 and 0. `ThemePalette` derives colours from the choices
+  it is given and saves nothing: the program feeds it from `Preferences` at start and on every
+  change (`bindThemeToPreferences`, part of `bindToPreferences`), so that it, and `Theme` with
+  it, can go in the kit library, which has no `Preferences`. A preview (the Settings dialog's,
+  while the palette is edited) shows over the choices given and leaves them as they are, so a
+  change saved meanwhile shows once the preview ends. It has no default constructor, as QML
+  would use one to make a palette per engine instead of asking `create()` for the shared one.
+  `ColorSettings` retains profile validation and the
   thread-safe rendering target, and reads and writes no settings at all: the program feeds
   it from `Preferences` at start and on every change (`bindToPreferences`, in
   `preference_bindings`), so that it, and what uses it (`BrowseContext`, `ImageView`, the

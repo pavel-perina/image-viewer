@@ -4,6 +4,7 @@
 #include <limits>
 #include <future>
 
+#include "ui/preference_bindings.h"
 #include "ui/preferences.h"
 #include "ui/theme_palette.h"
 #include "ui/color_settings.h"
@@ -168,30 +169,58 @@ TEST(ThumbnailProvider, WorkersSeeTheCacheBudgetSet) {
     iv::ThumbnailProvider::setCacheBudget(original);
 }
 
-// Why: ThemePalette applies choices but does not own a second persisted copy.
-// Input: isolated preferences and two consumers; changes through either interface
-// update both consumers immediately and survive reconstruction of Preferences.
-TEST(Preferences, ThemeConsumersFollowTheOwnerInBothDirections) {
+// Why: the palette may be reused without this program's preferences (it goes in the kit), so
+// it works by its own setters and saves nothing; and the program feeds it from Preferences,
+// the one saved owner, in both directions of a change of theirs. Input: isolated preferences
+// and two palettes bound to them. Source of truth: the palettes' choices and colours, and the
+// settings file.
+TEST(Preferences, ThemePalettesFollowThePreferencesAndSaveNothing) {
     QTemporaryDir dir;
     const QString file = dir.filePath("settings.ini");
     {
         iv::Preferences preferences(file);
-        iv::ThemePalette first(preferences);
-        iv::ThemePalette second(preferences);
+        iv::ThemePalette first{iv::PaletteChoices{}};
+        iv::ThemePalette second{iv::PaletteChoices{}};
+        iv::bindThemeToPreferences(first, preferences);
+        iv::bindThemeToPreferences(second, preferences);
         const auto before = first.colours();
         preferences.setHue(250);
         EXPECT_EQ(first.hue(), 250);
         EXPECT_EQ(second.colours(), first.colours());
         EXPECT_NE(first.colours(), before);
+        // Set on one palette alone: it changes, and nothing else does.
         second.setSurfaceChroma(0.02);
-        EXPECT_EQ(preferences.surfaceChroma(), 0.02);
+        EXPECT_EQ(second.surfaceChroma(), 0.02);
+        EXPECT_EQ(preferences.surfaceChroma(), 0);
+        EXPECT_NE(first.colours(), second.colours());
+        // A change of the preferences shows on both again.
+        preferences.setSurfaceChroma(0.01);
         EXPECT_EQ(first.colours(), second.colours());
     }
     iv::Preferences reloaded(file);
     EXPECT_EQ(reloaded.hue(), 250);
-    EXPECT_EQ(reloaded.surfaceChroma(), 0.02);
-    // Restore the application's global palette after exercising an isolated consumer.
-    iv::ThemePalette restore(*iv::Preferences::instance());
+    EXPECT_EQ(reloaded.surfaceChroma(), 0.01);
+    // Isolated palettes also set Qt's application palette; give it the real one back.
+    QGuiApplication::setPalette(iv::ThemePalette::instance()->palette());
+}
+
+// Why: the Settings dialog previews a palette while it is edited (AppearanceDraft), and the
+// palette must show the saved choices again afterwards, including any that changed meanwhile
+// (another window may save them). Input: a preview, a change of the preferences under it, then
+// the preview cleared. Source of truth: the palette's choices.
+TEST(Preferences, ThemePreviewEndsOnTheLatestSavedChoices) {
+    QTemporaryDir dir;
+    iv::Preferences preferences(dir.filePath("settings.ini"));
+    iv::ThemePalette theme{iv::PaletteChoices{}};
+    iv::bindThemeToPreferences(theme, preferences);
+    theme.preview({.hue = 40, .accentChroma = 0.1, .surfaceChroma = 0.02});
+    EXPECT_EQ(theme.hue(), 40);
+    preferences.setHue(230);
+    EXPECT_EQ(theme.hue(), 40) << "the preview stays while it is on";
+    theme.clearPreview();
+    EXPECT_EQ(theme.hue(), 230);
+    EXPECT_EQ(theme.surfaceChroma(), preferences.surfaceChroma());
+    QGuiApplication::setPalette(iv::ThemePalette::instance()->palette());
 }
 
 // Why: the colour target may be reused without this program's preferences, so it must work
