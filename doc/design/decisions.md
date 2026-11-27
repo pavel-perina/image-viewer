@@ -1819,3 +1819,20 @@ The About dialog shows `git describe --tags --dirty --always` and the time of th
   the picture on mid gray without a word, and so will a batch conversion.
 * TIFF is left as it is until a transparent TIFF is met. Its alpha stored multiplied could not
   be divided back exactly in 8 bits.
+
+## What may be reused is kept so by a list and a test
+
+* The UI is in three tiers by what a file may use: the kit (any Qt program: Qt, other kit
+  files, core's small helpers), the reusable parts (any image program: also all of core and
+  other reusable files), and the program itself, which may use anything. The plan and its
+  reasons are in `source-layout-plan.md`.
+* Which files are kit or reusable is a list, `tests/source_tiers.txt`, by file name, and a
+  test reads each listed file's includes and the program's QML types it names and fails on
+  anything above its tier. The tier is not in the folder names: a file becomes reusable by a
+  line in the list, without a move and its rewritten includes, and folders stay named by
+  feature, which rarely changes.
+* The parts read no `Preferences`: the program feeds what they need from it at start and on
+  change, in `bindToPreferences` (the colour target, the thumbnail cache's budget, the
+  palette), or passes it in as a property (hidden folders, through the browsing context).
+* A text check rather than the compiler's: a type named only in a string can fool it, which is
+  accepted for a check that needs no build of its own.

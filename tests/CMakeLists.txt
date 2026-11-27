@@ -32,6 +32,7 @@ add_executable(iv_core_tests
     strip_layout_tests.cpp
     canvas_tests.cpp
     color_choice_tests.cpp
+    source_tier_tests.cpp
     test_exif.cpp
     test_exif.h
     test_jpeg.cpp

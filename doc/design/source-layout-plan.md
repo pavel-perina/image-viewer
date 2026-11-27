@@ -29,16 +29,19 @@ organising principle. `src/kit` is a folder of its own because it is a library o
 
 ### The tier test
 
-* **The list:** `tests/ui/reusable.txt` (or beside the test), one path per line. It starts with
-  what step 1 decouples, perhaps only `FolderTree` and `PathBar`, and grows as files are
-  decoupled.
+* **The list:** `tests/source_tiers.txt`, one file name per line in a `[kit]` and a
+  `[reusable]` section, found wherever it is under `src`, so that moving a file does not
+  change the list. The test is `tests/source_tier_tests.cpp`, in `iv_core_tests` as it needs
+  no Qt. It started (2026-11-28) with every file the audit marks reusable once step 1 was
+  done, and grows as files are decoupled.
 * **C++:** a listed file may include only Qt, the standard library, `core/`, `kit/` and other
   listed files.
 * **QML:** a listed file may name only Qt types, kit types and the types of other listed
   files. The names of the app's types are read from the app's own files (QML file names,
   `QML_ELEMENT` / `QML_NAMED_ELEMENT` / `QML_SINGLETON` classes), so a new app type is
   covered without editing the test.
-* **Kit:** every `#include "core/…"` in `src/kit` is under `core/util/`.
+* **Kit:** every `#include "core/…"` of a kit file is one of core's small helpers (by file
+  name, so it holds before and after core moves into `core/util/`).
 
 A text check, not a compiler, so it can be fooled by a type named in a string; that is
 accepted.
