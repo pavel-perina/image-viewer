@@ -23,7 +23,7 @@ TreeView {
     keyNavigationEnabled: false
     model: DirectoryTreeModel {
         id: treeModel
-        showHidden: Preferences.showHiddenFolders
+        showHidden: tree.context.showHiddenFolders  // the context's switch, so that tree and files agree
     }
 
     // Revealing a folder reads every folder above it through the file system, which takes a

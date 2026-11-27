@@ -24,6 +24,9 @@ DialogWindow {
     property var types: []
     property int typeIndex: 0
     property string acceptText: mode === "save" ? "Save" : "Open"
+    // Whether hidden folders are listed, given by the user of the chooser (the program's
+    // preference), for its tree, path bar and list alike.
+    required property bool showHidden
 
     signal chosen(string path)
     signal cancelled()
@@ -206,7 +209,7 @@ DialogWindow {
 
     BrowseContext {
         id: browse
-        showHiddenFolders: Preferences.showHiddenFolders
+        showHiddenFolders: chooser.showHidden
         // A folder made here is where the user means to save or look next.
         onFolderCreated: (path) => chooser.openFolder(path)
         onOperationFinished: (problems) => {
@@ -239,7 +242,7 @@ DialogWindow {
         id: listing
         path: browse.directory
         showFiles: chooser.mode !== "folder"
-        showHiddenFolders: Preferences.showHiddenFolders
+        showHiddenFolders: browse.showHiddenFolders
         extensions: chooser.mode === "folder" || chooser.typeIndex >= chooser.types.length ? []
                                                                                           : chooser.types[chooser.typeIndex].extensions
     }

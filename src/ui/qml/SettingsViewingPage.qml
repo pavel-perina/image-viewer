@@ -11,6 +11,7 @@ SettingsPage {
         id: profileChooser
         objectName: "settingsProfileChooser"
         title: "Choose Display Profile"
+        showHidden: Preferences.showHiddenFolders
         types: [{label: "ICC profiles", extensions: ["icc", "icm"]}, {label: "All files", extensions: []}]
         onChosen: path => page.draft.chooseProfile(profileChooser.urlOf(path))
     }
@@ -19,6 +20,7 @@ SettingsPage {
         id: tablesChooser
         objectName: "settingsTablesChooser"
         title: "Choose the Folder of Colour Tables"
+        showHidden: Preferences.showHiddenFolders
         mode: "folder"
         onChosen: path => page.draft.chooseColorTablesFolder(tablesChooser.urlOf(path))
     }

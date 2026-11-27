@@ -1742,6 +1742,11 @@ The About dialog shows `git describe --tags --dirty --always` and the time of th
   model has been seen to list it all the same, which does no harm. The thumbnails and the path
   bar work as anywhere. Turning the switch on there reveals the folder in the tree, as the
   tree keeps following the folder it was asked to show.
+* The setting reaches the parts through the browsing context: the tree and the path bar list
+  hidden folders by their context's `showHiddenFolders`, which the program's window sets from
+  the preference, and the file chooser by its `showHidden`, which its users set and which it
+  gives its own context. None of them reads the preference, so they can be reused without it;
+  and a tree and its files cannot disagree, as they go by the same context.
 
 
 ## Transparency

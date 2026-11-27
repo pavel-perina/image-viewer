@@ -918,3 +918,53 @@ TEST(FolderListing, ReadsTheFolderAgainWhenItChanges) {
     touchFile(dir.filePath(QStringLiteral("new.png")));
     EXPECT_TRUE(waitUntil([&] { return listing.count() == 1; }));
 }
+
+// Why: the folder tree, the path bar and the file chooser may be reused without this program's
+// preferences, so they list hidden folders by what they are given: the tree and the path bar by
+// their browsing context's switch, the chooser by its showHidden. Input: the parts made with
+// the switch on while the preference is off, then the switch turned off. The truth is what
+// each part hands to the model that does the listing (that model's own tests cover the rest).
+TEST(BrowseParts, ShowHiddenFoldersByWhatTheyAreGivenNotThePreference) {
+    ASSERT_FALSE(iv::Preferences::instance()->showHiddenFolders());
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.setData(R"(
+        import QtQuick
+        import QtQuick.Controls
+        import ImageViewer
+        ApplicationWindow {
+            width: 400; height: 300
+            property bool hidden: true
+            property alias context: context
+            property alias tree: tree
+            property alias bar: bar
+            property alias chooser: chooser
+            BrowseContext { id: context; showHiddenFolders: hidden }
+            Column {
+                anchors.fill: parent
+                PathBar { id: bar; width: 400; context: context }
+                FolderTree { id: tree; width: 400; height: 200; context: context; active: false }
+            }
+            FileChooser { id: chooser; showHidden: hidden }
+        }
+    )", QUrl());
+    ASSERT_TRUE(component.isReady()) << component.errorString().toStdString();
+    std::unique_ptr<QObject> root(component.create());
+    ASSERT_NE(root, nullptr);
+    auto* tree = root->property("tree").value<QObject*>();
+    auto* bar = root->property("bar").value<QObject*>();
+    auto* chooser = root->property("chooser").value<QObject*>();
+    ASSERT_TRUE(tree && bar && chooser);
+    auto* treeModel = tree->property("model").value<QObject*>();
+    auto* barList = bar->findChild<iv::SubfolderList*>();
+    auto* chooserContext = chooser->findChild<iv::BrowseContext*>();
+    auto* chooserListing = chooser->findChild<iv::FolderListing*>();
+    ASSERT_TRUE(treeModel && barList && chooserContext && chooserListing);
+    const auto shown = [&] {
+        return std::array{treeModel->property("showHidden").toBool(), barList->showHidden(),
+                          chooserContext->showHiddenFolders(), chooserListing->property("showHiddenFolders").toBool()};
+    };
+    EXPECT_EQ(shown(), (std::array{true, true, true, true}));
+    root->setProperty("hidden", false);
+    EXPECT_EQ(shown(), (std::array{false, false, false, false}));
+}

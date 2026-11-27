@@ -204,6 +204,7 @@ ToolPanel {
         id: cubeChooser
         FileChooser {
             title: "Load a Colour Table"
+            showHidden: Preferences.showHiddenFolders
             types: [{ label: "Colour tables", extensions: ["cube"] }, { label: "All files", extensions: [] }]
             onChosen: (path) => {
                 panel.message = panel.view.loadColorCube(urlOf(path))

@@ -506,6 +506,7 @@ Item {
         property int page: 0
         property var edited
         title: "Save As"
+        showHidden: Preferences.showHiddenFolders
         mode: "save"
         types: root.context.saveTypes()
         onChosen: (path) => {
@@ -558,6 +559,7 @@ Item {
         objectName: "folderDialog"
         property bool moving: false
         title: moving ? "Move To" : "Copy To"
+        showHidden: Preferences.showHiddenFolders
         mode: "folder"
         onChosen: (path) => root.transferToChosen(path)
     }

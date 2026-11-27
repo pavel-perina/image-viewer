@@ -677,7 +677,7 @@ struct ChooserFixture {
             ApplicationWindow {
                 width: 1000; height: 700; visible: true
                 property alias chooser: chooser
-                FileChooser { id: chooser }
+                FileChooser { id: chooser; showHidden: false }
             }
         )", QUrl());
         EXPECT_TRUE(component.isReady()) << component.errorString().toStdString();
