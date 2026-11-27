@@ -2,8 +2,9 @@
 
 #include <QQuickStyle>
 
-#include "ui/program_font.h"
+#include "ui/preference_bindings.h"
 #include "ui/preferences.h"
+#include "ui/program_font.h"
 
 Q_IMPORT_QML_PLUGIN(ImageViewerPlugin)
 Q_IMPORT_QML_PLUGIN(ImageViewerStylePlugin)
@@ -37,7 +38,7 @@ int main(int argc, char** argv) {
     const QString organization = QStringLiteral("ImageViewerTests");
 #endif
     QCoreApplication::setOrganizationName(organization);
-    iv::Preferences::instance();  // GUI-thread initialization before thumbnail workers start
+    iv::bindToPreferences(*iv::Preferences::instance());  // as the program does, before thumbnail workers start
     testing::InitGoogleTest(&argc, argv);
     return RUN_ALL_TESTS();
 }

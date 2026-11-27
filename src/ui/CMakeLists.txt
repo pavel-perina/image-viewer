@@ -63,6 +63,8 @@ qt_add_library(iv_ui STATIC
     hidden_folders.h
     program_font.cpp
     program_font.h
+    preference_bindings.cpp
+    preference_bindings.h
     preferences.cpp
     preferences.h
     retired_settings.cpp

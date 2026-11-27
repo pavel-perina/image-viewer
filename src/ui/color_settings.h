@@ -21,7 +21,9 @@ struct DisplayProfileChoice {
 };
 
 // Whether colours are managed and which display they are for. One for the whole application,
-// and read from worker threads, because thumbnails are made there.
+// and read from worker threads, because thumbnails are made there. It keeps no settings of its
+// own: whoever owns the user's choices sets them here (the program does it from Preferences,
+// in bindToPreferences) and saves them.
 class ColorSettings : public QObject {
     Q_OBJECT
     QML_ELEMENT
@@ -49,18 +51,19 @@ public:
     // Returns what is wrong with the file, or nothing if it is now in use.
     Q_INVOKABLE QString useDisplayProfile(const QUrl& file);
     Q_INVOKABLE void useSrgbDisplay();
+    // Reads the profile now, on the calling thread; sRGB, with a warning, if it cannot be used.
+    // Nothing happens for the path already in use, even if it failed then.
+    void setDisplayProfilePath(const QString& path);
 
 signals:
     void changed();
 
 private:
-    ColorSettings();
-    void refreshPreferences();
+    ColorSettings() = default;
     void publish(ColorTarget target, const QString& name);
 
     QString m_name;
     QString m_profilePath;
-    bool m_settingProfile = false;
 };
 
 }  // namespace iv

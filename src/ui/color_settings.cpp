@@ -3,7 +3,6 @@
 #include <QFile>
 #include <QJSEngine>
 #include <QQmlEngine>
-#include <QScopedValueRollback>
 #include <QtDebug>
 
 #include <atomic>
@@ -12,8 +11,6 @@
 #include <span>
 #include <string>
 #include <utility>
-
-#include "ui/preferences.h"
 
 namespace iv {
 
@@ -57,35 +54,22 @@ ColorSettings* ColorSettings::create(QQmlEngine*, QJSEngine*) {
     return settings;
 }
 
-ColorSettings::ColorSettings() {
-    auto* preferences = Preferences::instance();
-    connect(preferences, &Preferences::colorManagedChanged, this, &ColorSettings::refreshPreferences);
-    connect(preferences, &Preferences::displayProfileChanged, this, &ColorSettings::refreshPreferences);
-    refreshPreferences();
-}
-
-void ColorSettings::refreshPreferences() {
-    if (m_settingProfile) return;
-    auto* preferences = Preferences::instance();
+void ColorSettings::setDisplayProfilePath(const QString& path) {
+    if (path == m_profilePath) return;
     ColorTarget changedTarget = target();
-    const QString path = preferences->displayProfile();
-    if (changedTarget.enabled == preferences->colorManaged() && path == m_profilePath) return;
-    changedTarget.enabled = preferences->colorManaged();
-    if (path != m_profilePath) {
-        changedTarget.displayProfile.reset();
-        m_name.clear();
-        if (!path.isEmpty()) {
-            LoadedProfile loaded = loadProfile(path);
-            if (loaded.bytes) {
-                changedTarget.displayProfile = std::move(loaded.bytes);
-                m_name = loaded.name;
-            } else {
-                qWarning() << "Using sRGB, because the display profile" << path << "cannot be used:" << loaded.problem;
-            }
+    changedTarget.displayProfile.reset();
+    QString name;
+    if (!path.isEmpty()) {
+        LoadedProfile loaded = loadProfile(path);
+        if (loaded.bytes) {
+            changedTarget.displayProfile = std::move(loaded.bytes);
+            name = loaded.name;
+        } else {
+            qWarning() << "Using sRGB, because the display profile" << path << "cannot be used:" << loaded.problem;
         }
-        m_profilePath = path;
     }
-    publish(std::move(changedTarget), m_name);
+    m_profilePath = path;
+    publish(std::move(changedTarget), name);
 }
 
 ColorTarget ColorSettings::target() {
@@ -98,7 +82,10 @@ int ColorSettings::generation() { return currentGeneration.load(std::memory_orde
 bool ColorSettings::enabled() const { return target().enabled; }
 
 void ColorSettings::setEnabled(bool enabled) {
-    Preferences::instance()->setColorManaged(enabled);
+    ColorTarget changedTarget = target();
+    if (changedTarget.enabled == enabled) return;
+    changedTarget.enabled = enabled;
+    publish(std::move(changedTarget), m_name);
 }
 
 QString ColorSettings::displayProfileName() const { return m_name.isEmpty() ? QStringLiteral("sRGB") : m_name; }
@@ -122,17 +109,11 @@ void ColorSettings::usePreparedDisplayProfile(const DisplayProfileChoice& profil
     if (!profile.bytes || !profile.problem.isEmpty()) return;
     ColorTarget changedTarget = target();
     changedTarget.displayProfile = profile.bytes;
-    {
-        QScopedValueRollback guard(m_settingProfile, true);
-        Preferences::instance()->setDisplayProfile(profile.path);
-    }
     m_profilePath = profile.path;
     publish(std::move(changedTarget), profile.name);
 }
 
-void ColorSettings::useSrgbDisplay() {
-    Preferences::instance()->setDisplayProfile({});
-}
+void ColorSettings::useSrgbDisplay() { setDisplayProfilePath({}); }
 
 void ColorSettings::publish(ColorTarget target, const QString& name) {
     m_name = name;

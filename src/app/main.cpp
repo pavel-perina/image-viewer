@@ -9,9 +9,9 @@
 
 #include "build_info.h"
 #include "ui/app_info.h"
-#include "ui/color_settings.h"
 #include "ui/display_output.h"
 #include "ui/program_font.h"
+#include "ui/preference_bindings.h"
 #include "ui/preferences.h"
 #include "ui/retired_settings.h"
 #include "ui/thumbnail_provider.h"
@@ -40,8 +40,7 @@ int main(int argc, char* argv[]) {
 
     iv::useProgramFont();  // at the size the system asks for
 
-    iv::ColorSettings::instance();  // before anything is decoded, and after the settings have a home
-    iv::Preferences::instance();
+    iv::bindToPreferences(*iv::Preferences::instance());  // before anything is decoded, and after the settings have a home
     {
         QSettings settings;
         iv::forgetRetiredSettings(settings);

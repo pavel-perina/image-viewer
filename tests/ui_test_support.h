@@ -60,6 +60,7 @@
 #include "ui/directory_tree_model.h"
 #include "ui/folder_listing.h"
 #include "ui/folder_lists.h"
+#include "ui/preferences.h"
 #include "ui/key_hold.h"
 #include "ui/key_names.h"
 #include "ui/file_operations.h"
@@ -211,9 +212,12 @@ inline std::shared_ptr<iv::Histogram> emptyHistogram(int bins, bool gray) {
     return histogram;
 }
 
-// Puts settings back for the next test.
+// Puts colour management back for the next test: on, for sRGB, both in the preferences and in
+// the colour target, which a test may have set apart from them.
 struct ColorSettingsGuard {
     ~ColorSettingsGuard() {
+        iv::Preferences::instance()->setColorManaged(true);
+        iv::Preferences::instance()->setDisplayProfile({});
         iv::ColorSettings::instance()->setEnabled(true);
         iv::ColorSettings::instance()->useSrgbDisplay();
     }

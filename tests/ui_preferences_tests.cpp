@@ -183,29 +183,57 @@ TEST(Preferences, ThemeConsumersFollowTheOwnerInBothDirections) {
     iv::ThemePalette restore(*iv::Preferences::instance());
 }
 
-// Why: rendering has a thread-safe colour target, but Preferences must be its only
-// persisted owner. Exercise both the generic preferences API and the validated profile
-// picker, including failure without saving a bad profile.
-TEST(Preferences, ColorBackendFollowsTheOwnerAndProfileValidationKeepsStoredChoice) {
+// Why: the colour target may be reused without this program's preferences, so it must work
+// by its own setters alone and save nothing. Inputs: on/off and a valid, then a missing,
+// display profile. Source of truth: target(), generation() and changed.
+TEST(ColorSettings, ChangesByItsOwnSettersAndSavesNothing) {
     const ColorSettingsGuard guard;
     auto* preferences = iv::Preferences::instance();
     auto* color = iv::ColorSettings::instance();
-    const bool enabled = preferences->colorManaged();
-    preferences->setColorManaged(!enabled);
-    EXPECT_EQ(iv::ColorSettings::target().enabled, !enabled);
-    color->setEnabled(enabled);
-    EXPECT_EQ(preferences->colorManaged(), enabled);
+    int changes = 0;
+    const QMetaObject::Connection counting = QObject::connect(color, &iv::ColorSettings::changed, [&] { ++changes; });
+    const int generation = iv::ColorSettings::generation();
+    color->setEnabled(false);
+    EXPECT_FALSE(iv::ColorSettings::target().enabled);
+    EXPECT_TRUE(preferences->colorManaged());
+    EXPECT_GT(iv::ColorSettings::generation(), generation);
+    EXPECT_EQ(changes, 1);
+    color->setEnabled(false);
+    EXPECT_EQ(changes, 1);  // no change, no signal
     QTemporaryDir dir;
     const QString profile = dir.filePath("display.icc");
     iv::test::writeFile(QFileInfo(profile).filesystemFilePath(), iv::adobeRgbProfile());
     EXPECT_TRUE(color->useDisplayProfile(QUrl::fromLocalFile(profile)).isEmpty());
-    EXPECT_EQ(preferences->displayProfile(), profile);
     EXPECT_EQ(color->displayProfileName(), "Adobe RGB (1998)");
+    EXPECT_TRUE(preferences->displayProfile().isEmpty());
+    // A file that cannot be used is refused and leaves the profile in use.
     EXPECT_FALSE(color->useDisplayProfile(QUrl::fromLocalFile(dir.filePath("missing.icc"))).isEmpty());
-    EXPECT_EQ(preferences->displayProfile(), profile);
-    preferences->setDisplayProfile({});
+    EXPECT_TRUE(color->hasDisplayProfile());
+    QObject::disconnect(counting);
+}
+
+// Why: Preferences is the one saved owner of colour management, and the program feeds the
+// colour target from it (bindToPreferences, set up by the test runner as by main). Inputs:
+// the preferences changed; source of truth: the target follows, and a profile path that
+// cannot be read gives sRGB rather than a stale profile.
+TEST(Preferences, ColorTargetFollowsThePreferences) {
+    const ColorSettingsGuard guard;
+    auto* preferences = iv::Preferences::instance();
+    auto* color = iv::ColorSettings::instance();
+    preferences->setColorManaged(false);
+    EXPECT_FALSE(iv::ColorSettings::target().enabled);
+    preferences->setColorManaged(true);
+    EXPECT_TRUE(iv::ColorSettings::target().enabled);
+    QTemporaryDir dir;
+    const QString profile = dir.filePath("display.icc");
+    iv::test::writeFile(QFileInfo(profile).filesystemFilePath(), iv::adobeRgbProfile());
+    preferences->setDisplayProfile(profile);
+    EXPECT_EQ(color->displayProfileName(), "Adobe RGB (1998)");
+    preferences->setDisplayProfile(dir.filePath("missing.icc"));
     EXPECT_FALSE(color->hasDisplayProfile());
     EXPECT_EQ(color->displayProfileName(), "sRGB");
+    preferences->setDisplayProfile({});
+    EXPECT_FALSE(color->hasDisplayProfile());
 }
 
 // Why: a preferred sort is a default for a new browser, not a command to overwrite

@@ -1543,7 +1543,12 @@ The About dialog shows `git describe --tags --dirty --always` and the time of th
 * Theme choices were not persisted before: new `Appearance/{hue,accentChroma,surfaceChroma}`
   keys default to 150 degrees, 0.075 and 0. `ThemePalette` derives colours from this owner;
   its existing setters forward there. `ColorSettings` retains profile validation and the
-  thread-safe rendering target, but no longer writes settings independently.
+  thread-safe rendering target, and reads and writes no settings at all: the program feeds
+  it from `Preferences` at start and on every change (`bindToPreferences`, in
+  `preference_bindings`), so that it, and what uses it (`BrowseContext`, `ImageView`, the
+  thumbnails), can be reused without this program's preferences (see the source layout
+  plan). What changes the user's choice changes `Preferences`; the Settings dialog first
+  gives the target the profile it has already read, so the file is not read a second time.
 * `Thumbnails/cacheMiB` is new, defaulting to the existing 512 MiB budget. Workers use an
   atomic snapshot and adjust the existing cache's budget on their next cache operation,
   including measurement, rather than replacing a cache pointer or doing disk work on
