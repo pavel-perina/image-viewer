@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import ImageViewer
 
 // What one picture looks like in a grid or list of thumbnails: the thumbnail, its name under
 // it, and the highlight when it is chosen. Whoever uses it adds taps and drags as children.

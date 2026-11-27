@@ -6,14 +6,14 @@
 // gallery saved as a picture, to look at the style.
 
 #include "ui_test_support.h"
-#include "ui/theme_palette.h"
+#include "kit/look/theme_palette.h"
 #include <QScopeGuard>
 
 #include <QDir>
 #include <QFontInfo>
 #include <QFontMetricsF>
 
-#include "ui/themed_icon.h"
+#include "kit/look/themed_icon.h"
 
 namespace {
 

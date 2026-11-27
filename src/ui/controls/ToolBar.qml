@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Templates as T
-import ImageViewer
+import ImageViewerKit
 
 // A bar of tool buttons, flat in the window's colour. A dark line parts it from what is beside
 // it: the menu bar and the page for the bar at the top, the page for the one at the bottom.

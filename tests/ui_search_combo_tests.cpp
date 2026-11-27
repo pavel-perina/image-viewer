@@ -4,7 +4,7 @@
 
 #include "ui_test_support.h"
 
-#include "ui/fuzzy_list_model.h"
+#include "kit/search/fuzzy_list_model.h"
 
 using namespace iv;
 using namespace iv::test;

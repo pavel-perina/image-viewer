@@ -6,8 +6,8 @@
 #include <QQmlProperty>
 #include "ui/appearance_draft.h"
 #include "ui/preferences.h"
-#include "ui/theme_palette.h"
-#include "ui/themed_icon.h"
+#include "kit/look/theme_palette.h"
+#include "kit/look/themed_icon.h"
 #include "ui/preference_bindings.h"
 #include "ui/settings_draft.h"
 #include "ui/thumbnail_store.h"

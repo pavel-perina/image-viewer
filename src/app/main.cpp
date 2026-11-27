@@ -18,6 +18,7 @@
 
 Q_IMPORT_QML_PLUGIN(ImageViewerPlugin)
 Q_IMPORT_QML_PLUGIN(ImageViewerStylePlugin)
+Q_IMPORT_QML_PLUGIN(ImageViewerKitPlugin)
 
 int main(int argc, char* argv[]) {
     QCoreApplication::setApplicationName(QStringLiteral("Image Viewer"));

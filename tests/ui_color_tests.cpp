@@ -4,8 +4,8 @@
 #include <QSGTextureProvider>
 
 #include "core/palette.h"
-#include "ui/color_choice_model.h"
-#include "ui/color_ramp.h"
+#include "kit/color/color_choice_model.h"
+#include "kit/controls/color_ramp.h"
 
 using iv::ColorChoice;
 using iv::ColorRamp;

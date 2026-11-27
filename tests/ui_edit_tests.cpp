@@ -4,7 +4,7 @@
 #include "core/white_balance.h"
 #include "ui/color_table_list.h"
 #include "ui/preferences.h"
-#include "ui/slider_scale.h"
+#include "kit/controls/slider_scale.h"
 
 #include <QMatrix4x4>
 #include <QVector3D>

@@ -15,7 +15,7 @@
 
 #include "core/image_details.h"
 #include "core/work_queue.h"
-#include "ui/fuzzy_marks.h"
+#include "kit/search/fuzzy_marks.h"
 #include "ui/hidden_folders.h"
 
 namespace iv {

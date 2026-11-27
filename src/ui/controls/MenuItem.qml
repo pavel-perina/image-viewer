@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Templates as T
 import QtQuick.Controls.impl
 import QtQuick.Shapes
-import ImageViewer
+import ImageViewerKit
 
 // One line of a menu. Every line keeps the same column on the left, for a check box or an
 // icon, so that the words of all lines start at one place whether a line has either or not.

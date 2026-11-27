@@ -62,7 +62,7 @@
 #include "ui/folder_lists.h"
 #include "ui/preferences.h"
 #include "ui/key_hold.h"
-#include "ui/key_names.h"
+#include "kit/controls/key_names.h"
 #include "ui/file_operations.h"
 #include "ui/histogram_handle.h"
 #include "ui/histogram_view.h"

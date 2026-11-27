@@ -8,6 +8,7 @@
 
 Q_IMPORT_QML_PLUGIN(ImageViewerPlugin)
 Q_IMPORT_QML_PLUGIN(ImageViewerStylePlugin)
+Q_IMPORT_QML_PLUGIN(ImageViewerKitPlugin)
 
 int main(int argc, char** argv) {
     // Tests run side by side, and must neither see each other's settings nor touch the user's.

@@ -89,7 +89,7 @@ add_executable(iv_ui_tests
     ui_preferences_tests.cpp
     ui_settings_tests.cpp
 )
-target_link_libraries(iv_ui_tests PRIVATE iv_ui iv_uiplugin iv_style iv_styleplugin Qt6::QuickControls2 iv_core JPEG::JPEG TIFF::TIFF GTest::gtest Qt6::Gui Qt6::Quick Qt6::Test)
+target_link_libraries(iv_ui_tests PRIVATE iv_ui iv_uiplugin iv_kit iv_kitplugin iv_style iv_styleplugin Qt6::QuickControls2 iv_core JPEG::JPEG TIFF::TIFF GTest::gtest Qt6::Gui Qt6::Quick Qt6::Test)
 # Every UI test file includes the same Qt Quick and GoogleTest headers, which take most of the time.
 target_precompile_headers(iv_ui_tests PRIVATE ui_test_support.h)
 # The directory tree shows the system's temporary folder, where tests running at the same time make
@@ -104,5 +104,14 @@ gtest_discover_tests(iv_ui_tests
 gtest_discover_tests(iv_ui_tests
     TEST_FILTER "${IV_TREE_TESTS}"
     PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_QUICK_CONTROLS_STYLE=Fusion" RUN_SERIAL TRUE
+    DISCOVERY_MODE PRE_TEST
+)
+
+# The kit alone, as another program would use it: it links iv_kit and not iv_ui, so a part of
+# the kit that still needs the program shows here, where the program's tests would hide it.
+add_executable(iv_kit_tests kit_tests.cpp)
+target_link_libraries(iv_kit_tests PRIVATE iv_kit iv_kitplugin GTest::gtest Qt6::Gui Qt6::Quick)
+gtest_discover_tests(iv_kit_tests
+    PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software"
     DISCOVERY_MODE PRE_TEST
 )

@@ -3,7 +3,7 @@
 #include <QHash>
 
 #include "ui/preferences.h"
-#include "ui/theme_palette.h"
+#include "kit/look/theme_palette.h"
 
 namespace iv {
 namespace {

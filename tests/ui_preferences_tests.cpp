@@ -6,7 +6,7 @@
 
 #include "ui/preference_bindings.h"
 #include "ui/preferences.h"
-#include "ui/theme_palette.h"
+#include "kit/look/theme_palette.h"
 #include "ui/color_settings.h"
 #include "ui/display_output.h"
 #include "ui/thumbnail_provider.h"

@@ -3,7 +3,7 @@
 #include "ui/app_info.h"
 #include "ui/display_output.h"
 #include "ui/retired_settings.h"
-#include "ui/theme_palette.h"
+#include "kit/look/theme_palette.h"
 
 #include <QDesktopServices>
 

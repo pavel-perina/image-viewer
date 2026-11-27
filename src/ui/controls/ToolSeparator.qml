@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Templates as T
-import ImageViewer
+import ImageViewerKit
 
 // A line between groups of tool bar buttons, as the one between a spin box's number and its
 // arrows: thin, a little shorter than the buttons, with room on each side.

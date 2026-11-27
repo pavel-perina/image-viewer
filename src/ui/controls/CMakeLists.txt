@@ -10,7 +10,7 @@ qt_add_qml_module(iv_style
     IMPORTS
         QtQuick.Controls.Fusion/auto
     DEPENDENCIES
-        ImageViewer
+        ImageViewerKit
     QML_FILES
         Button.qml
         CheckBox.qml
@@ -28,4 +28,4 @@ qt_add_qml_module(iv_style
         ToolSeparator.qml
 )
 
-target_link_libraries(iv_style PUBLIC Qt6::Quick Qt6::QuickControls2)
+target_link_libraries(iv_style PUBLIC Qt6::Quick Qt6::QuickControls2 iv_kit)

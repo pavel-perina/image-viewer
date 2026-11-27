@@ -1,6 +1,7 @@
 pragma Singleton
 
 import QtQuick
+import ImageViewer
 
 // Derived rendering values only. Saved choices belong to Preferences.
 QtObject {

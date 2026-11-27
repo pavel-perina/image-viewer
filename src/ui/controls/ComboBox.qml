@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Templates as T
 import QtQuick.Shapes
-import ImageViewer
+import ImageViewerKit
 
 // A field to choose from a list: dark like a text field, with a chevron, and a list that opens
 // below it on a raised surface.

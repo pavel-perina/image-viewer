@@ -59,8 +59,9 @@ for node in json.load(open(graph))["graph"]["nodes"].values():
 PY
 
 # Libraries, Qt's plugins and the QML modules the QML imports. Our own modules are compiled into
-# the program; the scanner still wants them on disk, as built.
-export QMAKE="$QT_DIR/gcc_64/bin/qmake" QML_SOURCES_PATHS=/src/src/ui/qml QML_MODULES_PATHS=/build/app/qml
+# the program; the scanner still wants them on disk, as built. The QML is all of src: the
+# program's, the kit's and the style's, each in folders of its own.
+export QMAKE="$QT_DIR/gcc_64/bin/qmake" QML_SOURCES_PATHS=/src/src QML_MODULES_PATHS=/build/app/qml
 export EXTRA_PLATFORM_PLUGINS="libqwayland.so"
 export LD_LIBRARY_PATH="$QT_DIR/gcc_64/lib:${LD_LIBRARY_PATH:-}"
 version=$(sed -n 's/^CMAKE_PROJECT_VERSION:STATIC=//p' /build/app/CMakeCache.txt)

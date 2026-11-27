@@ -7,7 +7,7 @@
 #include "ui/appearance_draft.h"
 #include "ui/color_settings.h"
 #include "ui/preferences.h"
-#include "ui/theme_palette.h"
+#include "kit/look/theme_palette.h"
 
 namespace iv {
 struct SettingsDraft::Impl {

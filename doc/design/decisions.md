@@ -1836,3 +1836,17 @@ The About dialog shows `git describe --tags --dirty --always` and the time of th
   palette), or passes it in as a property (hidden folders, through the browsing context).
 * A text check rather than the compiler's: a type named only in a string can fool it, which is
   accepted for a check that needs no build of its own.
+* The kit is a library of its own, `iv_kit` in `src/kit`, with the QML module
+  `ImageViewerKit`: it does not link `iv_ui`, so the build itself keeps it from the program,
+  and `tests/kit_tests.cpp` links it alone, as another program would, to catch what a build
+  that links both would hide (a type, the icons, Qt Svg). The icons are the kit's resources,
+  as `ThemedIcon` draws them; the program's own icon and font stay with the program.
+* The program's module re-exports the kit (`IMPORTS ImageViewerKit`), so the program's QML
+  and the tests' inline QML import `ImageViewer` alone. The kit's QML imports
+  `ImageViewerKit`, its own module, as its files sit in subfolders, where a file sees only its
+  own folder without it. The style imports `ImageViewerKit` too, for `Theme`, and so no longer
+  depends on the whole program.
+* The deployment tools scan all of `src` for QML imports rather than the program's QML folder:
+  the kit imports a Qt module the program's QML does not (`QtQuick.Shapes`), and the style,
+  outside that folder, did already.
+* One QML module per library: modules that import each other easily become circular.
