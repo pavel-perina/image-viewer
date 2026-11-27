@@ -1,15 +1,34 @@
-# Building the Linux AppImage
+# Building on Linux
 
-Day-to-day Linux builds use the system's `-devel` packages (see `README.md`). The AppImage is
-built differently, in a container, so that it runs on other distributions and ships only
-libraries whose licences allow it.
+## With the system's libraries
+
+Day-to-day builds use the distribution's `-devel` packages. It needs a C++23 compiler, CMake
+3.28+, Qt 6.8+ (Quick, QuickControls2, ShaderTools, Svg), libjpeg-turbo, libtiff, SQLite,
+LittleCMS 2 and, for the tests, GoogleTest. libpng, libwebp, libavif and libjxl are optional,
+and each adds its format.
+
+openSUSE:
+
+    sudo zypper in qt6-base-devel qt6-declarative-devel qt6-shadertools-devel qt6-svg-devel libjpeg62-devel libtiff-devel liblcms2-devel sqlite3-devel libpng16-devel libwebp-devel libavif-devel libjxl-devel gtest
+
+Build, test and run:
+
+    cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
+    cmake --build build
+    ctest --test-dir build
+    build/src/app/imageviewer [file-or-folder]
+
+## The AppImage
+
+The AppImage is built differently, in a container, so that it runs on other distributions and
+ships only libraries whose licences allow it.
 
     installer/build-appimage.sh            # Podman; ENGINE=docker for Docker
 
 The AppImage lands in `dist/ImageViewer-<version>-x86_64.AppImage`. The first run builds the
 container image and the libraries from source; later runs rebuild only the program.
 
-## What the container holds
+### What the container holds
 
 `installer/linux/Containerfile`:
 
@@ -25,7 +44,7 @@ container image and the libraries from source; later runs rebuild only the progr
 Two named volumes keep the Conan cache (`imageviewer-conan`) and the build tree
 (`imageviewer-build`) between runs. About 6 to 8 GB in all.
 
-## What the script does
+### What the script does
 
 1. Builds the libraries with Conan, then the program with every format required
    (`-DIV_REQUIRE_ALL_FORMATS=ON`), without tests.
@@ -42,7 +61,7 @@ Two named volumes keep the Conan cache (`imageviewer-conan`) and the build tree
    anything GPL; the LGPL and the GCC runtime's exception are fine.
 6. Makes the AppImage.
 
-## Why not the system's libraries
+### Why not the system's libraries
 
 The distributions build their libraries with options of their own. openSUSE's libtiff links
 jbig-kit and its Qt Network links libproxy, both GPL, which an AppImage would bundle. Conan builds
