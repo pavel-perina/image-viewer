@@ -8,6 +8,7 @@
 #include "ui/theme_palette.h"
 #include "ui/color_settings.h"
 #include "ui/display_output.h"
+#include "ui/thumbnail_provider.h"
 
 namespace {
 struct Choice {
@@ -139,8 +140,9 @@ TEST(Preferences, InvalidStoredChoicesUseDefaultsWithoutRewritingThem) {
 }
 
 // Why: two QML engines/windows must see the same preference owner, rather than two
-// independent Settings copies. The process-wide cache budget is safe for worker reads.
-TEST(Preferences, QmlEnginesShareOneOwnerAndWorkersSeeTheCacheBudget) {
+// independent Settings copies; and the program feeds the thumbnail cache's budget from it
+// (bindToPreferences, set up by the test runner as by main).
+TEST(Preferences, QmlEnginesShareOneOwnerAndTheCacheBudgetFollows) {
     QQmlEngine first;
     QQmlEngine second;
     auto* a = first.singletonInstance<iv::Preferences*>("ImageViewer", "Preferences");
@@ -151,10 +153,19 @@ TEST(Preferences, QmlEnginesShareOneOwnerAndWorkersSeeTheCacheBudget) {
     const int original = a->thumbnailCacheMiB();
     a->setThumbnailCacheMiB(64);
     EXPECT_EQ(b->thumbnailCacheMiB(), 64);
-    EXPECT_EQ(iv::Preferences::thumbnailCacheBudgetBytes(), 64ull * 1024 * 1024);
-    EXPECT_EQ(std::async(std::launch::async, [] { return iv::Preferences::thumbnailCacheBudgetBytes(); }).get(),
-              64ull * 1024 * 1024);
+    EXPECT_EQ(iv::ThumbnailProvider::cacheBudget(), 64ull * 1024 * 1024);
     a->setThumbnailCacheMiB(original);
+    EXPECT_EQ(iv::ThumbnailProvider::cacheBudget(), static_cast<std::uint64_t>(original) * 1024 * 1024);
+}
+
+// Why: the thumbnail cache may be reused without this program's preferences, so its budget is
+// set on it directly, and workers, which open and trim the cache, must see what was set.
+TEST(ThumbnailProvider, WorkersSeeTheCacheBudgetSet) {
+    const std::uint64_t original = iv::ThumbnailProvider::cacheBudget();
+    iv::ThumbnailProvider::setCacheBudget(32ull * 1024 * 1024);
+    EXPECT_EQ(std::async(std::launch::async, [] { return iv::ThumbnailProvider::cacheBudget(); }).get(),
+              32ull * 1024 * 1024);
+    iv::ThumbnailProvider::setCacheBudget(original);
 }
 
 // Why: ThemePalette applies choices but does not own a second persisted copy.

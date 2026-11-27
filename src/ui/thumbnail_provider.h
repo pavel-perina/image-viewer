@@ -3,6 +3,8 @@
 #include <QQuickAsyncImageProvider>
 #include <QString>
 
+#include <cstdint>
+
 namespace iv {
 
 class ThumbnailCache;
@@ -24,6 +26,11 @@ public:
     // The thumbnails kept on disk, opened on first use. It can touch the disk, so call it from a
     // worker. Null if it cannot be used.
     static ThumbnailCache* diskCache();
+
+    // How large the disk cache may grow, 512 MiB until set. Safe from any thread; the cache
+    // takes a new budget on its next use.
+    static void setCacheBudget(std::uint64_t bytes);
+    static std::uint64_t cacheBudget();
 };
 
 }  // namespace iv

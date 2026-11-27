@@ -11,7 +11,6 @@
 #include "core/thumbnail_cache.h"
 #include "core/work_queue.h"
 #include "ui/thumbnail_provider.h"
-#include "ui/preferences.h"
 
 namespace iv {
 
@@ -33,9 +32,7 @@ struct ThumbnailStore::Impl {
     QList<QPointer<QObject>> clearOwners;
 };
 
-ThumbnailStore::ThumbnailStore(QObject* parent) : QObject(parent), m_impl(std::make_unique<Impl>()) {
-    connect(Preferences::instance(), &Preferences::thumbnailCacheMiBChanged, this, &ThumbnailStore::measure);
-}
+ThumbnailStore::ThumbnailStore(QObject* parent) : QObject(parent), m_impl(std::make_unique<Impl>()) {}
 
 ThumbnailStore::~ThumbnailStore() {
     // A running task posts its result to this object, so it must finish first.

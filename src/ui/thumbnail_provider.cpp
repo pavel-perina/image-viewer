@@ -17,7 +17,6 @@
 #include "core/thumbnail_cache.h"
 #include "core/work_queue.h"
 #include "ui/color_settings.h"
-#include "ui/preferences.h"
 #include "ui/qimage_bridge.h"
 
 namespace iv {
@@ -25,6 +24,8 @@ namespace iv {
 namespace {
 
 constexpr int kDefaultEdge = 256;
+
+std::atomic<std::uint64_t> cacheBudgetBytes{512ull * 1024 * 1024};
 // Below every other kind of work, so opening an image is never held up by thumbnails.
 constexpr int kBasePriority = -1'000'000'000;
 
@@ -127,10 +128,14 @@ ThumbnailCache* ThumbnailProvider::diskCache() {
         if (folder.isEmpty() || !QDir().mkpath(folder)) {
             return nullptr;
         }
-        return ThumbnailCache::open(QFileInfo(folder + QStringLiteral("/thumbnails.db")).filesystemFilePath(), Preferences::thumbnailCacheBudgetBytes());
+        return ThumbnailCache::open(QFileInfo(folder + QStringLiteral("/thumbnails.db")).filesystemFilePath(), cacheBudget());
     }();
-    if (cache) cache->setMaxBytes(Preferences::thumbnailCacheBudgetBytes());
+    if (cache) cache->setMaxBytes(cacheBudget());
     return cache.get();
 }
+
+void ThumbnailProvider::setCacheBudget(std::uint64_t bytes) { cacheBudgetBytes.store(bytes, std::memory_order_relaxed); }
+
+std::uint64_t ThumbnailProvider::cacheBudget() { return cacheBudgetBytes.load(std::memory_order_relaxed); }
 
 }  // namespace iv

@@ -4,20 +4,16 @@
 #include <QJSEngine>
 #include <QSettings>
 
-#include <atomic>
 #include <cmath>
 #include <utility>
 
 namespace iv {
 
 namespace {
-constexpr std::uint64_t kMiB = 1024ull * 1024;
-std::atomic<std::uint64_t> cacheBudget{512 * kMiB};
 }
 
 struct Preferences::Impl {
     std::unique_ptr<QSettings> settings;
-    bool processWide = false;
     double hue = 150;
     double accentChroma = 0.075;
     double surfaceChroma = 0;
@@ -160,8 +156,6 @@ bool Preferences::escapeCloses(bool startedOnFile, bool browserShown) const {
 Preferences* Preferences::instance() {
     static Preferences* const preferences = [] {
         auto* result = new Preferences(QCoreApplication::instance());
-        result->m_impl->processWide = true;
-        cacheBudget.store(static_cast<std::uint64_t>(result->thumbnailCacheMiB()) * kMiB, std::memory_order_relaxed);
         return result;
     }();
     return preferences;
@@ -176,10 +170,6 @@ Preferences* Preferences::create(QQmlEngine*, QJSEngine*) {
 int Preferences::savedOutputBits() {
     const int value = QSettings().value(QStringLiteral("View/outputBits"), 8).toInt();
     return value == 10 ? 10 : 8;
-}
-
-std::uint64_t Preferences::thumbnailCacheBudgetBytes() {
-    return cacheBudget.load(std::memory_order_relaxed);
 }
 
 double Preferences::hue() const { return m_impl->hue; }
@@ -365,7 +355,6 @@ void Preferences::setThumbnailCacheMiB(int value) {
     if (m_impl->thumbnailCacheMiB == value) return;
     m_impl->thumbnailCacheMiB = value;
     m_impl->settings->setValue(QStringLiteral("Thumbnails/cacheMiB"), value);
-    if (m_impl->processWide) cacheBudget.store(static_cast<std::uint64_t>(value) * kMiB, std::memory_order_relaxed);
     emit thumbnailCacheMiBChanged();
 }
 

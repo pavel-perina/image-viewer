@@ -1552,7 +1552,11 @@ The About dialog shows `git describe --tags --dirty --always` and the time of th
 * `Thumbnails/cacheMiB` is new, defaulting to the existing 512 MiB budget. Workers use an
   atomic snapshot and adjust the existing cache's budget on their next cache operation,
   including measurement, rather than replacing a cache pointer or doing disk work on
-  the GUI thread. Cache size is limited to 1–65536 MiB.
+  the GUI thread. Cache size is limited to 1–65536 MiB. The snapshot belongs to
+  `ThumbnailProvider` (`setCacheBudget`), which the program feeds from `Preferences` in
+  `bindToPreferences`, so that the thumbnails can be reused without them. `ThumbnailStore`
+  no longer measures again on every change of the preference: the Settings dialog, the only
+  place it changes, measures after Apply while its Thumbnails page is shown.
 * `View/outputBits` is new, default 8. It is a startup request, with `IV_OUTPUT_BITS`
   retaining precedence (including its existing invalid-value fallback to 8). Actual
   negotiated depth remains a separate `DisplayOutput` value; changing the preference

@@ -5,7 +5,6 @@
 #include <QSize>
 #include <QtQml/qqmlregistration.h>
 
-#include <cstdint>
 #include <memory>
 
 class QJSEngine;
@@ -58,8 +57,6 @@ public:
     static Preferences* create(QQmlEngine*, QJSEngine*);
     // Before QGuiApplication: application/organization names must already be set.
     static int savedOutputBits();
-    // Safe on workers and during shutdown. Initialize instance() on the GUI thread first.
-    static std::uint64_t thumbnailCacheBudgetBytes();
     static bool validHue(double value);
     static bool validChroma(double value);
     static bool validThumbnailSize(QSize value);
