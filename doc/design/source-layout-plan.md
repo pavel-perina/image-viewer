@@ -1,8 +1,9 @@
 # Source layout: plan for the restructuring
 
-A handoff for whoever carries this out, person or agent. Agreed in discussion on 2026-11-26;
-written on a machine that could not build, so nothing below has been tried yet. Read
-`CLAUDE.md` first: its rules (design before code, tests, decisions, commits) still apply.
+A handoff for whoever carries this out, person or agent. Agreed in discussion on 2026-11-26,
+revised on 2026-11-27 after two reviews checked it against the source. Nothing below has been
+built yet. Read `CLAUDE.md` first: its rules (design before code, tests, decisions, commits)
+still apply.
 
 ## Goal
 
@@ -17,13 +18,30 @@ a rule (as `iv_core` already enforces "no Qt").
 
 | Tier | May depend on | Enforced by |
 | --- | --- | --- |
-| **kit**: any Qt program | Qt, `Theme`, core's small helpers (`fuzzy_match`, `font_families`, `palette`, `color_choice`) | its own library and QML module, `iv_kit` / `ImageViewerKit`, which links nothing of `iv_ui` |
-| **parts**: any image program | kit, all of core, `BrowseContext` | a test that greps `src/ui/parts` for `Preferences`, `FolderLists`, `ViewSettings`, `Screens`, `window.` |
+| **kit**: any Qt program | Qt, kit itself, `core/util` | its own library and QML module, `iv_kit` / `ImageViewerKit`, which links nothing of `iv_ui`; the tier test checks that its core includes are only `core/util/` |
+| **reusable**: any image program | kit, all of core, other reusable files | the tier test, against a list of reusable files |
 | **app**: this program | anything | nothing needed |
 
-"Reusable" is decided by this table. Where a file's place is unclear, its includes and the
-QML types it names decide; a file that uses something above its tier either gets that thing as
-a property set by its user, or stays a tier higher until it does.
+The tier is not in the path. Inside `src/ui`, folders are named by feature; a file becomes
+reusable by being added to the list, not by moving. Decoupling a file is then one line in the
+list, with no move and no rewritten includes, and the feature, which rarely changes, stays the
+organising principle. `src/kit` is a folder of its own because it is a library of its own.
+
+### The tier test
+
+* **The list:** `tests/ui/reusable.txt` (or beside the test), one path per line. It starts with
+  what step 1 decouples, perhaps only `FolderTree` and `PathBar`, and grows as files are
+  decoupled.
+* **C++:** a listed file may include only Qt, the standard library, `core/`, `kit/` and other
+  listed files.
+* **QML:** a listed file may name only Qt types, kit types and the types of other listed
+  files. The names of the app's types are read from the app's own files (QML file names,
+  `QML_ELEMENT` / `QML_NAMED_ELEMENT` / `QML_SINGLETON` classes), so a new app type is
+  covered without editing the test.
+* **Kit:** every `#include "core/…"` in `src/kit` is under `core/util/`.
+
+A text check, not a compiler, so it can be fooled by a type named in a string; that is
+accepted.
 
 ## Target layout
 
@@ -45,50 +63,40 @@ src/core/        library iv_core, unchanged name
   background/    work_queue, disk_gate, thumbnail, thumbnail_cache
   util/          fuzzy_match, font_families, palette, color_choice
 
-src/kit/         NEW library iv_kit, QML module ImageViewerKit
+src/kit/         NEW library iv_kit, QML module ImageViewerKit; links Qt6::Svg; owns the
+                 icon resources (qrc:/icons, from assets/icons, which stays where it is)
   look/          Theme.qml, theme_palette, themed_icon
   controls/      AppDialog, DialogWindow, AppMenu, AppMenuItem, AppScrollBar, AppScrollArea,
                  BarButton, IconButton, Caret, DecimalSpinBox, NumberRow, ListFrame,
                  MessageBox, PaneHeader, SelectionBackground, SliderRow, GradientSlider,
-                 slider_scale, key_names
+                 color_ramp (GradientSlider's background), slider_scale, key_names
   search/        SearchCombo, FilterField, fuzzy_list_model, fuzzy_marks
   color/         ColorChooser, ColorChooserDialog, ColorField, ColorSwatches, color_choice_model
 
 src/ui/          library iv_ui, QML module ImageViewer
-  parts/
-    browse/      browse_context(+_p), file_list_model, directory_tree_model, folder_listing,
+  browse/        browse_context(+_p), file_list_model, directory_tree_model, folder_listing,
                  subfolder_list, thumbnail_store, thumbnail_provider, hidden_folders,
                  FolderTree, PathBar, FileListView, ThumbnailCell, FileChooser
-    viewer/      image_view, edited_image, histogram_view, histogram_handle, color_lut,
+  viewer/        image_view, edited_image, histogram_view, histogram_handle, color_lut,
                  qimage_bridge, ImageSurface, ResampledView, ImageScrollBars, CompareSplitter,
                  ColorPreviewEffect, InfoPanel, PreviewPanel
-    tools/       image_overlay, overlay_style, ToolPanel, ToolSection
-      crop/  straighten/  probe/  annotate/ (+ shape_painter)  adjust/ (AdjustPanel,
-             LevelsControl, gray_pick_overlay, color_table_list)
-  app/
-    window/      Main, FileActions, BrowserPage, ViewerPage, AboutDialog, JpegMenu,
+  tools/         image_overlay, overlay_style, ToolPanel, ToolSection
+    crop/  straighten/  probe/  annotate/ (+ shape_painter)  adjust/ (AdjustPanel,
+           LevelsControl, gray_pick_overlay, color_table_list)
+  window/        Main, FileActions, BrowserPage, ViewerPage, AboutDialog, JpegMenu,
                  FolderButton, FolderMenu, app_info, display_output, program_font,
-                 Screens, ViewSettings, color_settings
-    files/       file_operations, file_job_runner, file_clipboard, NameDialog,
+                 Screens, ViewSettings, color_settings, key_hold (used by Main only)
+  files/         file_operations, file_job_runner, file_clipboard, NameDialog,
                  SaveOptionsDialog, ResizeDialog, FrameDialog, ThumbnailCacheDialogs,
                  StripBuilderDialog, strip_builder
-    settings/    preferences, settings_draft, appearance_draft, retired_settings,
+  settings/      preferences, settings_draft, appearance_draft, retired_settings,
                  folder_lists, SettingsDialog, SettingsPage, Settings*Page
 src/ui/controls/ unchanged: module ImageViewerStyle, the controls' look
-tests/core/  tests/ui/  tests/support/
+tests/core/  tests/ui/  tests/kit/  tests/support/
 ```
 
-The table is a starting point, not a verdict. Before moving a file into `kit/` or `parts/`, check
-it against the tier rule. Known now:
-
-* Many QML files that look like parts name app objects today: `ImageSurface`, `ResampledView`,
-  `InfoPanel`, `PreviewPanel`, `ColorPreviewEffect`, `CropPanel`, `ProbePanel`, `AdjustPanel`,
-  `FolderButton`, `FolderMenu` (find them with
-  `grep -lE 'Preferences|FolderLists|ViewSettings|Screens' src/ui/qml/*.qml`). Each either gets
-  a property, or goes in `app/` for now. Only the three in step 1 are decoupled as part of
-  this work; the rest are later, separate changes.
-* `color_ramp`, `key_hold`, `hidden_folders`, `qimage_bridge`, `color_settings`,
-  `strip_builder`: placement above is a guess; check their includes and users.
+Placement by feature is settled by the table; whether a file is reusable is not, and is
+decided by the audit (step 0) and the tier test.
 
 ## Steps
 
@@ -96,29 +104,70 @@ On a branch from `main`, named for what it brings (say `source-layout`), merged 
 and deleted at once. Every commit builds, and the whole suite passes after it
 (`ctest --test-dir build -j8`, UI tests offscreen as `CLAUDE.md` says).
 
-1. **Take the app out of the browser parts.** Real changes, each with a test (rule 10) and a
-   short decision note (rule 11).
-   * `FolderTree.qml:26` reads `Preferences.showHiddenFolders`: a `showHidden` property,
-     set by `BrowserPage` and `FileChooser`.
-   * `PathBar.qml:91` the same; `PathBar.qml:107` calls `FolderLists.noteVisited`: a signal
-     (`visited(path)`) the page connects. It already has `recordVisits`.
-   * `FileChooser.qml:58,105-112,209,242` uses `FolderLists.places/favorites/recent/exists`
-     and `Preferences.showHiddenFolders`: properties for the rows of places and for showing
-     hidden folders, given by its users (`FileActions`, `Main`, `SettingsViewingPage`,
-     `AdjustPanel`). Look for a shared place to build the rows once (rule 2).
+0. **Audit the dependencies.** For every file meant for kit or the reusable list, write down
+   its C++ includes and the QML types it names, and for each dependency above its tier choose:
+   pass it in (a property or signal set by the user), move the file, or leave the file off the
+   list for now. The result goes in this document (a table replacing "Known now" below) and
+   decides what step 1 does. No code changes.
+
+   Known now (2026-11-27):
+   * `FolderTree.qml:26` and `PathBar.qml:91` read `Preferences.showHiddenFolders`;
+     `PathBar.qml:107` calls `FolderLists.noteVisited`.
+   * `FileChooser.qml:58,105-112,209,242` uses `FolderLists` and `Preferences`, and it creates
+     a `NameDialog` (line 219) and a `FolderMenu` (line 224), both app.
+   * `thumbnail_store.cpp:37` and `thumbnail_provider.cpp:130,132` read the thumbnail cache
+     budget from `Preferences`.
+   * `browse_context` includes `file_operations`, `file_job_runner` (files) and
+     `color_settings` (window). `thumbnail_provider` and `image_view` include
+     `color_settings`, which reads `Preferences`.
+   * QML files that name app objects (`grep -lE 'Preferences|FolderLists|ViewSettings|Screens'
+     src/ui/qml/*.qml`): `ImageSurface`, `ResampledView`, `InfoPanel`, `PreviewPanel`,
+     `ColorPreviewEffect`, `CropPanel`, `AdjustPanel`, `FolderButton`, besides the pages and
+     dialogs that are app anyway. A grep for singletons misses C++ includes and QML types, so
+     it is a start, not the audit.
+   * Kit candidates: none names an app object, but several `import ImageViewer` (`AppDialog`,
+     `SliderRow`, `SearchCombo`, `ColorChooser` and others); `GradientSlider` needs
+     `ColorRamp`; `ThemedIcon` needs the icon resources and Qt Svg, both in `iv_ui` today
+     (`src/ui/CMakeLists.txt:228,265`). Step 3 handles these.
+   * `ThemePalette` reads `Preferences`; step 2 handles it.
+
+   Likely outcome: `BrowseContext` and the thumbnail classes stay off the list for now
+   (whether `file_operations` and `color_settings` can become reusable is its own question),
+   and so does `FileChooser` unless its dialogs are passed in.
+
+1. **Take the app out of the first browser parts, and add the tier test.** Real changes, each
+   with a test (rule 10) and a short decision note (rule 11). Only what the audit chose; at
+   least:
+   * `FolderTree`: a `showHidden` property, set by its users.
+   * `PathBar`: the same, and a `visited(path)` signal the page connects instead of calling
+     `FolderLists.noteVisited`. It already has `recordVisits`.
+   * `FileChooser`, if the audit keeps it in this step: the rows of places, favourites and
+     recent folders built once, by a method of `FolderLists` that returns them (rules 2 and
+     3), and passed in as a property by its four users (`FileActions`, `Main`,
+     `SettingsViewingPage`, `AdjustPanel`); `showHiddenFolders` as a property.
+   * The tier test (above), with the list holding what this step decoupled.
    Tests: each part does what its property says, with no `Preferences` set up.
 
 2. **Make `Theme` independent of `Preferences`.** `theme_palette.cpp:7,12,35-38` reads
    `Preferences` (hue, accent and surface chroma, perhaps more). Give `ThemePalette` those as
    properties, and have the app feed them from `Preferences` at start and on change. Without
-   this, kit cannot hold `Theme`, and kit's rule fails on day one. Test: changing the
-   preference still changes `Theme`'s colours (an existing test may already say so; keep it
-   passing).
+   this, kit cannot hold `Theme`. `ThemePalette` also has a temporary preview
+   (`preview()` / `clearPreview()`, used by `AppearanceDraft`), which must keep working.
+   Tests, keeping any existing ones passing:
+   * changing the preference changes `Theme`'s colours;
+   * Cancel after a preview restores the saved choices;
+   * Apply after a preview keeps the previewed colours, and they are saved;
+   * a preference changed during a preview is shown once the preview ends.
 
 3. **Create `iv_kit` and move the kit parts into it.**
    * `src/kit/CMakeLists.txt`: `qt_add_library(iv_kit STATIC)`, `qt_add_qml_module(... URI
      ImageViewerKit ...)`, `Theme.qml` keeps `QT_QML_SINGLETON_TYPE`. Links `iv_core` (for its
-     util files) and Qt, never `iv_ui`.
+     util files), Qt and `Qt6::Svg`, never `iv_ui`.
+   * The icon resources (`iv_icons`, `qt_add_resources(... "icons" PREFIX "/icons")`) move from
+     `src/ui/CMakeLists.txt` to kit's, since `ThemedIcon` loads them.
+   * `color_ramp` moves with `GradientSlider`.
+   * Kit's QML files drop `import ImageViewer`; they import `ImageViewerKit` (implicitly, as
+     their own module) and Qt only.
    * `iv_ui` links `iv_kit`; its module lists `ImageViewerKit` under `IMPORTS` or
      `DEPENDENCIES`.
    * QML files using kit types add `import ImageViewerKit`. So do the QML snippets written
@@ -127,10 +176,15 @@ and deleted at once. Every commit builds, and the whole suite passes after it
      `ImageViewerKit` instead, so the style no longer depends on the whole program.
    * `Q_IMPORT_QML_PLUGIN(ImageViewerKitPlugin)` in `src/app/main.cpp` and
      `tests/ui_test_main.cpp`.
+   * **A consumer test**, `tests/kit/`: an executable that links `iv_kit` and not `iv_ui`, loads
+     a few kit controls (an `AppDialog`, a `SliderRow`, a `GradientSlider`, an `IconButton`
+     with an icon) offscreen, and checks they load without errors and the icon is not empty.
+     The program's own executable would hide a missing dependency; this one cannot.
    * Decision in `decisions.md` (see "Docs" below for when).
 
-4. **Mechanical moves**, one commit per area (`core`, `ui`, `tests`): `git mv` and path fixes
-   only, no code changes, so that git sees renames and the diff reads as one.
+4. **Mechanical moves**, one commit per area (`core`, `ui`, `tests`): `git mv` and path changes
+   only, so that git sees renames and the diff reads as one. Moving one area also changes the
+   includes of it in the others; those go in the same commit.
    * Write the mapping old to new path as a file, and a script that does the `git mv` and
      rewrites `#include "core/x.h"` / `"ui/x.h"` lines in `src`, `tests` and `benchmarks`.
      Includes keep their path from `src/`: `#include "core/formats/jpeg_source.h"`. Fix the
@@ -138,17 +192,26 @@ and deleted at once. Every commit builds, and the whole suite passes after it
    * Source lists in each `CMakeLists.txt` take the folder prefix; one `CMakeLists.txt` per
      library stays enough.
    * `tests/CMakeLists.txt` lists test files by name: update it.
+   * **Packaging**, which the build-tree tests do not see: the QML folders given to the
+     deployment tools must cover the new folders and kit's.
+     * `src/app/CMakeLists.txt:34` and `:56`: `windeployqt --qmldir src/ui/qml`.
+     * `installer/build-appimage.sh:63`: `QML_SOURCES_PATHS=/src/src/ui/qml`.
+     Both scanners search their folder recursively, so `src/ui` and `src/kit` (and
+     `src/ui/controls`, which is under `src/ui`) should do; check it.
+   * **A packaged launch**, once at the end of this step: build the AppImage, start it, open
+     a folder and an image, open a tool and a dialog; the same with the Windows installer.
+     A missing QML import shows only there. Add it to `doc/manual-checks.md`.
 
 5. **The signpost: `src/README.md`.** A map of the layout and the tier table above, for people
-   browsing the source. `CLAUDE.md`'s "Where things are" then becomes a short version and points
-   to it.
+   browsing the source; GitHub and Forgejo show it when `src/` is opened. `CLAUDE.md`'s
+   "Where things are" then becomes a short version and points to it.
 
 6. **Docs last, in one commit**: `CLAUDE.md` (the map, rule 5's path `src/ui/image_overlay.h`),
    `decisions.md` (the kit library and why: it enforces the tier rule; QML stays one module per
-   library because modules importing each other easily become circular), and any doc naming a
-   moved path (`grep -rn "src/ui/\|src/core/" doc`). A branch with doc changes is open on another
-   machine; keeping these edits in one late commit leaves one place to resolve when the two
-   meet.
+   library because modules importing each other easily become circular; folders by feature,
+   the tier in a list and a test rather than in the path, and why), and any doc naming a moved
+   path (`grep -rn "src/ui/\|src/core/" doc`). One commit gives one place to review the docs
+   against the final layout.
 
 ## After the layout: two files to split
 
@@ -170,10 +233,11 @@ Separate changes, each designed and agreed first (`CLAUDE.md`, "Design before co
   (`fullRange`, `autoRange`, `usesAutoRangeByDefault`, `toDisplay`, `toDisplayWide`). Split
   into files by topic; the functions stay as they are.
 
-## Open questions
+## Settled in review (2026-11-27)
 
-* `src/README.md` or `doc/source-layout.md` for the signpost: `src/README.md` was preferred,
-  not yet confirmed.
-* Whether the folder names `parts/` and `app/` read well in includes
-  (`#include "ui/parts/browse/browse_context.h"` is long). Shorter alternative: drop the tier
-  from the path (`ui/browse/...`) and keep the tier rule in the test alone.
+* **Folders by feature, no tier in the path.** `ui/browse/…`, not `ui/parts/browse/…`. The
+  tier is tracked by the list and the tier test. Both reviews agreed.
+* **`src/README.md` for the signpost**, rather than `doc/source-layout.md`: it is shown when
+  the folder is browsed. Both reviews preferred it; not yet confirmed by the owner.
+* **No extra library for core's helpers.** Kit links all of `iv_core`; the tier test, not the
+  build, keeps kit to `core/util/`.
