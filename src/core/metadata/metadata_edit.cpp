@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <limits>
+#include <map>
 
 #include <zlib.h>
 #ifdef IV_HAVE_WEBP
@@ -345,8 +346,15 @@ Result<Bytes> inflateXmp(View compressed) {
 // Puts a JPEG's extended XMP back together, one packet per digest. Each piece carries the
 // digest, the packet's length and where the piece goes.
 Result<std::vector<Bytes>> extendedXmp(const ImageParts& image) {
-    std::vector<std::pair<std::string_view, Bytes>> packets;
-    std::vector<std::size_t> filled;
+    struct Piece {
+        std::uint32_t offset;
+        View bytes;
+    };
+    struct Packet {
+        std::uint32_t length;
+        std::vector<Piece> pieces;
+    };
+    std::map<std::string_view, Packet> packets;
     for (const auto& part : image.parts) {
         if (part.kind != Kind::XmpExtension) {
             continue;
@@ -359,23 +367,31 @@ Result<std::vector<Bytes>> extendedXmp(const ImageParts& image) {
         if (reader.failed() || offset > length || piece.size() > length - offset) {
             return std::unexpected("invalid extended XMP");
         }
-        auto packet = std::ranges::find(packets, digest, &std::pair<std::string_view, Bytes>::first);
-        if (packet == packets.end()) {
-            packets.push_back({digest, Bytes(length)});
-            filled.push_back(0);
-            packet = packets.end() - 1;
-        } else if (packet->second.size() != length) {
+        auto& packet = packets.try_emplace(digest, Packet{length, {}}).first->second;
+        if (packet.length != length) {
             return std::unexpected("invalid extended XMP");
         }
-        std::ranges::copy(piece, packet->second.begin() + offset);
-        filled[static_cast<std::size_t>(packet - packets.begin())] += piece.size();
+        packet.pieces.push_back({offset, piece});
     }
     std::vector<Bytes> result;
-    for (std::size_t i = 0; i < packets.size(); ++i) {
-        if (filled[i] != packets[i].second.size()) {
+    for (auto& [digest, packet] : packets) {
+        // Check the actual coverage before allocating space for the declared packet length.
+        std::ranges::sort(packet.pieces, {}, &Piece::offset);
+        std::size_t end = 0;
+        for (const auto& piece : packet.pieces) {
+            if (piece.offset != end) {
+                return std::unexpected("invalid extended XMP piece offsets");
+            }
+            end += piece.bytes.size();
+        }
+        if (end != packet.length) {
             return std::unexpected("incomplete extended XMP");
         }
-        result.push_back(std::move(packets[i].second));
+        auto& bytes = result.emplace_back();
+        bytes.reserve(end);
+        for (const auto& piece : packet.pieces) {
+            append(bytes, piece.bytes);
+        }
     }
     return result;
 }

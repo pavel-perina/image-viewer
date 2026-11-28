@@ -1933,7 +1933,8 @@ The About dialog shows `git describe --tags --dirty --always` and the time of th
 * Extended XMP, the pieces of a packet over 64 KB, is linked to the main packet by a
   digest of its own content, so it stays valid while the main packet is edited. It is kept
   when the time changes or location is removed, and goes with all metadata. Location
-  inside it is not rewritten: such a file is refused, as is one with a piece missing.
+  removal refuses files with location in extended XMP. It also rejects gaps and
+  overlaps before allocating space for the packet.
 * The dialog has no Preview button. It checks the selection as it opens, so a file that
   cannot be edited says why at once, before any setting is chosen. A time edit then
   previews again a moment after each change of its settings. Removal has no settings, and

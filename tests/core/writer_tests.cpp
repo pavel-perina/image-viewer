@@ -494,6 +494,29 @@ TEST_F(Writer, MetadataKeepsExtendedXmpUnlessItHoldsLocation) {
     }
 }
 
+// Two equal-sized pieces can add up to the declared length while overlapping. Require
+// exact coverage for location checks, and still accept valid pieces stored out of order.
+TEST_F(Writer, MetadataRequiresContiguousExtendedXmpPieces) {
+    test::JpegOptions options;
+    options.exif = test::exampleExifBlock(false);
+    constexpr std::string_view packet = "<xmp>camera notes </xmp>";
+    static_assert(packet.size() % 2 == 0);
+    auto bytes = withExtendedXmp(test::encodeJpeg(options), packet, 2);
+    constexpr std::size_t segmentHeader = 4 + 35 + 32 + 8;
+    constexpr std::size_t segmentSize = segmentHeader + packet.size() / 2;
+    const MetadataEdit removeLocation{MetadataOperation::RemoveLocation, {}, withoutLatitude};
+
+    auto overlapping = bytes;
+    --overlapping[2 + segmentSize + segmentHeader - 1];  // starts one byte early
+    const auto original = overlapping;
+    EXPECT_FALSE(editMetadata(overlapping, removeLocation).has_value());
+    EXPECT_EQ(overlapping, original);
+
+    std::rotate(bytes.begin() + 2, bytes.begin() + 2 + segmentSize, bytes.begin() + 2 + 2 * segmentSize);
+    ASSERT_EQ(editMetadata(bytes, removeLocation), true);
+    EXPECT_FALSE(parseExif(test::decodeJpeg(bytes).exif).latitude.has_value());
+}
+
 // What follows the image may be an attached image or video that MPF or XMP points to: a
 // motion photo, a depth map, a gain map. Those are refused for every edit, the file
 // untouched, as moving or dropping them would break the link. The layout check, which runs
