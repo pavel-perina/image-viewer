@@ -311,6 +311,55 @@ TEST(SaveAs, TheOptionsDialogStartsTheSave) {
     EXPECT_TRUE(QFileInfo::exists(target));
 }
 
+#ifdef IV_HAVE_WEBP
+// Why: Quality means nothing for a lossless save, but hiding it moved the rows below it when
+// Lossless was ticked, and left no hint that quality comes back with lossy. Input: Save As WebP,
+// Lossless ticked and then unticked. Truth: the slider stays shown, and is enabled only for lossy.
+TEST(SaveAs, QualityIsGreyedOutNotHiddenForLossless) {
+    QTemporaryDir dir;
+    writeJpeg(dir.filePath(QStringLiteral("a.jpg")));
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.setData(R"(
+        import QtQuick
+        import QtQuick.Controls
+        import ImageViewer
+        ApplicationWindow {
+            width: 800; height: 600; visible: true
+            property alias context: context
+            property alias actions: actions
+            BrowseContext { id: context }
+            FileActions { id: actions; context: context; viewing: false }
+        }
+    )", QUrl());
+    ASSERT_TRUE(component.isReady()) << component.errorString().toStdString();
+    std::unique_ptr<QObject> root(component.create());
+    auto* context = root->property("context").value<BrowseContext*>();
+    auto* actions = root->property("actions").value<QObject*>();
+    context->openPath(dir.filePath(QStringLiteral("a.jpg")));
+    ASSERT_TRUE(waitUntil([&] { return context->selectedCount() == 1; }));
+    auto* dialog = actions->findChild<QObject*>(QStringLiteral("saveOptionsDialog"));
+    ASSERT_NE(dialog, nullptr);
+    QMetaObject::invokeMethod(actions, "chooseSaveOptions", Q_ARG(QVariant, dir.filePath(QStringLiteral("a.jpg"))),
+                              Q_ARG(QVariant, 0), Q_ARG(QVariant, dir.filePath(QStringLiteral("b.webp"))),
+                              Q_ARG(QVariant, QVariant()));
+    ASSERT_TRUE(waitUntil([&] { return dialog->property("opened").toBool(); }));
+    auto* content = dialog->property("contentItem").value<QQuickItem*>();
+    QQuickItem* lossless = findNamed(content, QStringLiteral("losslessCheck"));
+    QQuickItem* quality = findNamed(content, QStringLiteral("qualitySlider"));
+    ASSERT_NE(lossless, nullptr);
+    ASSERT_NE(quality, nullptr);
+
+    lossless->setProperty("checked", true);
+    EXPECT_TRUE(quality->isVisible());
+    EXPECT_FALSE(quality->isEnabled());
+    lossless->setProperty("checked", false);
+    EXPECT_TRUE(quality->isVisible());
+    EXPECT_TRUE(quality->isEnabled());
+    QMetaObject::invokeMethod(dialog, "reject");
+}
+#endif
+
 TEST(Editing, AGrayJpegIsShownAndEditedInOneChannel) {
     QTemporaryDir dir;
     const QString path = dir.filePath(QStringLiteral("gray.jpg"));

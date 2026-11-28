@@ -1695,6 +1695,8 @@ The About dialog shows `git describe --tags --dirty --always` and the time of th
   Settings, sets its padding to 0.
 * `AppDialog` declares that box as its footer, as the one Qt makes itself for
   `standardButtons` comes from Fusion whatever the style; it hides while it has no buttons.
+* A control that does not apply, such as Quality for a lossless save, is greyed out rather than
+  hidden, so that the rows below it stay put and it shows what the other choice would offer.
 
 ## Large dialogs are windows of their own
 

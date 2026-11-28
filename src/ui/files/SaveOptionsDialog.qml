@@ -191,11 +191,13 @@ AppDialog {
                 text: "Lossless"
             }
 
-            Label { text: "Quality"; visible: quality.visible }
+            // Greyed out rather than hidden for lossless, so that the rows below stay put.
+            Label { text: "Quality"; visible: quality.visible; enabled: quality.enabled }
             ValueSlider {
                 id: quality
                 objectName: "qualitySlider"
-                visible: dialog.lossyChoice
+                visible: dialog.format !== "png" && dialog.format !== "tiff"
+                enabled: dialog.lossyChoice
                 from: 1
                 to: 100
             }
