@@ -603,6 +603,36 @@ TEST(Main, RotateFromTheBrowserOpensTheImageAndTurnsIt) {
     EXPECT_EQ(f.warnings, QStringList());
 }
 
+// Why: a tool's key pressed in another tool switched to it at once, and dropped what was done
+// there. A tool is left by Apply or Cancel first: view, tool, back. Input: Crop open on an image,
+// then the keys of Straighten, Annotate, Adjust and Probe, then Esc and Adjust's key. The truth:
+// Crop stays open through the keys, and its actions are off; once it is left, Adjust starts.
+TEST(Main, AnotherToolsKeyDoesNothingWhileAToolIsOpen) {
+    MainFixture f([](const QTemporaryDir& dir) { writeTiltedJpeg(dir); }, QStringLiteral("tilted.jpg"));
+    ASSERT_NE(f.window, nullptr);
+    QQuickWindow* window = f.window;
+    auto* image = window->property("activeView").value<ImageView*>();
+    ASSERT_TRUE(waitUntil([&] { return image->status() == ImageView::Status::Ready; }));
+
+    QTest::keyClick(window, Qt::Key_X);
+    ASSERT_TRUE(waitUntil([&] { return window->property("cropping").toBool(); }));
+    for (const char* name : {"straightenAction", "annotateAction", "adjustAction", "probeAction"}) {
+        QObject* action = f.find(QLatin1String(name));
+        ASSERT_NE(action, nullptr) << name;
+        EXPECT_FALSE(action->property("enabled").toBool()) << name << " while cropping";
+    }
+    for (const Qt::Key key : {Qt::Key_S, Qt::Key_D, Qt::Key_A, Qt::Key_P}) {
+        QTest::keyClick(window, key);
+        EXPECT_TRUE(window->property("cropping").toBool()) << "after key " << key;
+    }
+
+    QTest::keyClick(window, Qt::Key_Escape);
+    ASSERT_TRUE(waitUntil([&] { return !window->property("toolActive").toBool(); }));
+    QTest::keyClick(window, Qt::Key_A);
+    EXPECT_TRUE(waitUntil([&] { return window->property("adjusting").toBool(); }));
+    EXPECT_EQ(f.warnings, QStringList());
+}
+
 TEST(Main, DeleteWhileStraighteningRemovesTheLineNotTheFile) {
     MainFixture f([](const QTemporaryDir& dir) { writeTiltedJpeg(dir); }, QStringLiteral("tilted.jpg"));
     ASSERT_NE(f.window, nullptr);

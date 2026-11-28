@@ -123,7 +123,7 @@ The essentials; the full list is in [doc/keyboard.md](doc/keyboard.md).
 | F11 | Full screen |
 | I | Info panel |
 | Ctrl+F, / | Filter the folder by name |
-| X, S, A, D | Crop, Straighten, Adjust Colours, Annotate |
+| X, S, A, D | Crop, Straighten, Adjust Colours, Annotate; once the open tool is applied or cancelled |
 | B | Before and after |
 | Ctrl+Z, Ctrl+Shift+Z | Undo, Redo |
 | Ctrl+S, Ctrl+Shift+S | Save, Save As |

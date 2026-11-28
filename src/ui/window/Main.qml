@@ -267,28 +267,31 @@ ApplicationWindow {
         id: cropAction
         text: "&Crop..."
         shortcut: "X"
-        enabled: window.canEdit && !window.cropping
+        enabled: window.canEdit && !window.toolActive
         onTriggered: window.startTool(() => viewerPage.startCrop())
     }
     Action {
         id: straightenAction
+        objectName: "straightenAction"
         text: "&Straighten..."
         shortcut: "S"
-        enabled: window.canEdit && !window.straightening
+        enabled: window.canEdit && !window.toolActive
         onTriggered: window.startTool(() => viewerPage.startStraighten())
     }
     Action {
         id: annotateAction
+        objectName: "annotateAction"
         text: "A&nnotate..."
         shortcut: "D"
-        enabled: window.canEdit && !window.annotating
+        enabled: window.canEdit && !window.toolActive
         onTriggered: window.startTool(() => viewerPage.startAnnotate())
     }
     Action {
         id: adjustAction
+        objectName: "adjustAction"
         text: "&Adjust Colours..."
         shortcut: "A"
-        enabled: window.canEdit && !window.adjusting
+        enabled: window.canEdit && !window.toolActive
         onTriggered: window.startTool(() => viewerPage.startAdjust())
     }
     Action {
@@ -392,9 +395,10 @@ ApplicationWindow {
     }
     Action {
         id: probeAction
+        objectName: "probeAction"
         text: "&Probe Colours"
         shortcut: "P"
-        enabled: window.viewing && !window.cropping && viewerPage.view.status === ImageView.Ready
+        enabled: window.viewing && (!window.toolActive || window.probing) && viewerPage.view.status === ImageView.Ready
         onTriggered: window.probing ? viewerPage.stopProbe() : viewerPage.startProbe()
     }
     Shortcut { sequences: [StandardKey.Copy]; enabled: window.probing; onActivated: viewerPage.copyProbedHex() }

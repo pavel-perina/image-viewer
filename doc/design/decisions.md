@@ -816,6 +816,10 @@ the question before leaving an edited image. Still planned lists the rest.
   set two.
 * `leaveTool()` ends whatever tool is at work without applying it, with the cleanup Adjust and
   Annotate need. Starting a tool leaves the one before it this way, then names itself.
+* While a tool is open, the other tools cannot be started: their keys and menu entries are off
+  until it is applied or cancelled. Switching straight from one to another dropped what was
+  done in the first; the way is view, tool, back. The probe, which changes nothing, still
+  closes on its own key.
 * Each tool keeps its own start, apply and cancel under the old names, as what they do
   differs: Crop reads its rectangle before it ends, Adjust ends before it applies, the probe
   outlives an edit, and comparing goes with Adjust and no other tool.
