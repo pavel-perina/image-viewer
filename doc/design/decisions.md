@@ -1974,3 +1974,8 @@ The About dialog shows `git describe --tags --dirty --always` and the time of th
   left without a position, rather than given one along a line nobody walked. Nothing is
   extrapolated beyond the first or last fix. Both limits are constants until real tracks
   show they need to be settings.
+* GPX is read with Qt's XML stream reader, so no new library. Only track points count:
+  routes and waypoints are plans, not where someone was and when. A point without a time
+  cannot be matched; a file with none, as a map site exports a planned route, is reported
+  as such rather than matching nothing in silence. A time without a zone is UTC, as GPX
+  prescribes. Extensions (heart rate, cadence) are skipped.

@@ -94,6 +94,7 @@ reused is kept so by a list and a test" in `doc/design/decisions.md`.
   pass dithers), `program_font`, `key_hold`.
 * **`files`:** `file_operations`, `file_job_runner`, `file_clipboard`, `strip_builder`,
   `open_with` (system application chooser, with Windows Shell and Linux XDG portal implementations),
+  `gpx_reader` (the recorded points of a GPX file, for geotagging),
   `metadata_jobs` (capture-time preview and file replacement); QML `MetadataDialog`,
   `SaveOptionsDialog`, `ResizeDialog`, `FrameDialog`, `ThumbnailCacheDialogs`,
   `StripBuilderDialog`.
