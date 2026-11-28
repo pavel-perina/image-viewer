@@ -97,6 +97,8 @@ not be changed are reported and left selected.
 * **Set the zone, keep the camera's time:** the clock was right but its zone missing or wrong.
 * **Convert to a zone, keep the moment:** the clock showed home time on a trip.
 * **Fix drift:** the clock was off; add or take away seconds, the same for every photo.
+* **Add the location from GPX tracks:** each photo is placed on the recording by its time;
+  photos off the track, or with a position already, are left as they are.
 
 ### Saving
 

@@ -9,6 +9,8 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QImage>
+#include <QLocale>
+#include <QTimeZone>
 #include <QVariantMap>
 
 #include <algorithm>
@@ -19,6 +21,8 @@
 #include "core/save/jpeg_transform.h"
 #include "ui/viewer/edited_image.h"
 #include "ui/files/file_operations.h"
+#include "ui/files/gpx_reader.h"
+#include "core/metadata/image_details.h"
 
 namespace iv {
 
@@ -225,14 +229,74 @@ bool BrowseContext::canEditMetadata(const QStringList& paths) const {
 void BrowseContext::clearMetadataPreview() {
     ++m_impl->metadataPreviewRevision;
     m_impl->metadataPreview.clear();
+    m_impl->trackPoints.clear();
+    m_impl->trackFiles.clear();
+    m_impl->trackProblems.clear();
+    m_impl->metadataOptions.track.reset();
+}
+
+void BrowseContext::addMetadataTrack(const QString& path) {
+    if (path.isEmpty() || m_impl->jobs.busy()) {
+        return;
+    }
+    const auto revision = m_impl->metadataPreviewRevision;
+    auto read = std::make_shared<Result<GpxPoints>>(std::unexpected(std::string()));
+    m_impl->startJob(this, tr("Reading track"), 1,
+                     [path, read](std::stop_token, const JobProgress&) {
+                         *read = readGpxFile(path);
+                         return FileJobResult{};
+                     },
+                     [this, revision, read, path](const FileJobResult&) {
+                         if (revision != m_impl->metadataPreviewRevision) {
+                             return;
+                         }
+                         const auto name = QFileInfo(path).fileName();
+                         if (!*read) {
+                             m_impl->trackProblems << name + QStringLiteral(": ") + QString::fromStdString(read->error());
+                         } else if ((*read)->points.empty()) {
+                             m_impl->trackProblems << name + QStringLiteral(": ") +
+                                 ((*read)->untimed > 0 ? tr("no times, so a planned route rather than a recording")
+                                                       : tr("no track points"));
+                         } else {
+                             auto& points = m_impl->trackPoints;
+                             points.insert(points.end(), (*read)->points.begin(), (*read)->points.end());
+                             m_impl->trackFiles << name;
+                             m_impl->metadataOptions.track = std::make_shared<const GpsTrack>(points);
+                         }
+                         emitMetadataTrack();
+                         if (*read && !(*read)->points.empty() && !m_impl->metadataPreview.isEmpty()) {
+                             showMetadataPreview();
+                         }
+                     });
+}
+
+void BrowseContext::emitMetadataTrack() {
+    QString summary;
+    if (const auto& track = m_impl->metadataOptions.track; track && !track->empty()) {
+        const auto utc = [](double seconds) {
+            return QDateTime::fromSecsSinceEpoch(static_cast<qint64>(seconds), QTimeZone::UTC);
+        };
+        const auto first = utc(track->points().front().time);
+        const auto last = utc(track->points().back().time);
+        const auto format = QStringLiteral("yyyy-MM-dd HH:mm");
+        summary = tr("%1: %2 points, %3 to %4 UTC")
+                      .arg(m_impl->trackFiles.join(QStringLiteral(", ")))
+                      .arg(QLocale().toString(static_cast<qlonglong>(track->points().size())))
+                      .arg(first.toString(format))
+                      .arg(last.date() == first.date() ? last.toString(QStringLiteral("HH:mm")) : last.toString(format));
+    }
+    emit metadataTrackChanged(summary, m_impl->trackProblems.join(u'\n'));
 }
 
 namespace {
 
-MetadataOptions metadataOptions(MetadataCommand command, const QVariantMap& values) {
+// The settings from the dialog; the track is the context's own, kept from before.
+MetadataOptions metadataOptions(MetadataCommand command, const QVariantMap& values,
+                                std::shared_ptr<const GpsTrack> track) {
     return {command, values.value(QStringLiteral("setOffset")).toBool(),
             values.value(QStringLiteral("source")).toString(), values.value(QStringLiteral("target")).toString(),
-            values.value(QStringLiteral("seconds")).toInt()};
+            values.value(QStringLiteral("seconds")).toInt(), std::move(track),
+            values.value(QStringLiteral("replace")).toBool()};
 }
 
 }  // namespace
@@ -247,11 +311,13 @@ void BrowseContext::previewMetadataEdit(const QStringList& paths, int page, Meta
     case FixTimeDrift: command = MetadataCommand::FixDrift; break;
     case RemoveGeolocation: command = MetadataCommand::RemoveLocation; break;
     case RemoveMetadata: command = MetadataCommand::RemoveMetadata; break;
+    case AddLocation: command = MetadataCommand::SetLocation; break;
     default: return;
     }
-    clearMetadataPreview();
+    ++m_impl->metadataPreviewRevision;
+    m_impl->metadataPreview.clear();
     m_impl->metadataCommand = command;
-    m_impl->metadataOptions = metadataOptions(command, values);
+    m_impl->metadataOptions = metadataOptions(command, values, m_impl->metadataOptions.track);
     const auto revision = m_impl->metadataPreviewRevision;
     auto read = std::make_shared<QList<MetadataRow>>();
     m_impl->startJob(this, tr("Reading metadata"), static_cast<int>(paths.size()),
@@ -270,7 +336,7 @@ void BrowseContext::previewMetadataEdit(const QStringList& paths, int page, Meta
 }
 
 void BrowseContext::updateMetadataPreview(const QVariantMap& values) {
-    m_impl->metadataOptions = metadataOptions(m_impl->metadataCommand, values);
+    m_impl->metadataOptions = metadataOptions(m_impl->metadataCommand, values, m_impl->metadataOptions.track);
     if (!m_impl->metadataPreview.isEmpty()) {
         showMetadataPreview();
     }
@@ -291,12 +357,20 @@ void BrowseContext::showMetadataPreview() {
         if (row.page >= 0 && (suffix == QStringLiteral("tif") || suffix == QStringLiteral("tiff"))) {
             name += tr(" (page %1)").arg(row.page + 1);
         }
+        QString proposed = stamp(row.proposed);
+        if (row.position) {
+            proposed = QString::fromStdString(coordinatesText(row.position->latitude, row.position->longitude));
+            if (row.position->altitude) {
+                proposed += tr(", %1 m").arg(std::lround(*row.position->altitude));
+            }
+        }
         displayed.push_back(QVariantMap{{QStringLiteral("name"), name},
             {QStringLiteral("original"), stamp(row.original)},
-            {QStringLiteral("proposed"), stamp(row.proposed)},
+            {QStringLiteral("proposed"), proposed},
             {QStringLiteral("noApplicableMetadata"), row.noApplicableMetadata},
             {QStringLiteral("status"), !row.problem.isEmpty() ? row.problem
-                                         : row.changed ? tr("Ready") : tr("No change")}});
+                                       : row.changed && row.located ? tr("Ready; replaces its location")
+                                       : row.changed ? tr("Ready") : tr("No change")}});
         changed += row.changed && row.problem.isEmpty();
     }
     emit metadataPreviewReady(displayed, changed);

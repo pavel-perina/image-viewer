@@ -35,6 +35,8 @@ struct MetadataEdit {
 bool supportsMetadataEditing(const std::filesystem::path& path);
 // A JPEG needs only its start, up to the first scan, which jpegMetadataLength() measures.
 Result<CaptureTime> readCaptureTime(std::span<const std::uint8_t> image, int page = 0);
+// Whether the page's EXIF holds a position, read from as little as readCaptureTime().
+Result<bool> readLocated(std::span<const std::uint8_t> image, int page = 0);
 // How many bytes from the start of a JPEG hold its metadata: everything before the image
 // data. 0 when the bytes given end before that; an error when they are not a JPEG.
 Result<std::size_t> jpegMetadataLength(std::span<const std::uint8_t> head);

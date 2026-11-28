@@ -160,7 +160,23 @@ Result<std::span<const std::uint8_t>> ExifDirectories::value(std::size_t entry) 
     return m_bytes.subspan(static_cast<std::size_t>(at), static_cast<std::size_t>(length));
 }
 
+bool ExifDirectories::located(int page) const {
+    const auto root = pageDirectory(page);
+    if (!root) {
+        return false;
+    }
+    const auto link = find(*root, kGpsIfd);
+    if (!link) {
+        return false;
+    }
+    const auto gps = directory(link + 4 + m_pointerSize);
+    return gps && find(*gps, 2) && find(*gps, 4);
+}
+
 Result<CaptureTime> ExifDirectories::capture(int page) const {
+    if (m_bytes.empty()) {
+        return CaptureTime{};  // no EXIF, so no time
+    }
     const auto root = pageDirectory(page);
     if (!root) {
         return std::unexpected(root.error());

@@ -5,20 +5,26 @@
 #include <QStringList>
 
 #include <filesystem>
+#include <memory>
 
+#include "core/metadata/gps_track.h"
 #include "core/metadata/metadata_edit.h"
 #include "ui/files/file_operations.h"
 
 namespace iv {
 
-enum class MetadataCommand { ChangeZone, FixDrift, RemoveLocation, RemoveMetadata };
+enum class MetadataCommand { ChangeZone, FixDrift, RemoveLocation, RemoveMetadata, SetLocation };
 
 struct MetadataOptions {
     MetadataCommand command;
     bool setOffset = false;
-    QString sourceZone;
+    QString sourceZone;  // the camera's zone; for SetLocation too, where blank uses the EXIF offset
     QString targetZone;
     int seconds = 0;  // the drift correction, the same for every file
+    // SetLocation: the track the photos' moments are placed on, and whether a photo that has
+    // a position already takes the new one.
+    std::shared_ptr<const GpsTrack> track;
+    bool replaceLocation = false;
 };
 
 struct MetadataRow {
@@ -33,6 +39,8 @@ struct MetadataRow {
     QString problem;      // the file's, or the one the current settings give
     bool changed = false;
     bool noApplicableMetadata = false;
+    bool located = false;                 // SetLocation: the file has a position already
+    std::optional<GpsPosition> position;  // SetLocation: the one proposed
 };
 
 // Reads what the dialog shows as it opens: each file's capture time, from only the start of

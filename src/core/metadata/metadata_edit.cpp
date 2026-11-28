@@ -571,7 +571,12 @@ Result<std::size_t> jpegMetadataLength(View head) {
     return jpegSegments(head, [](std::uint8_t, View) {});
 }
 
-Result<CaptureTime> readCaptureTime(View image, int page) {
+namespace {
+
+// Reads the EXIF of a page, from only the start of a JPEG; a file without EXIF gives what
+// read() gives for an empty one.
+template <typename Read>
+auto readExif(View image, int page, Read read) -> decltype(read(ExifDirectories(View{}), 0)) {
     if (image.size() >= 2 && image[0] == 0xff && image[1] == 0xd8) {
         std::vector<View> exif;
         const auto end = jpegSegments(image, [&](std::uint8_t code, View data) {
@@ -588,14 +593,14 @@ Result<CaptureTime> readCaptureTime(View image, int page) {
         if (exif.size() > 1) {
             return std::unexpected("multiple EXIF or XMP blocks");
         }
-        return exif.empty() ? CaptureTime{} : ExifDirectories(exif.front()).capture(0);
+        return read(ExifDirectories(exif.empty() ? View{} : exif.front()), 0);
     }
     auto parts = scan(image);
     if (!parts) {
         return std::unexpected(parts.error());
     }
     if (parts->format == Format::Tiff) {
-        return ExifDirectories(image).capture(page);
+        return read(ExifDirectories(image), page);
     }
     const auto unpacked = unpackMetadata(*parts, image, false);
     if (!unpacked) {
@@ -603,10 +608,20 @@ Result<CaptureTime> readCaptureTime(View image, int page) {
     }
     for (const auto& part : parts->parts) {
         if (part.kind == Kind::Exif) {
-            return ExifDirectories(part.payload).capture(0);
+            return read(ExifDirectories(part.payload), 0);
         }
     }
-    return CaptureTime{};
+    return read(ExifDirectories(View{}), 0);
+}
+
+}  // namespace
+
+Result<CaptureTime> readCaptureTime(View image, int page) {
+    return readExif(image, page, [](const ExifDirectories& exif, int at) { return exif.capture(at); });
+}
+
+Result<bool> readLocated(View image, int page) {
+    return readExif(image, page, [](const ExifDirectories& exif, int at) -> Result<bool> { return exif.located(at); });
 }
 
 Result<bool> editMetadata(Bytes& bytes, const MetadataEdit& edit, int page) {

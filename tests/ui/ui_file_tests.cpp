@@ -3,6 +3,7 @@
 #include <QScreen>
 #include <QXmlStreamReader>
 
+#include "core/metadata/exif.h"
 #include "core/metadata/metadata_edit.h"
 #include "core/save/file_io.h"
 #include "test_exif.h"
@@ -732,6 +733,141 @@ TEST(MetadataEdit, CorrectsDriftAndRejectsAFileChangedAfterPreview) {
     ASSERT_FALSE(problems.isEmpty());
     EXPECT_TRUE(problems.front().startsWith(QStringLiteral("last.jpg: "))) << problems.front().toStdString();
     EXPECT_EQ(iv::readFile(QFileInfo(last).filesystemFilePath()), replaced);
+}
+
+// Geotagging from a recording. A photo's moment is its camera time in its zone, corrected by
+// the seconds the clock was off; the track's times are UTC. Inputs: a made-up GPX of two fixes
+// a minute apart, and three photos: on the track, ten minutes before it, and one that has a
+// position already, which is kept until Replace is ticked. The source of truth is the track
+// itself: halfway in time is halfway in place and height. A planned route, without times, is
+// reported and adds nothing.
+TEST(MetadataEdit, PlacesPhotosOnAGpsTrack) {
+    QTemporaryDir folder;
+    const auto onTrack = folder.filePath(QStringLiteral("on-track.jpg"));
+    const auto early = folder.filePath(QStringLiteral("early.jpg"));
+    const auto located = folder.filePath(QStringLiteral("located.jpg"));
+    for (const auto& [path, time] : {std::pair{onTrack, "2026-07-10 10:00:30"}, std::pair{early, "2026-07-10 09:50:00"},
+                                    std::pair{located, "2026-07-10 10:01:00"}}) {
+        auto bytes = iv::test::encodeJpeg(JpegOptions{});
+        ASSERT_EQ(iv::editMetadata(bytes, {iv::MetadataOperation::CaptureTime, {time, "+02:00"}, {}}), true);
+        if (path == located) {
+            ASSERT_EQ(iv::editMetadata(bytes, {iv::MetadataOperation::SetLocation, {}, {}, {1, 2, {}}}), true);
+        }
+        ASSERT_TRUE(iv::writeFileSafely(QFileInfo(path).filesystemFilePath(), bytes, false));
+    }
+    const auto writeText = [&](const QString& name, const char* text) {
+        QFile file(folder.filePath(name));
+        EXPECT_TRUE(file.open(QIODevice::WriteOnly));
+        file.write(text);
+        return file.fileName();
+    };
+    const auto recorded = writeText(QStringLiteral("walk.gpx"), R"(<gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1">
+  <trk><trkseg>
+    <trkpt lat="49.0" lon="16.0"><ele>200</ele><time>2026-07-10T08:00:00Z</time></trkpt>
+    <trkpt lat="49.001" lon="16.0"><ele>260</ele><time>2026-07-10T08:01:00Z</time></trkpt>
+  </trkseg></trk></gpx>)");
+    const auto planned = writeText(QStringLiteral("plan.gpx"), R"(<gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1">
+  <trk><trkseg><trkpt lat="49" lon="16"/></trkseg></trk></gpx>)");
+
+    BrowseContext context;
+    QSignalSpy preview(&context, &BrowseContext::metadataPreviewReady);
+    QSignalSpy track(&context, &BrowseContext::metadataTrackChanged);
+    QSignalSpy done(&context, &BrowseContext::operationFinished);
+    const auto status = [&](int row) { return preview.back().at(0).toList().at(row).toMap().value(QStringLiteral("status")).toString(); };
+    const auto proposed = [&](int row) { return preview.back().at(0).toList().at(row).toMap().value(QStringLiteral("proposed")).toString(); };
+    context.previewMetadataEdit({onTrack, early, located}, 0, BrowseContext::AddLocation, {});
+    ASSERT_TRUE(waitUntil([&] { return preview.count() == 1; }));
+    EXPECT_EQ(preview.back().at(1).toInt(), 0) << "nothing to place before a track is added";
+
+    context.addMetadataTrack(planned);
+    ASSERT_TRUE(waitUntil([&] { return track.count() == 1; }));
+    EXPECT_TRUE(track.back().at(0).toString().isEmpty());
+    EXPECT_TRUE(track.back().at(1).toString().contains(QStringLiteral("planned route"))) << track.back().at(1).toString().toStdString();
+
+    context.addMetadataTrack(recorded);
+    ASSERT_TRUE(waitUntil([&] { return track.count() == 2 && preview.count() == 2; }));
+    EXPECT_TRUE(track.back().at(0).toString().startsWith(QStringLiteral("walk.gpx: 2 points, 2026-07-10 08:00 to 08:01 UTC")))
+        << track.back().at(0).toString().toStdString();
+    EXPECT_EQ(preview.back().at(1).toInt(), 1);
+    EXPECT_EQ(proposed(0), QString::fromUtf8("49.00050\u00B0 N, 16.00000\u00B0 E, 230 m"));
+    EXPECT_EQ(status(1), QStringLiteral("10 min before the track starts"));
+    EXPECT_EQ(status(2), QStringLiteral("Has a location; kept"));
+
+    // A clock ten minutes slow puts the early photo at the start, and the first past the end.
+    context.updateMetadataPreview({{QStringLiteral("seconds"), 600}});
+    ASSERT_EQ(preview.count(), 3);
+    EXPECT_EQ(proposed(1), QString::fromUtf8("49.00000\u00B0 N, 16.00000\u00B0 E, 200 m"));
+    EXPECT_TRUE(status(0).endsWith(QStringLiteral("after the track ends"))) << status(0).toStdString();
+    // A zone typed in stands for the one in EXIF: at +03:00, every moment is an hour earlier.
+    context.updateMetadataPreview({{QStringLiteral("source"), QStringLiteral("+03:00")}});
+    EXPECT_EQ(status(0), QStringLiteral("1 h 0 min before the track starts"));
+
+    context.updateMetadataPreview({{QStringLiteral("replace"), true}});
+    EXPECT_EQ(preview.back().at(1).toInt(), 2);
+    EXPECT_EQ(status(2), QStringLiteral("Ready; replaces its location"));
+    const auto earlyBytes = iv::readFile(QFileInfo(early).filesystemFilePath());
+    const auto jobsBefore = done.count();  // reading the files and the tracks were jobs too
+    context.applyMetadataEdit();
+    ASSERT_TRUE(waitUntil([&] { return done.count() == jobsBefore + 1; }));
+    EXPECT_TRUE(done.back().at(0).toStringList().isEmpty()) << done.back().at(0).toStringList().join(u'\n').toStdString();
+    const auto latitude = [](const QString& path) {
+        const auto bytes = iv::readFile(QFileInfo(path).filesystemFilePath());
+        return bytes ? iv::parseExif(iv::test::decodeJpeg(*bytes).exif).latitude : std::nullopt;
+    };
+    ASSERT_TRUE(latitude(onTrack));
+    EXPECT_NEAR(*latitude(onTrack), 49.0005, 1e-7);
+    ASSERT_TRUE(latitude(located));
+    EXPECT_NEAR(*latitude(located), 49.001, 1e-7);
+    EXPECT_EQ(iv::readFile(QFileInfo(early).filesystemFilePath()), earlyBytes) << "off the track, so untouched";
+}
+
+// The dialog's own settings reach the matching: the sample photo has a position already and
+// no zone in EXIF, so it is placed only once Replace, off when the dialog opens, is ticked and
+// a zone typed. The track added shows as a line of what it holds.
+TEST(MetadataEdit, LocationDialogAsksForTheZoneAndKeepsPositionsByDefault) {
+    MainFixture f([](const QTemporaryDir& dir) {
+        JpegOptions options;
+        options.exif = iv::test::exampleExifBlock(true);  // taken 2024-05-01 12:30:00, no zone
+        writeJpeg(dir.filePath(QStringLiteral("camera.jpg")), options);
+        QFile gpx(dir.filePath(QStringLiteral("walk.gpx")));
+        ASSERT_TRUE(gpx.open(QIODevice::WriteOnly));
+        gpx.write(R"(<gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1"><trk><trkseg>
+            <trkpt lat="10" lon="20"><time>2024-05-01T10:29:30Z</time></trkpt>
+            <trkpt lat="10.002" lon="20"><time>2024-05-01T10:30:30Z</time></trkpt></trkseg></trk></gpx>)");
+    }, QStringLiteral("camera.jpg"));
+    ASSERT_NE(f.window, nullptr);
+    ASSERT_TRUE(waitUntil([&] { return !f.context->currentPath().isEmpty(); }));
+    auto* actions = f.find(QStringLiteral("fileActions"));
+    ASSERT_NE(actions, nullptr);
+    ASSERT_TRUE(QMetaObject::invokeMethod(actions, "showMetadata", Q_ARG(QVariant, QVariant(BrowseContext::AddLocation))));
+    auto* dialog = qobject_cast<QQuickWindow*>(f.action(QStringLiteral("metadataDialog")));
+    ASSERT_NE(dialog, nullptr);
+    ASSERT_TRUE(waitUntil([&] { return dialog->isExposed() && dialog->property("rows").toList().size() == 1; }));
+    auto* zone = f.action(QStringLiteral("metadataCameraZone"));
+    auto* replace = f.action(QStringLiteral("metadataReplaceLocation"));
+    auto* summary = f.action(QStringLiteral("metadataTrackSummary"));
+    auto* apply = f.action(QStringLiteral("metadataApplyButton"));
+    ASSERT_TRUE(zone && replace && summary && apply);
+    EXPECT_TRUE(f.action(QStringLiteral("metadataAddTrack"))->property("visible").toBool());
+    EXPECT_FALSE(replace->property("checked").toBool());
+    EXPECT_FALSE(f.action(QStringLiteral("metadataSourceZone"))->property("visible").toBool());
+
+    const auto status = [&] { return dialog->property("rows").toList().front().toMap().value(QStringLiteral("status")).toString(); };
+    f.context->addMetadataTrack(QDir(f.dir.path()).filePath(QStringLiteral("walk.gpx")));
+    ASSERT_TRUE(waitUntil([&] { return summary->property("text").toString().startsWith(QStringLiteral("walk.gpx: 2 points")); }));
+    // Kept, it needs no zone; replaced, it does.
+    ASSERT_TRUE(waitUntil([&] { return status() == QStringLiteral("Has a location; kept"); })) << status().toStdString();
+    replace->setProperty("checked", true);
+    ASSERT_TRUE(QMetaObject::invokeMethod(replace, "toggled"));
+    ASSERT_TRUE(waitUntil([&] { return status().contains(QStringLiteral("zone")); })) << status().toStdString();
+    EXPECT_FALSE(apply->property("enabled").toBool());
+    zone->setProperty("text", QStringLiteral("+02:00"));
+    ASSERT_TRUE(QMetaObject::invokeMethod(zone, "textEdited"));
+    ASSERT_TRUE(waitUntil([&] { return apply->property("enabled").toBool(); })) << status().toStdString();
+    EXPECT_EQ(status(), QStringLiteral("Ready; replaces its location"));
+    EXPECT_EQ(f.action(QStringLiteral("metadataMatchCount"))->property("text").toString(),
+              QStringLiteral("1 of 1 photos fall on the track."));
+    EXPECT_TRUE(f.warnings.isEmpty()) << f.warnings.join(u'\n').toStdString();
 }
 
 // A Prague wall time in the autumn fold is ambiguous. The preview must require a fixed offset

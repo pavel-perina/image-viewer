@@ -600,6 +600,31 @@ TEST_F(Writer, MetadataSetsALocation) {
     }
 }
 
+// The geotagging dialog leaves photos with a position alone unless told otherwise, so it
+// must know which have one: from the start of a JPEG alone, as it reads no more. A GPS
+// directory with no fix in it, as some cameras write, is no position.
+TEST_F(Writer, MetadataTellsWhetherAPhotoHasALocation) {
+    test::JpegOptions options;
+    options.exif = test::exampleExifBlock(true);
+    auto located = test::encodeJpeg(options);
+    ASSERT_TRUE(parseExif(test::decodeJpeg(located).exif).latitude) << "the sample has a position";
+    const auto head = [](const std::vector<std::uint8_t>& bytes) {
+        // The segments before the image data, and the scan's marker that ends them.
+        return std::span(bytes).first(*jpegMetadataLength(bytes) + 4);
+    };
+    EXPECT_EQ(readLocated(head(located)), true);
+    ASSERT_EQ(editMetadata(located, {MetadataOperation::RemoveLocation, {}, {}}), true);
+    EXPECT_EQ(readLocated(head(located)), false);
+
+    const auto bare = test::encodeJpeg({});
+    EXPECT_EQ(readLocated(head(bare)), false);
+    EXPECT_EQ(readCaptureTime(head(bare)), CaptureTime{}) << "no EXIF is no time, not an error";
+
+    auto placed = bare;
+    ASSERT_EQ(editMetadata(placed, {MetadataOperation::SetLocation, {}, {}, {1, 2, {}}}), true);
+    EXPECT_EQ(readLocated(head(placed)), true);
+}
+
 // The old position must not survive a new one as unused bytes: whoever has the file could
 // read where it was first said to be taken. Each value of the sample's GPS directory, a
 // rational like 49/1 or 11/1, is looked for in the file afterwards.

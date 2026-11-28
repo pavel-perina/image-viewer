@@ -132,11 +132,67 @@ Result<Bytes> withoutGpsXmp(std::span<const std::uint8_t> packet) {
     return Bytes(output.begin(), output.end());
 }
 
-MetadataEdit editFor(MetadataCommand command, const CaptureTime& proposed) {
+MetadataEdit editFor(MetadataCommand command, const MetadataRow& row) {
     switch (command) {
     case MetadataCommand::RemoveLocation: return {MetadataOperation::RemoveLocation, {}, withoutGpsXmp};
     case MetadataCommand::RemoveMetadata: return {MetadataOperation::RemoveMetadata, {}, {}};
-    default: return {MetadataOperation::CaptureTime, proposed, {}};
+    case MetadataCommand::SetLocation:
+        return {MetadataOperation::SetLocation, {}, withoutGpsXmp, row.position.value_or(GpsPosition{})};
+    default: return {MetadataOperation::CaptureTime, row.proposed, {}};
+    }
+}
+
+// How far a moment lies from the track, roughly, as a person would say it.
+QString spanText(double seconds) {
+    const auto minutes = static_cast<qint64>(std::ceil(seconds / 60));
+    if (minutes < 60) {
+        return QObject::tr("%n min", nullptr, static_cast<int>(minutes));
+    }
+    if (minutes < 48 * 60) {
+        return QObject::tr("%1 h %2 min").arg(minutes / 60).arg(minutes % 60);
+    }
+    return QObject::tr("%n days", nullptr, static_cast<int>(minutes / (24 * 60)));
+}
+
+// Where a photo was by the track, or why it is left without a position.
+void placeOnTrack(MetadataRow& row, const MetadataOptions& options) {
+    if (row.located && !options.replaceLocation) {
+        row.problem = QObject::tr("Has a location; kept");
+        return;
+    }
+    const auto zoneText = options.sourceZone.trimmed().isEmpty() ? QString::fromStdString(row.original.offset)
+                                                                 : options.sourceZone;
+    if (zoneText.trimmed().isEmpty()) {
+        row.problem = QObject::tr("No time zone in EXIF; enter the camera's zone");
+        return;
+    }
+    const auto zone = zoneFrom(zoneText);
+    if (!zone.isValid()) {
+        row.problem = QObject::tr("Enter a valid camera zone or offset");
+        return;
+    }
+    const auto clock = cameraTime(row.original);
+    const QDateTime taken(clock.date(), clock.time(), zone, QDateTime::TransitionResolution::Reject);
+    if (!taken.isValid()) {
+        row.problem = QObject::tr("Time is ambiguous or skipped in this zone. Choose an explicit offset.");
+        return;
+    }
+    const double moment = static_cast<double>(taken.toSecsSinceEpoch()) + options.seconds;
+    const auto match = options.track->locate(moment);
+    switch (match.kind) {
+    case TrackMatch::Kind::Matched:
+        row.position = match.position;
+        row.changed = true;
+        return;
+    case TrackMatch::Kind::BeforeTrack:
+        row.problem = QObject::tr("%1 before the track starts").arg(spanText(options.track->points().front().time - moment));
+        return;
+    case TrackMatch::Kind::AfterTrack:
+        row.problem = QObject::tr("%1 after the track ends").arg(spanText(moment - options.track->points().back().time));
+        return;
+    case TrackMatch::Kind::InGap:
+        row.problem = QObject::tr("In a gap of the track, where the path is unknown");
+        return;
     }
 }
 
@@ -239,6 +295,10 @@ QList<MetadataRow> readMetadata(const QStringList& paths, int page, MetadataComm
                 fail(QObject::tr("No valid EXIF capture time found"));
                 continue;
             }
+            if (command == MetadataCommand::SetLocation) {
+                const auto located = readLocated(*head, row.directory);
+                row.located = located && *located;
+            }
         } catch (const std::bad_alloc&) {
             fail(QObject::tr("Not enough memory to read this file"));
             continue;
@@ -261,9 +321,16 @@ void proposeMetadata(QList<MetadataRow>& rows, const MetadataOptions& options) {
     for (auto& row : rows) {
         row.problem = row.fileProblem;
         row.proposed = {};
+        row.position.reset();
         row.changed = false;
         if (!row.problem.isEmpty()) {
             continue;
+        }
+        if (options.command == MetadataCommand::SetLocation) {
+            if (options.track && !options.track->empty()) {
+                placeOnTrack(row, options);
+            }
+            continue;  // without a track: show the files and their times, change nothing
         }
         if (options.command == MetadataCommand::ChangeZone) {
             if (options.targetZone.trimmed().isEmpty()) {
@@ -310,7 +377,7 @@ FileJobResult applyMetadata(const QList<MetadataRow>& rows, MetadataCommand comm
             continue;
         }
         try {
-            const auto status = editMetadata(*bytes, editFor(command, row.proposed), row.directory);
+            const auto status = editMetadata(*bytes, editFor(command, row), row.directory);
             if (!status) {
                 report(QString::fromStdString(status.error()));
             } else if (*status && !stop.stop_requested()) {

@@ -1982,3 +1982,12 @@ The About dialog shows `git describe --tags --dirty --always` and the time of th
   cannot be matched; a file with none, as a map site exports a planned route, is reported
   as such rather than matching nothing in silence. A time without a zone is UTC, as GPX
   prescribes. Extensions (heart rate, cadence) are skipped.
+* Add Location from GPX is a metadata dialog like the time edits: it reads each photo's
+  capture time and whether it has a position, from the start of a JPEG, and matches again
+  at once on every change of setting. A photo's moment is its camera time in the zone typed,
+  or else its EXIF offset, plus the seconds the clock was off; with neither zone, it is not
+  guessed. A photo with a position keeps it unless Replace is ticked, off by default, as one
+  set by the phone or by hand is likely better than a track's. Several GPX files make one
+  track. A photo off the track says how far before or after it lies, which shows a wrong
+  zone or clock at a glance. Whether a photo has a position is read from EXIF only; one in
+  XMP alone is replaced, as the edit removes XMP's position with EXIF's.

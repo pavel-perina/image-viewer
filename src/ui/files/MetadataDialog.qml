@@ -21,10 +21,14 @@ DialogWindow {
     readonly property bool zoneEdit: operation === BrowseContext.ChangeTimeZone
     readonly property bool driftEdit: operation === BrowseContext.FixTimeDrift
     readonly property bool timeEdit: zoneEdit || driftEdit
+    readonly property bool locationEdit: operation === BrowseContext.AddLocation
+    property string trackSummary
+    property string trackProblems
+    property FileChooser trackChooser: null
     readonly property int missingCount: rows.filter(row => row.noApplicableMetadata).length
 
     objectName: "metadataDialog"
-    title: zoneEdit ? "Change Time Zone" : driftEdit ? "Fix Time Drift"
+    title: zoneEdit ? "Change Time Zone" : driftEdit ? "Fix Time Drift" : locationEdit ? "Add Location from GPX"
            : operation === BrowseContext.RemoveGeolocation ? "Remove Geolocation" : "Remove Metadata"
     sizeKey: "metadata"
     initialWidth: 520
@@ -33,7 +37,17 @@ DialogWindow {
     function invalidate() {
         rows = []
         changedCount = 0
+        trackSummary = ""
+        trackProblems = ""
         context.clearMetadataPreview()
+    }
+
+    // A recording is often kept beside the photos, so the chooser starts in their folder.
+    function chooseTrack() {
+        if (!trackChooser)
+            trackChooser = trackChooserComponent.createObject(dialog)
+        const first = paths.length > 0 ? paths[0] : ""
+        trackChooser.start(first.substring(0, first.lastIndexOf("/")), "")
     }
 
     function start(paths, page, operation) {
@@ -61,9 +75,20 @@ DialogWindow {
     function settings() {
         return {
             setOffset: zoneMode.currentIndex === 1,
-            source: sourceZone.text,
+            source: locationEdit ? cameraZone.text : sourceZone.text,
             target: targetZone.text,
-            seconds: correction.value
+            seconds: locationEdit ? clockSeconds.value : correction.value,
+            replace: replaceLocation.checked
+        }
+    }
+
+    Component {
+        id: trackChooserComponent
+        FileChooser {
+            title: "Add a GPS Track"
+            showHidden: Preferences.showHiddenFolders
+            types: [{ label: "GPS tracks", extensions: ["gpx"] }, { label: "All files", extensions: [] }]
+            onChosen: (path) => dialog.context.addMetadataTrack(path)
         }
     }
 
@@ -72,6 +97,10 @@ DialogWindow {
         function onMetadataPreviewReady(rows, changedCount) {
             dialog.rows = rows
             dialog.changedCount = changedCount
+        }
+        function onMetadataTrackChanged(summary, problems) {
+            dialog.trackSummary = summary
+            dialog.trackProblems = problems
         }
         function onJobChanged() {
             if (dialog.pending && dialog.visible && !dialog.context.busy)
@@ -141,8 +170,77 @@ DialogWindow {
             }
         }
 
+        // The photos' moments in UTC are the camera's clock in its zone, corrected by the
+        // seconds the clock was off; the track's are UTC already.
+        GridLayout {
+            visible: dialog.locationEdit
+            columns: 2
+            Layout.fillWidth: true
+
+            Label { text: "Track" }
+            RowLayout {
+                Layout.fillWidth: true
+                Label {
+                    objectName: "metadataTrackSummary"
+                    Layout.fillWidth: true
+                    elide: Text.ElideRight
+                    text: dialog.trackSummary !== "" ? dialog.trackSummary : "None yet"
+                    ToolTip.text: text
+                    ToolTip.visible: summaryHover.hovered && truncated
+                    HoverHandler { id: summaryHover }
+                }
+                Button {
+                    objectName: "metadataAddTrack"
+                    text: "Add Track..."
+                    enabled: !dialog.context.busy
+                    onClicked: dialog.chooseTrack()
+                }
+            }
+            Label { text: "Camera zone" }
+            TextField {
+                id: cameraZone
+                objectName: "metadataCameraZone"
+                Layout.fillWidth: true
+                placeholderText: "Blank uses the EXIF offset; Europe/Prague or +01:00"
+                onTextEdited: refresh.restart()
+                onAccepted: dialog.edited()
+            }
+            Label { text: "Add seconds" }
+            SpinBox {
+                id: clockSeconds
+                objectName: "metadataClockSeconds"
+                from: -604800
+                to: 604800
+                editable: true
+                onValueModified: dialog.edited()
+            }
+            Item { implicitWidth: 1 }
+            CheckBox {
+                id: replaceLocation
+                objectName: "metadataReplaceLocation"
+                text: "Replace existing locations"
+                onToggled: dialog.edited()
+            }
+        }
+
         Label {
-            visible: !dialog.timeEdit
+            objectName: "metadataTrackProblems"
+            visible: dialog.locationEdit && dialog.trackProblems !== ""
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            color: Theme.warning
+            text: dialog.trackProblems
+        }
+
+        Label {
+            objectName: "metadataMatchCount"
+            visible: dialog.locationEdit && dialog.trackSummary !== "" && dialog.rows.length > 0
+            Layout.fillWidth: true
+            text: qsTr("%1 of %2 photos fall on the track.").arg(dialog.changedCount).arg(dialog.rows.length)
+        }
+
+        Label {
+            visible: !dialog.timeEdit && !dialog.locationEdit
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
             text: dialog.operation === BrowseContext.RemoveGeolocation
@@ -193,13 +291,13 @@ DialogWindow {
                 GridLayout {
                     id: times
                     readonly property var row: parent.modelData
-                    visible: dialog.timeEdit && (row.original || row.proposed)
+                    visible: (dialog.timeEdit || dialog.locationEdit) && (row.original || row.proposed)
                     columns: 2
                     columnSpacing: Theme.panelSpacing
                     rowSpacing: 0
-                    Label { text: "Original" }
+                    Label { text: dialog.locationEdit ? "Taken" : "Original" }
                     Label { objectName: "metadataOriginalTime"; text: times.row.original }
-                    Label { text: "Proposed"; visible: !!times.row.proposed }
+                    Label { text: dialog.locationEdit ? "Location" : "Proposed"; visible: !!times.row.proposed }
                     Label { objectName: "metadataProposedTime"; text: times.row.proposed; visible: !!times.row.proposed }
                 }
                 Label {
