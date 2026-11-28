@@ -51,13 +51,16 @@ Rectangle {
     color: Theme.panel
     anchors.top: parent ? parent.top : undefined
     anchors.bottom: parent ? parent.bottom : undefined
-    x: parent ? (revealed ? parent.width - width : parent.width) : 0
-    visible: parent ? x < parent.width : false
-
-    Behavior on x {
+    // How far it is in, from 0 to 1. The slide animates this rather than x, so that resizing
+    // the window moves the panel with the edge at once: animating x made a hidden panel trail
+    // the edge into view while the window grew.
+    property real shown: revealed ? 1 : 0
+    Behavior on shown {
         enabled: panel.animated
         NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
     }
+    x: parent ? parent.width - width * shown : 0
+    visible: shown > 0
 
     // Keeps the mouse from reaching the image underneath.
     MouseArea {

@@ -467,13 +467,15 @@ Rectangle {
         view: surface.view
         anchors.top: parent.top
         anchors.bottom: parent.bottom
-        x: page.panelShown && !page.toolActive ? page.width - width : page.width
-        visible: x < page.width
-
-        Behavior on x {
+        // Slid by how far it is in, not by x, so that it keeps to the edge as the window is
+        // resized, as a tool's panel does.
+        property real shown: page.panelShown && !page.toolActive ? 1 : 0
+        Behavior on shown {
             enabled: page.panelAnimated
             NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
         }
+        x: page.width - width * shown
+        visible: shown > 0
     }
 
     CropPanel {

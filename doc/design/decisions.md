@@ -771,6 +771,10 @@ the question before leaving an edited image. Still planned lists the rest.
   tables on first use instead.
 * The page says only whether a panel is `revealed` and whether to animate. The place and the
   slide are the panel's.
+* The slide animates how far the panel is in, from 0 to 1, not its x, which is worked out
+  from that and the page's width. Animating x animated every resize too: a hidden panel, kept
+  just past the right edge, trailed the edge into view while the window grew, and a shown one
+  lagged behind it. The Info panel slides the same way.
 * The Info panel is not one of these: it is no tool, it scrolls, and it has no buttons.
 
 ### Choosing a typeface

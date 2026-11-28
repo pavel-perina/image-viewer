@@ -28,6 +28,54 @@ private:
 
 }  // namespace
 
+// Why: the panels' slide animated their x, so a resize animated it too: a hidden panel, kept
+// just past the right edge, trailed the edge into view while the window grew, and a shown one
+// lagged behind it. Input: the viewer page with animation on, Crop open, the window made wider
+// and then narrower. Truth: right after each resize, before any animation could end, Crop's
+// panel ends at the right edge and every hidden panel is out of view.
+TEST(ViewerPage, PanelsKeepToTheEdgeWhileTheWindowIsResized) {
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("a.jpg"));
+    writeJpeg(path);
+    BrowseContext context;
+    QQuickView view;
+    QObject::connect(view.engine(), &QQmlEngine::warnings, [](const QList<QQmlError>& warnings) {
+        for (const QQmlError& warning : warnings) {
+            ADD_FAILURE() << warning.toString().toStdString();
+        }
+    });
+    view.setInitialProperties({{QStringLiteral("context"), QVariant::fromValue(&context)},
+                               {QStringLiteral("active"), true},
+                               {QStringLiteral("fullScreen"), false}});
+    view.setResizeMode(QQuickView::SizeRootObjectToView);
+    view.resize(900, 500);
+    view.loadFromModule("ImageViewer", "ViewerPage");
+    view.show();
+    QQuickItem* page = view.rootObject();
+    ASSERT_NE(page, nullptr);
+    page->setProperty("panelAnimated", true);
+    context.openPath(path);
+    auto* image = page->property("view").value<ImageView*>();
+    ASSERT_TRUE(waitUntil([&] { return image->status() == ImageView::Status::Ready; }));
+    QMetaObject::invokeMethod(page, "startCrop");
+    auto* crop = page->findChild<QQuickItem*>(QStringLiteral("cropPanel"));
+    ASSERT_NE(crop, nullptr);
+    ASSERT_TRUE(waitUntil([&] { return crop->x() + crop->width() == page->width(); }));
+
+    for (const int width : {1400, 700}) {
+        SCOPED_TRACE(width);
+        view.resize(width, 500);
+        ASSERT_TRUE(waitUntil([&] { return page->width() == width; }));
+        QCoreApplication::processEvents();
+        EXPECT_EQ(crop->x() + crop->width(), width);
+        for (const char* name : {"annotatePanel", "straightenPanel", "adjustPanel", "probePanel"}) {
+            auto* panel = page->findChild<QQuickItem*>(QLatin1String(name));
+            ASSERT_NE(panel, nullptr) << name;
+            EXPECT_TRUE(!panel->isVisible() || panel->x() >= width) << name << " at " << panel->x();
+        }
+    }
+}
+
 TEST(ViewerPage, HandlesShowThePartInViewWhileItMovesAndLeaveTheMouseToTheImage) {
     QTemporaryDir dir;
     const QString path = dir.filePath(QStringLiteral("big.jpg"));
