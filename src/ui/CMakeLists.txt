@@ -35,6 +35,8 @@ qt_add_library(iv_ui STATIC
     files/gpx_reader.cpp
     files/gpx_reader.h
     files/metadata_jobs.cpp
+    files/track_view.cpp
+    files/track_view.h
     files/metadata_jobs.h
     files/open_with.h
     browse/folder_listing.cpp

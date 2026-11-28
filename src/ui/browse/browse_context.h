@@ -161,6 +161,8 @@ public:
     // Adds a GPX file's recording to the track that AddLocation places the photos on, read in a
     // file job; the files already read are matched again when it is in.
     Q_INVOKABLE void addMetadataTrack(const QString& path);
+    // The track added so far, for a TrackView; empty before one.
+    Q_INVOKABLE QVariant metadataTrack() const;
     // "jpeg", "png", "tiff", "webp", "avif" or "jxl" for a file name to save as, or empty if
     // its extension names nothing this build can write.
     Q_INVOKABLE QString saveFormat(const QString& path) const;

@@ -19,6 +19,24 @@ struct TrackPoint {
 // mean radius: within a fraction of a percent, which is all matching photos needs.
 double groundDistance(double latitude1, double longitude1, double latitude2, double longitude2);
 
+// A small part of the Earth flattened around a point, in metres east and north of it: the
+// shape of a walk or a day's drive, true within a fraction of a percent, to draw a track.
+class LocalPlane {
+public:
+    struct Point {
+        double east = 0;
+        double north = 0;
+    };
+
+    LocalPlane(double latitude, double longitude);
+    Point project(double latitude, double longitude) const;
+
+private:
+    double m_latitude;
+    double m_longitude;
+    double m_eastScale;  // metres in a degree of longitude, here
+};
+
 // Where a moment falls on a track, for geotagging photos by their capture time.
 struct TrackMatch {
     enum class Kind {
@@ -49,6 +67,9 @@ public:
     bool empty() const { return m_points.empty(); }
     const std::vector<TrackPoint>& points() const { return m_points; }
     TrackMatch locate(double time) const;
+    // Whether a moment between point `step` and the next is placed between them, or falls in
+    // a gap of unknown path.
+    bool bridged(std::size_t step) const;
 
 private:
     std::vector<TrackPoint> m_points;

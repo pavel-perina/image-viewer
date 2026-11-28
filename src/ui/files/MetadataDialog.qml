@@ -39,6 +39,7 @@ DialogWindow {
         changedCount = 0
         trackSummary = ""
         trackProblems = ""
+        trackView.track = undefined
         context.clearMetadataPreview()
     }
 
@@ -101,6 +102,7 @@ DialogWindow {
         function onMetadataTrackChanged(summary, problems) {
             dialog.trackSummary = summary
             dialog.trackProblems = problems
+            trackView.track = dialog.context.metadataTrack()
         }
         function onJobChanged() {
             if (dialog.pending && dialog.visible && !dialog.context.busy)
@@ -264,47 +266,93 @@ DialogWindow {
             text: qsTr("No applicable metadata in %1 of %2 files.").arg(dialog.missingCount).arg(dialog.rows.length)
         }
 
-        ListView {
-            id: results
-            objectName: "metadataPreviewRows"
+        // The photos beside the shape of the track, so that a wrong zone or clock shows as
+        // dots bunched at one end or missing.
+        RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            clip: true
             spacing: Theme.panelSpacing
-            model: dialog.rows
-            ScrollBar.vertical: AppScrollBar {
-                id: resultScroll
-                autoHide: false
+
+            ListView {
+                id: results
+                objectName: "metadataPreviewRows"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                spacing: Theme.panelSpacing
+                model: dialog.rows
+                ScrollBar.vertical: AppScrollBar {
+                    id: resultScroll
+                    autoHide: false
+                }
+
+                delegate: ColumnLayout {
+                    required property var modelData
+                    width: results.width - resultScroll.thickness
+                    spacing: 0
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        text: parent.modelData.name
+                        font.weight: Font.DemiBold
+                    }
+                    // The labels in a column of their own, so that both times start alike.
+                    GridLayout {
+                        id: times
+                        readonly property var row: parent.modelData
+                        visible: (dialog.timeEdit || dialog.locationEdit) && (row.original || row.proposed)
+                        columns: 2
+                        columnSpacing: Theme.panelSpacing
+                        rowSpacing: 0
+                        Label { text: dialog.locationEdit ? "Taken" : "Original" }
+                        Label { objectName: "metadataOriginalTime"; text: times.row.original }
+                        Label { text: dialog.locationEdit ? "Location" : "Proposed"; visible: !!times.row.proposed }
+                        Label { objectName: "metadataProposedTime"; text: times.row.proposed; visible: !!times.row.proposed }
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        color: parent.modelData.noApplicableMetadata ? Theme.warning : Theme.text
+                        text: parent.modelData.status
+                    }
+                }
             }
 
-            delegate: ColumnLayout {
-                required property var modelData
-                width: results.width - resultScroll.thickness
-                spacing: 0
-                Label {
-                    Layout.fillWidth: true
-                    wrapMode: Text.Wrap
-                    text: parent.modelData.name
-                    font.weight: Font.DemiBold
+            Rectangle {
+                visible: dialog.locationEdit && dialog.trackSummary !== ""
+                Layout.fillHeight: true
+                Layout.preferredWidth: Math.min(height, parent.width * 0.45)
+                color: Theme.base
+                border.color: Theme.frame
+                radius: Theme.controlRadius
+
+                TrackView {
+                    id: trackView
+                    objectName: "metadataTrackView"
+                    anchors.fill: parent
+                    anchors.margins: Theme.paneInset
+                    lineColor: Theme.textMuted
+                    gapColor: Theme.textMuted
+                    photoColor: Theme.accent
+                    photos: dialog.rows
                 }
-                // The labels in a column of their own, so that both times start alike.
-                GridLayout {
-                    id: times
-                    readonly property var row: parent.modelData
-                    visible: (dialog.timeEdit || dialog.locationEdit) && (row.original || row.proposed)
-                    columns: 2
-                    columnSpacing: Theme.panelSpacing
-                    rowSpacing: 0
-                    Label { text: dialog.locationEdit ? "Taken" : "Original" }
-                    Label { objectName: "metadataOriginalTime"; text: times.row.original }
-                    Label { text: dialog.locationEdit ? "Location" : "Proposed"; visible: !!times.row.proposed }
-                    Label { objectName: "metadataProposedTime"; text: times.row.proposed; visible: !!times.row.proposed }
-                }
-                Label {
-                    Layout.fillWidth: true
-                    wrapMode: Text.Wrap
-                    color: parent.modelData.noApplicableMetadata ? Theme.warning : Theme.text
-                    text: parent.modelData.status
+                // A scale bar: a round distance, in the corner.
+                Column {
+                    anchors.left: parent.left
+                    anchors.bottom: parent.bottom
+                    anchors.margins: Theme.paneInset * 2
+                    visible: trackView.scaleLength > 0
+                    Label {
+                        objectName: "metadataTrackScale"
+                        text: trackView.scaleText
+                        font.pointSize: Theme.smallSize
+                        color: Theme.textMuted
+                    }
+                    Rectangle {
+                        width: trackView.scaleLength
+                        height: 2
+                        color: Theme.textMuted
+                    }
                 }
             }
         }

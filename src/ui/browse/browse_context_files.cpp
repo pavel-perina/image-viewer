@@ -22,6 +22,7 @@
 #include "ui/viewer/edited_image.h"
 #include "ui/files/file_operations.h"
 #include "ui/files/gpx_reader.h"
+#include "ui/files/track_view.h"
 #include "core/metadata/image_details.h"
 
 namespace iv {
@@ -270,6 +271,13 @@ void BrowseContext::addMetadataTrack(const QString& path) {
                      });
 }
 
+QVariant BrowseContext::metadataTrack() const {
+    if (!m_impl->metadataOptions.track) {
+        return {};
+    }
+    return QVariant::fromValue(m_impl->metadataOptions.track);
+}
+
 void BrowseContext::emitMetadataTrack() {
     QString summary;
     if (const auto& track = m_impl->metadataOptions.track; track && !track->empty()) {
@@ -364,13 +372,18 @@ void BrowseContext::showMetadataPreview() {
                 proposed += tr(", %1 m").arg(std::lround(*row.position->altitude));
             }
         }
-        displayed.push_back(QVariantMap{{QStringLiteral("name"), name},
+        QVariantMap shown{{QStringLiteral("name"), name},
             {QStringLiteral("original"), stamp(row.original)},
             {QStringLiteral("proposed"), proposed},
             {QStringLiteral("noApplicableMetadata"), row.noApplicableMetadata},
             {QStringLiteral("status"), !row.problem.isEmpty() ? row.problem
                                        : row.changed && row.located ? tr("Ready; replaces its location")
-                                       : row.changed ? tr("Ready") : tr("No change")}});
+                                       : row.changed ? tr("Ready") : tr("No change")}};
+        if (row.position) {  // for the dot on the track
+            shown.insert(QStringLiteral("latitude"), row.position->latitude);
+            shown.insert(QStringLiteral("longitude"), row.position->longitude);
+        }
+        displayed.push_back(shown);
         changed += row.changed && row.problem.isEmpty();
     }
     emit metadataPreviewReady(displayed, changed);

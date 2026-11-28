@@ -1,10 +1,13 @@
 #include <gtest/gtest.h>
 
 #include <QBuffer>
+#include <QImage>
+#include <QPainter>
 #include <QDateTime>
 #include <QTimeZone>
 
 #include "ui/files/gpx_reader.h"
+#include "ui/files/track_view.h"
 
 using iv::GpxPoints;
 
@@ -77,4 +80,59 @@ TEST(Gpx, RefusesWhatIsNotGpx) {
     EXPECT_FALSE(read("<kml xmlns=\"http://www.opengis.net/kml/2.2\"/>"));
     EXPECT_FALSE(read("<gpx xmlns=\"http://www.topografix.com/GPX/1/1\"><trk><trkseg><trkpt lat=\"1\""));
     EXPECT_FALSE(read(""));
+}
+
+// The track drawn north up at one scale both ways, centred: inputs are a walk due east, a
+// photo halfway along it, then a jump far off in time and place. The source of truth is the
+// geometry: the photo's dot lands in the middle of the drawing, the walk is a solid line, the
+// jump is dashed (coloured and empty pixels along it), and the scale bar is a round distance
+// at most 30% of the width.
+TEST(TrackView, DrawsTheTrackWithPhotosAndGaps) {
+    using iv::TrackPoint;
+    const auto track = std::make_shared<const iv::GpsTrack>(std::vector<TrackPoint>{
+        TrackPoint{0, 49, 16, {}}, TrackPoint{60, 49, 16.01, {}}, TrackPoint{1860, 49, 16.02, {}}});
+    iv::TrackView view;
+    view.setSize({300, 100});
+    view.setProperty("lineColor", QColor(Qt::red));
+    view.setProperty("gapColor", QColor(Qt::blue));
+    view.setProperty("photoColor", QColor(Qt::green));
+    view.setTrack(QVariant::fromValue(track));
+    view.setPhotos({QVariantMap{{QStringLiteral("latitude"), 49.0}, {QStringLiteral("longitude"), 16.005}},
+                    QVariantMap{{QStringLiteral("name"), QStringLiteral("not placed")}}});
+    QImage image(300, 100, QImage::Format_ARGB32_Premultiplied);
+    image.fill(Qt::transparent);
+    QPainter painter(&image);
+    view.paint(&painter);
+    painter.end();
+
+    // The track spans the width, so halfway in the first of its two equal steps is a quarter.
+    const auto near = [&](int x, auto test) {
+        for (int y = 47; y <= 53; ++y) {
+            if (test(image.pixelColor(x, y))) {
+                return true;
+            }
+        }
+        return false;
+    };
+    const auto green = [](const QColor& c) { return c.green() > 200 && c.red() < 60; };
+    const auto red = [](const QColor& c) { return c.red() > 128 && c.green() < 60; };
+    const auto blue = [](const QColor& c) { return c.blue() > 128 && c.red() < 60; };
+    const int quarter = 5 + (300 - 10) / 4;
+    EXPECT_TRUE(near(quarter, green)) << "the photo's dot";
+    EXPECT_TRUE(near(quarter - 30, red) && near(quarter + 30, red)) << "the walk, solid";
+    int dashed = 0;
+    int empty = 0;
+    for (int x = 160; x < 290; ++x) {
+        near(x, blue) ? ++dashed : ++empty;
+        EXPECT_FALSE(near(x, red)) << "no solid line across the gap, at " << x;
+    }
+    EXPECT_GT(dashed, 20);
+    EXPECT_GT(empty, 20);
+
+    const double metresAcross = iv::groundDistance(49, 16, 49, 16.02);
+    const double scale = (300 - 10) / metresAcross;
+    // 30% of the width is about 450 m here, so the bar shows 200 m.
+    EXPECT_EQ(view.scaleText(), QStringLiteral("200 m"));
+    EXPECT_NEAR(view.scaleLength(), 200 * scale, 1e-6);
+    EXPECT_LE(view.scaleLength(), 0.3 * 300);
 }

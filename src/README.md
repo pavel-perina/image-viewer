@@ -35,7 +35,8 @@ reused is kept so by a list and a test" in `doc/design/decisions.md`.
     `netpbm_source`, over `decompress` (LZW, RLE) and `byte_reader.h`.
 * **`metadata`:** `exif`, `xmp`, `image_details`, `exif_directories` (read and update TIFF
   directories), `metadata_edit` (update a container without encoding its pixels),
-  `gps_track` (a recorded track, and where a photo's moment falls on it, for geotagging).
+  `gps_track` (a recorded track, where a photo's moment falls on it, and a local plane to
+  draw it on, for geotagging).
 * **`color`:** `color` (ICC, display transform), `color_edit` (levels, curves, cube tables),
   `white_balance` (temperature and tint, the locus, channel gains), `oklab.h`, `histogram`,
   `pixel_probe` (one pixel, and a patch's mean for Pick gray), `rgba.h`.
@@ -95,6 +96,7 @@ reused is kept so by a list and a test" in `doc/design/decisions.md`.
 * **`files`:** `file_operations`, `file_job_runner`, `file_clipboard`, `strip_builder`,
   `open_with` (system application chooser, with Windows Shell and Linux XDG portal implementations),
   `gpx_reader` (the recorded points of a GPX file, for geotagging),
+  `track_view` (the shape of a GPS track with the photos placed on it, north up, no map),
   `metadata_jobs` (capture-time and location preview, matching photos to a track, and file replacement); QML `MetadataDialog`,
   `SaveOptionsDialog`, `ResizeDialog`, `FrameDialog`, `ThumbnailCacheDialogs`,
   `StripBuilderDialog`.

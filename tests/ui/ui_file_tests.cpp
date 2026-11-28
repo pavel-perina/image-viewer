@@ -867,6 +867,12 @@ TEST(MetadataEdit, LocationDialogAsksForTheZoneAndKeepsPositionsByDefault) {
     EXPECT_EQ(status(), QStringLiteral("Ready; replaces its location"));
     EXPECT_EQ(f.action(QStringLiteral("metadataMatchCount"))->property("text").toString(),
               QStringLiteral("1 of 1 photos fall on the track."));
+    // Beside the list, the track's shape with the photo on it, and a scale.
+    auto* drawing = qobject_cast<QQuickItem*>(f.action(QStringLiteral("metadataTrackView")));
+    ASSERT_NE(drawing, nullptr);
+    EXPECT_TRUE(drawing->isVisible() && drawing->width() > 0 && drawing->height() > 0);
+    EXPECT_TRUE(drawing->property("track").isValid());
+    EXPECT_FALSE(f.action(QStringLiteral("metadataTrackScale"))->property("text").toString().isEmpty());
     EXPECT_TRUE(f.warnings.isEmpty()) << f.warnings.join(u'\n').toStdString();
 }
 

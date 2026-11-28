@@ -1991,3 +1991,10 @@ The About dialog shows `git describe --tags --dirty --always` and the time of th
   track. A photo off the track says how far before or after it lies, which shows a wrong
   zone or clock at a glance. Whether a photo has a position is read from EXIF only; one in
   XMP alone is replaced, as the edit removes XMP's position with EXIF's.
+* The geotagging dialog draws the track beside the photos, with no map: a map needs tiles
+  from a service, with its terms and a network connection, while the shape alone shows what
+  matters, whether the photos fall along the walk or bunch at one end, as a wrong zone or
+  clock makes them. The track is flattened around its start (equirectangular), true within
+  a fraction of a percent over a day's walk or drive; north is up, the scale the same both
+  ways, with a scale bar of a round distance. The steps where photos are not placed are
+  dashed, by the same rule as the matching.

@@ -94,3 +94,24 @@ TEST(GpsTrack, MergesRecordingsAndDropsBadFixes) {
     EXPECT_EQ(track.points()[1].latitude, 49.001);
     EXPECT_EQ(track.points()[2].time, 20);
 }
+
+// The track is drawn flattened around a point. The source of truth is the length of a degree:
+// a degree north is the same everywhere, a degree east shrinks with the cosine of the latitude,
+// and east across the 180th meridian is a short way, not round the world.
+TEST(GpsTrack, FlattensAroundAPoint) {
+    const LocalPlane plane(60, 179.99);
+    EXPECT_NEAR(plane.project(61, 179.99).north, kDegree, 1);
+    EXPECT_NEAR(plane.project(61, 179.99).east, 0, 1e-9);
+    EXPECT_NEAR(plane.project(60, -179.99).east, kDegree * 0.02 / 2, 1);
+    EXPECT_NEAR(plane.project(60, 179.98).east, -kDegree * 0.01 / 2, 1);
+}
+
+// The drawing dashes the steps where photos are not placed, by the same rule as locate().
+TEST(GpsTrack, TellsWhichStepsAreBridged) {
+    const double metres = 1 / kDegree;
+    const GpsTrack track({at(0, 49, 16), at(30, 49 + 100 * metres, 16), at(1800, 49 + 1000 * metres, 16)});
+    EXPECT_TRUE(track.bridged(0));
+    EXPECT_FALSE(track.bridged(1));
+    EXPECT_FALSE(track.bridged(2)) << "no step after the last point";
+    EXPECT_EQ(track.locate(900).kind, TrackMatch::Kind::InGap);
+}
