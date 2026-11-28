@@ -34,7 +34,8 @@ reused is kept so by a list and a test" in `doc/design/decisions.md`.
   * **`legacy`:** read only, without a library: `bmp_source`, `gif_source`, `tga_source`,
     `netpbm_source`, over `decompress` (LZW, RLE) and `byte_reader.h`.
 * **`metadata`:** `exif`, `xmp`, `image_details`, `exif_directories` (read and update TIFF
-  directories), `metadata_edit` (update a container without encoding its pixels).
+  directories), `metadata_edit` (update a container without encoding its pixels),
+  `gps_track` (a recorded track, and where a photo's moment falls on it, for geotagging).
 * **`color`:** `color` (ICC, display transform), `color_edit` (levels, curves, cube tables),
   `white_balance` (temperature and tint, the locus, channel gains), `oklab.h`, `histogram`,
   `pixel_probe` (one pixel, and a patch's mean for Pick gray), `rgba.h`.

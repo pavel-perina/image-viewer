@@ -1967,3 +1967,10 @@ The About dialog shows `git describe --tags --dirty --always` and the time of th
   file had is removed first by the same code as Remove Geolocation, in EXIF and in XMP, so
   the old one does not stay behind as unused bytes; the old fix's other GPS fields (its
   time, accuracy, direction) go with it, as they described that fix.
+* Geotagging places a photo's moment, in UTC, on the track: one or more recordings merged
+  and sorted by time. Between two fixes up to a minute apart, the position is interpolated.
+  Between two further apart, a pause or a lost signal, it is only when both ends lie within
+  50 metres, as the recorder stayed put; otherwise the path is unknown and the photo is
+  left without a position, rather than given one along a line nobody walked. Nothing is
+  extrapolated beyond the first or last fix. Both limits are constants until real tracks
+  show they need to be settings.

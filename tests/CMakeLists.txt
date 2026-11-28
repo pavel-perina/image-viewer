@@ -21,6 +21,7 @@ add_executable(iv_core_tests
     core/info_tests.cpp
     core/jpeg_transform_tests.cpp
     core/writer_tests.cpp
+    core/gps_track_tests.cpp
     core/xmp_tests.cpp
     core/save_tests.cpp
     core/shape_tests.cpp

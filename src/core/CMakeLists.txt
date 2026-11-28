@@ -33,6 +33,8 @@ add_library(iv_core STATIC
     metadata/exif.h
     metadata/exif_directories.cpp
     metadata/exif_directories.h
+    metadata/gps_track.cpp
+    metadata/gps_track.h
     metadata/metadata_edit.cpp
     metadata/metadata_edit.h
     save/file_io.cpp
