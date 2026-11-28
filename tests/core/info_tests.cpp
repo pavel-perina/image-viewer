@@ -11,6 +11,7 @@
 #include <numeric>
 #include <stop_token>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "core/metadata/exif.h"
@@ -174,6 +175,8 @@ TEST_P(ExifEndian, ReadsEveryField) {
     EXPECT_EQ(exif.make, "Canon");
     EXPECT_EQ(exif.model, "Canon EOS 5D");
     EXPECT_EQ(exif.lens, "EF 50mm f/1.4");
+    EXPECT_EQ(exif.software, "Camera firmware 1.2");
+    EXPECT_EQ(exif.lightSource, 10);
     EXPECT_EQ(exif.dateTaken, "2024-05-01 12:30:00");
     EXPECT_DOUBLE_EQ(*exif.exposureSeconds, 1.0 / 250);
     EXPECT_DOUBLE_EQ(*exif.fNumber, 2.8);
@@ -259,7 +262,8 @@ TEST(Details, DescribesAJpegWithSubsamplingAndCamera) {
     EXPECT_EQ(valueOf(rows, "Aperture"), "f/2.8");
     EXPECT_EQ(valueOf(rows, "ISO"), "400");
     EXPECT_EQ(valueOf(rows, "Metering"), "Pattern");
-    EXPECT_EQ(valueOf(rows, "White balance"), "Manual");
+    EXPECT_EQ(valueOf(rows, "White balance"), "Cloudy");
+    EXPECT_EQ(valueOf(rows, "Software"), "Camera firmware 1.2");
     EXPECT_EQ(valueOf(rows, "Exposure bias"), "-0.7 EV");
     EXPECT_EQ(valueOf(rows, "Taken"), "2024-05-01 12:30:00");
     EXPECT_EQ(valueOf(rows, "Coordinates"), "49.19183\xC2\xB0 N, 16.60500\xC2\xB0 E");
@@ -339,6 +343,49 @@ TEST(Details, DescribesTiffPagesSeparately) {
     std::filesystem::remove(path);
 }
 
+// EXIF LightSource is a named illuminant; WhiteBalance only says auto/manual.
+// Prefer the illuminant, with the mode as fallback for absent or unrecognised sources.
+TEST(Details, NamesTheLightSourceAndFallsBackToTheWhiteBalanceMode) {
+    SubimageInfo info;
+    info.exif.whiteBalance = 1;
+    for (const auto& [source, name] : std::array<std::pair<int, const char*>, 20>{{
+             std::pair{1, "Daylight"}, {2, "Fluorescent"}, {3, "Tungsten"}, {4, "Flash"},
+             {9, "Fine weather"}, {10, "Cloudy"}, {11, "Shade"}, {12, "Daylight fluorescent"},
+             {13, "Day white fluorescent"}, {14, "Cool white fluorescent"}, {15, "White fluorescent"},
+             {16, "Warm white fluorescent"}, {17, "Standard light A"}, {18, "Standard light B"},
+             {19, "Standard light C"}, {20, "D55"}, {21, "D65"}, {22, "D75"}, {23, "D50"},
+             {24, "ISO studio tungsten"}}}) {
+        info.exif.lightSource = source;
+        EXPECT_EQ(valueOf(describeImage(info), "White balance"), name) << source;
+    }
+    for (const int source : {0, 255, 65535}) {
+        info.exif.lightSource = source;
+        EXPECT_EQ(valueOf(describeImage(info), "White balance"), "Manual");
+    }
+    info.exif.lightSource.reset();
+    EXPECT_EQ(valueOf(describeImage(info), "White balance"), "Manual");
+    info.exif.whiteBalance = 0;
+    EXPECT_EQ(valueOf(describeImage(info), "White balance"), "Auto");
+    info.exif.lightSource = 10;
+    EXPECT_EQ(valueOf(describeImage(info), "White balance"), "Cloudy");
+    info.exif.whiteBalance.reset();
+    EXPECT_EQ(valueOf(describeImage(info), "White balance"), "Cloudy");
+    info.exif.lightSource.reset();
+    EXPECT_EQ(valueOf(describeImage(info), "White balance"), "");
+}
+
+// Software describes the generating application or firmware, so it belongs to Image.
+TEST(Details, ShowsSoftwareUnderImageOnlyWhenPresent) {
+    SubimageInfo info;
+    EXPECT_EQ(valueOf(describeImage(info), "Software"), "");
+    info.exif.software = "Example editor 2.0";
+    const auto rows = describeImage(info);
+    const auto software = std::ranges::find(rows, std::string("Software"), &DetailRow::label);
+    ASSERT_NE(software, rows.end());
+    EXPECT_EQ(software->section, "Image");
+    EXPECT_EQ(software->value, "Example editor 2.0");
+}
+
 TEST(Details, LeavesOutMeteringAndWhiteBalanceItCannotName) {
     SubimageInfo info;
     info.exif.meteringMode = 0;  // "unknown"
@@ -402,6 +449,8 @@ TEST(Details, ReadsCameraTagsAndExifDirectoryFromTiff) {
         const std::uint16_t iso = 400;
         TIFFSetField(tiff, EXIFTAG_ISOSPEEDRATINGS, std::uint16_t{1}, &iso);
         TIFFSetField(tiff, EXIFTAG_LENSMODEL, "EF 50mm");
+        TIFFSetField(tiff, EXIFTAG_WHITEBALANCE, std::uint16_t{1});
+        TIFFSetField(tiff, EXIFTAG_LIGHTSOURCE, std::uint16_t{10});
         TIFFSetField(tiff, EXIFTAG_DATETIMEORIGINAL, "2024:05:01 12:30:00");
         std::uint64_t exifOffset = 0;
         ASSERT_TRUE(TIFFWriteCustomDirectory(tiff, &exifOffset));
@@ -416,6 +465,7 @@ TEST(Details, ReadsCameraTagsAndExifDirectoryFromTiff) {
         TIFFSetField(tiff, TIFFTAG_ROWSPERSTRIP, 8u);
         TIFFSetField(tiff, TIFFTAG_MAKE, "Nikon Corporation");
         TIFFSetField(tiff, TIFFTAG_MODEL, "D850");
+        TIFFSetField(tiff, TIFFTAG_SOFTWARE, "Camera firmware 1.2");
         TIFFSetField(tiff, TIFFTAG_EXIFIFD, exifOffset);
         std::array<std::uint8_t, 64> pixels{};
         pixels.fill(90);
@@ -428,6 +478,9 @@ TEST(Details, ReadsCameraTagsAndExifDirectoryFromTiff) {
     ASSERT_TRUE(source.has_value()) << source.error();
     const auto rows = describeImage((*source)->subimages()[0]);
     EXPECT_EQ(valueOf(rows, "Camera"), "Nikon Corporation D850");
+    EXPECT_EQ(valueOf(rows, "Software"), "Camera firmware 1.2");
+    EXPECT_EQ(valueOf(rows, "White balance"), "Cloudy");
+    EXPECT_EQ((*source)->subimages()[0].exif.whiteBalance, 1);
     EXPECT_EQ(valueOf(rows, "Lens"), "EF 50mm");
     EXPECT_EQ(valueOf(rows, "Exposure"), "1/250 s");
     EXPECT_EQ(valueOf(rows, "Aperture"), "f/2.8");

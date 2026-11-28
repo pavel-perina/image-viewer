@@ -68,6 +68,32 @@ const char* whiteBalanceText(int mode) {
     }
 }
 
+const char* lightSourceText(int source) {
+    switch (source) {
+    case 1: return "Daylight";
+    case 2: return "Fluorescent";
+    case 3: return "Tungsten";
+    case 4: return "Flash";
+    case 9: return "Fine weather";
+    case 10: return "Cloudy";
+    case 11: return "Shade";
+    case 12: return "Daylight fluorescent";
+    case 13: return "Day white fluorescent";
+    case 14: return "Cool white fluorescent";
+    case 15: return "White fluorescent";
+    case 16: return "Warm white fluorescent";
+    case 17: return "Standard light A";
+    case 18: return "Standard light B";
+    case 19: return "Standard light C";
+    case 20: return "D55";
+    case 21: return "D65";
+    case 22: return "D75";
+    case 23: return "D50";
+    case 24: return "ISO studio tungsten";
+    default: return "";
+    }
+}
+
 // All the samples of a pixel: 24 for 8-bit RGB. A palette has one index per pixel.
 int bitsPerPixel(const StoredFormat& stored) {
     const std::string_view model = stored.colorModel;
@@ -121,6 +147,7 @@ std::vector<DetailRow> describeImage(const SubimageInfo& subimage) {
         add(image, "Megapixels", megapixelsText(size));
     }
     add(image, "Format", stored.container);
+    add(image, "Software", subimage.exif.software);
     add(image, "Bit depth", depthText(stored));
     add(image, "Color", stored.colorModel);
     add(image, "Compression", stored.compression);
@@ -164,9 +191,11 @@ std::vector<DetailRow> describeImage(const SubimageInfo& subimage) {
     if (exif.meteringMode) {
         add(camera, "Metering", meteringText(*exif.meteringMode));
     }
-    if (exif.whiteBalance) {
-        add(camera, "White balance", whiteBalanceText(*exif.whiteBalance));
+    const char* balance = exif.lightSource ? lightSourceText(*exif.lightSource) : "";
+    if (!*balance && exif.whiteBalance) {
+        balance = whiteBalanceText(*exif.whiteBalance);
     }
+    add(camera, "White balance", balance);
     if (exif.latitude && exif.longitude) {
         const char* const location = "Location";
         // Five decimals are about a metre, finer than a camera's GPS.

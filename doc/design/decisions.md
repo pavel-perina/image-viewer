@@ -219,6 +219,11 @@ change nothing useful. The first press of a double click does this too, for that
 * `SubimageInfo` carries how a page is stored and its EXIF, because both can differ per page.
   `describeImage` turns them into text in core, so it needs no Qt and is easy to test.
 * EXIF comes from our own small reader for JPEG and from libtiff for TIFF.
+* The white-balance row prefers a recognised EXIF LightSource name (such as Cloudy),
+  falling back to Auto or Manual when the source is absent, unknown or unrecognised.
+  The named source is more useful than repeating Manual beside a preset. Software appears
+  under Image, since it can name camera firmware or an editor. Both come from EXIF/TIFF;
+  absent software and white-balance information leave no empty rows (2026-11-28).
 * The GPS position, from our reader only, so not yet for TIFF, shows under Location as
   degrees with five decimals, about a metre. It is kept only when latitude, longitude and
   their hemispheres are all present and in range. The coordinates open GeoHack, the page

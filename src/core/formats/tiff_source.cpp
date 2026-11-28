@@ -181,6 +181,7 @@ std::string textTag(TIFF* tiff, std::uint32_t tag) {
 void readBasicCameraTags(TIFF* tiff, Directory& d) {
     d.exif.make = textTag(tiff, TIFFTAG_MAKE);
     d.exif.model = textTag(tiff, TIFFTAG_MODEL);
+    d.exif.software = textTag(tiff, TIFFTAG_SOFTWARE);
     d.exif.dateTaken = normalizeExifDate(textTag(tiff, TIFFTAG_DATETIME));
     toff_t offset = 0;
     if (TIFFGetField(tiff, TIFFTAG_EXIFIFD, &offset)) {
@@ -224,6 +225,14 @@ void readExifDirectory(TIFF* tiff, ExifData& exif, std::uint64_t offset) {
     std::uint16_t* iso = nullptr;
     if (TIFFGetField(tiff, EXIFTAG_ISOSPEEDRATINGS, &isoCount, &iso) && iso && isoCount > 0 && iso[0] > 0) {
         exif.iso = iso[0];
+    }
+    std::uint16_t whiteBalance = 0;
+    if (TIFFGetField(tiff, EXIFTAG_WHITEBALANCE, &whiteBalance)) {
+        exif.whiteBalance = whiteBalance;
+    }
+    std::uint16_t lightSource = 0;
+    if (TIFFGetField(tiff, EXIFTAG_LIGHTSOURCE, &lightSource)) {
+        exif.lightSource = lightSource;
     }
     exif.lens = textTag(tiff, EXIFTAG_LENSMODEL);
     if (exif.lens.empty()) {

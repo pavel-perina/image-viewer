@@ -19,6 +19,7 @@ enum Tag : std::uint32_t {
     Make = 0x010F,
     Model = 0x0110,
     OrientationTag = 0x0112,
+    Software = 0x0131,
     DateTime = 0x0132,
     ExposureTime = 0x829A,
     FNumber = 0x829D,
@@ -28,6 +29,7 @@ enum Tag : std::uint32_t {
     DateTimeOriginal = 0x9003,
     ExposureBias = 0x9204,
     MeteringMode = 0x9207,
+    LightSource = 0x9208,
     FocalLength = 0x920A,
     ColorSpaceTag = 0xA001,
     InteropIfd = 0xA005,
@@ -260,6 +262,7 @@ ExifData parseExif(std::span<const std::uint8_t> app1) {
         switch (reader.read16(entry)) {
         case Make:     exif.make = reader.text(entry); break;
         case Model:    exif.model = reader.text(entry); break;
+        case Software: exif.software = reader.text(entry); break;
         case DateTime: dateTime = reader.text(entry); break;
         case ExifIfd:  exifIfd = reader.integer(entry).value_or(0); break;
         case GpsIfd:   gpsIfd = reader.integer(entry).value_or(0); break;
@@ -291,6 +294,11 @@ ExifData parseExif(std::span<const std::uint8_t> app1) {
             case MeteringMode:
                 if (const auto value = reader.integer(entry)) {
                     exif.meteringMode = static_cast<int>(*value);
+                }
+                break;
+            case LightSource:
+                if (const auto value = reader.integer(entry)) {
+                    exif.lightSource = static_cast<int>(*value);
                 }
                 break;
             case WhiteBalance:

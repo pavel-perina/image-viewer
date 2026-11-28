@@ -77,6 +77,7 @@ std::vector<std::uint8_t> exampleExifBlock(bool littleEndian) {
     const auto model = Writer::text("Canon EOS 5D");
     const auto date = Writer::text("2024:05:01 12:30:00");
     const auto lens = Writer::text("EF 50mm f/1.4");
+    const auto software = Writer::text("Camera firmware 1.2");
 
     constexpr std::uint16_t kByte = 1, kAscii = 2, kShort = 3, kLong = 4, kRational = 5, kSRational = 10;
     std::vector<std::uint8_t> exifIfd;
@@ -90,6 +91,7 @@ std::vector<std::uint8_t> exampleExifBlock(bool littleEndian) {
                              {0x9003, kAscii, static_cast<std::uint32_t>(date.size()), date},
                              {0x9204, kSRational, 1, w.rational(static_cast<std::uint32_t>(-2), 3)},
                              {0x9207, kShort, 1, w.u16(5)},
+                             {0x9208, kShort, 1, w.u16(10)},
                              {0x920A, kRational, 1, w.rational(50, 1)},
                              {0xA403, kShort, 1, w.u16(1)},
                              {0xA405, kShort, 1, w.u16(75)},
@@ -132,6 +134,7 @@ std::vector<std::uint8_t> exampleExifBlock(bool littleEndian) {
                              {0x010F, kAscii, static_cast<std::uint32_t>(make.size()), make},
                              {0x0110, kAscii, static_cast<std::uint32_t>(model.size()), model},
                              {0x0112, kShort, 1, w.u16(6)},
+                             {0x0131, kAscii, static_cast<std::uint32_t>(software.size()), software},
                              {0x8769, kLong, 1, w.u32(exifOffset)},
                              {0x8825, kLong, 1, w.u32(gpsOffset)},
                          });
