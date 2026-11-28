@@ -117,7 +117,8 @@ TEST(TrackView, DrawsTheTrackWithPhotosAndGaps) {
     const auto green = [](const QColor& c) { return c.green() > 200 && c.red() < 60; };
     const auto red = [](const QColor& c) { return c.red() > 128 && c.green() < 60; };
     const auto blue = [](const QColor& c) { return c.blue() > 128 && c.red() < 60; };
-    const int quarter = 5 + (300 - 10) / 4;
+    const double margin = 7.5;  // room for a ringed dot and the line
+    const int quarter = static_cast<int>(margin + (300 - 2 * margin) / 4);
     EXPECT_TRUE(near(quarter, green)) << "the photo's dot";
     EXPECT_TRUE(near(quarter - 30, red) && near(quarter + 30, red)) << "the walk, solid";
     int dashed = 0;
@@ -130,9 +131,49 @@ TEST(TrackView, DrawsTheTrackWithPhotosAndGaps) {
     EXPECT_GT(empty, 20);
 
     const double metresAcross = iv::groundDistance(49, 16, 49, 16.02);
-    const double scale = (300 - 10) / metresAcross;
+    const double scale = (300 - 2 * margin) / metresAcross;
     // 30% of the width is about 450 m here, so the bar shows 200 m.
     EXPECT_EQ(view.scaleText(), QStringLiteral("200 m"));
     EXPECT_NEAR(view.scaleLength(), 200 * scale, 1e-6);
     EXPECT_LE(view.scaleLength(), 0.3 * 300);
+}
+
+// A photo in the list and its dot point at each other. Inputs: a walk with two photos on it.
+// A click near a dot finds that photo, one far from any finds none; a highlighted photo is
+// drawn larger, ringed in the line's colour, which is the truth checked in pixels.
+TEST(TrackView, FindsAndHighlightsAPhoto) {
+    using iv::TrackPoint;
+    const auto track = std::make_shared<const iv::GpsTrack>(
+        std::vector<TrackPoint>{TrackPoint{0, 49, 16, {}}, TrackPoint{60, 49, 16.01, {}}});
+    iv::TrackView view;
+    view.setSize({300, 100});
+    view.setProperty("lineColor", QColor(Qt::red));
+    view.setProperty("photoColor", QColor(Qt::green));
+    view.setTrack(QVariant::fromValue(track));
+    view.setPhotos({QVariantMap{{QStringLiteral("latitude"), 49.0}, {QStringLiteral("longitude"), 16.0025}},
+                    QVariantMap{{QStringLiteral("latitude"), 49.0}, {QStringLiteral("longitude"), 16.0075}}});
+    const double margin = 7.5;
+    const double first = margin + (300 - 2 * margin) / 4;
+    const double second = margin + (300 - 2 * margin) * 3 / 4;
+    EXPECT_EQ(view.photoAt(first + 3, 52), 0);
+    EXPECT_EQ(view.photoAt(second - 3, 48), 1);
+    EXPECT_EQ(view.photoAt(150, 50), -1) << "on the line, between the dots";
+
+    const auto paint = [&] {
+        QImage image(300, 100, QImage::Format_ARGB32_Premultiplied);
+        image.fill(Qt::transparent);
+        QPainter painter(&image);
+        view.paint(&painter);
+        return image;
+    };
+    // Five pixels from the centre: outside a dot, on the ring of a highlighted one.
+    const auto ringAt = [](const QImage& image, double x) {
+        const QColor c = image.pixelColor(static_cast<int>(x), 50 - 6);
+        return c.red() > 128 && c.green() < 100;
+    };
+    EXPECT_FALSE(ringAt(paint(), second));
+    view.setHighlighted(1);
+    const auto ringed = paint();
+    EXPECT_TRUE(ringAt(ringed, second));
+    EXPECT_FALSE(ringAt(ringed, first));
 }

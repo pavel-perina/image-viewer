@@ -14,6 +14,8 @@ namespace iv {
 namespace {
 
 constexpr double kDotRadius = 3.5;    // pixels
+constexpr double kHighlightRadius = 6;  // pixels, the photo the list points at
+constexpr double kReach = 8;          // pixels from a dot that a click still finds it
 constexpr double kLineWidth = 1.5;    // pixels
 constexpr double kScaleShare = 0.3;   // the longest a scale bar may be, of the width
 constexpr double kSmallestSpan = 50;  // metres shown at least, for a track that stood still
@@ -40,7 +42,8 @@ struct TrackView::Impl {
     std::optional<LocalPlane> plane;
     QPainterPath line;
     QPainterPath gaps;
-    std::vector<QPointF> dots;
+    std::vector<std::pair<int, QPointF>> dots;  // the photo's index, and where it is drawn
+    int highlighted = -1;
     double scale = 0;
     double scaleMetres = 0;
 };
@@ -93,7 +96,7 @@ void TrackView::relayout() {
     d.dots.clear();
     d.scale = 0;
     d.scaleMetres = 0;
-    const double margin = kDotRadius + kLineWidth;
+    const double margin = kHighlightRadius + kLineWidth;
     const double width = this->width() - 2 * margin;
     const double height = this->height() - 2 * margin;
     if (!d.track || d.track->empty() || width <= 0 || height <= 0) {
@@ -119,16 +122,16 @@ void TrackView::relayout() {
         flat.push_back(plane.project(point.latitude, point.longitude));
         extend(flat.back());
     }
-    std::vector<LocalPlane::Point> photoPoints;
-    for (const auto& photo : d.photos) {
-        const auto map = photo.toMap();
+    std::vector<std::pair<int, LocalPlane::Point>> photoPoints;
+    for (int index = 0; index < d.photos.size(); ++index) {
+        const auto map = d.photos[index].toMap();
         bool latitudeOk = false;
         bool longitudeOk = false;
         const double latitude = map.value(QStringLiteral("latitude")).toDouble(&latitudeOk);
         const double longitude = map.value(QStringLiteral("longitude")).toDouble(&longitudeOk);
         if (latitudeOk && longitudeOk && map.contains(QStringLiteral("latitude"))) {
-            photoPoints.push_back(plane.project(latitude, longitude));
-            extend(photoPoints.back());
+            photoPoints.emplace_back(index, plane.project(latitude, longitude));
+            extend(photoPoints.back().second);
         }
     }
     // North up and the same scale both ways, the shape centred in the item.
@@ -157,8 +160,8 @@ void TrackView::relayout() {
             last = next;
         }
     }
-    for (const auto& p : photoPoints) {
-        d.dots.push_back(pixel(p));
+    for (const auto& [index, p] : photoPoints) {
+        d.dots.emplace_back(index, pixel(p));
     }
     d.scaleMetres = roundDistance(this->width() * kScaleShare / d.scale);
     update();
@@ -180,9 +183,42 @@ void TrackView::paint(QPainter* painter) {
     painter->drawPath(d.gaps);
     painter->setPen(Qt::NoPen);
     painter->setBrush(m_photoColor);
-    for (const auto& dot : d.dots) {
-        painter->drawEllipse(dot, kDotRadius, kDotRadius);
+    const QPointF* chosen = nullptr;
+    for (const auto& [index, dot] : d.dots) {
+        if (index == d.highlighted) {
+            chosen = &dot;
+        } else {
+            painter->drawEllipse(dot, kDotRadius, kDotRadius);
+        }
     }
+    if (chosen) {  // last, so that no other dot covers it, and ringed in the line's colour
+        painter->setPen(QPen(m_lineColor, kLineWidth));
+        painter->drawEllipse(*chosen, kHighlightRadius, kHighlightRadius);
+    }
+}
+
+int TrackView::highlighted() const { return m_impl->highlighted; }
+
+void TrackView::setHighlighted(int index) {
+    if (m_impl->highlighted == index) {
+        return;
+    }
+    m_impl->highlighted = index;
+    update();
+    emit highlightedChanged();
+}
+
+int TrackView::photoAt(double x, double y) const {
+    int found = -1;
+    double nearest = kReach * kReach;
+    for (const auto& [index, dot] : m_impl->dots) {
+        const double distance = (dot.x() - x) * (dot.x() - x) + (dot.y() - y) * (dot.y() - y);
+        if (distance <= nearest) {
+            nearest = distance;
+            found = index;
+        }
+    }
+    return found;
 }
 
 }  // namespace iv

@@ -22,6 +22,7 @@ DialogWindow {
     readonly property bool driftEdit: operation === BrowseContext.FixTimeDrift
     readonly property bool timeEdit: zoneEdit || driftEdit
     readonly property bool locationEdit: operation === BrowseContext.AddLocation
+    property int hoveredRow: -1  // the list's row under the mouse, whose dot is ringed
     property string trackSummary
     property string trackProblems
     property FileChooser trackChooser: null
@@ -281,6 +282,8 @@ DialogWindow {
                 ListView {
                     id: results
                     objectName: "metadataPreviewRows"
+                    currentIndex: -1
+                    highlightFollowsCurrentItem: false
                     anchors.fill: parent
                     anchors.margins: Theme.paneInset
                     clip: true
@@ -291,69 +294,97 @@ DialogWindow {
                         autoHide: false
                     }
 
-                    delegate: RowLayout {
+                    // A row and its photo's dot point at each other: hovering a row rings its
+                    // dot, and a click on either chooses the row.
+                    delegate: Item {
                         id: entry
                         required property var modelData
+                        required property int index
                         width: results.width - resultScroll.thickness
-                        spacing: Theme.panelSpacing
+                        implicitHeight: entryRow.implicitHeight
 
-                        Image {
-                            objectName: "metadataThumbnail"
-                            Layout.preferredWidth: 64
-                            Layout.preferredHeight: 64
-                            Layout.alignment: Qt.AlignTop
-                            fillMode: Image.PreserveAspectFit
-                            asynchronous: true
-                            source: entry.modelData.thumbnail
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: Theme.controlRadius
+                            color: entry.ListView.isCurrentItem ? Theme.listSelection
+                                   : entryHover.hovered ? Theme.hover : "transparent"
                         }
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 0
-                            Label {
-                                Layout.fillWidth: true
-                                wrapMode: Text.Wrap
-                                text: entry.modelData.name
-                                font.weight: Font.DemiBold
+                        HoverHandler {
+                            id: entryHover
+                            onHoveredChanged: {
+                                if (hovered)
+                                    dialog.hoveredRow = entry.index
+                                else if (dialog.hoveredRow === entry.index)
+                                    dialog.hoveredRow = -1
                             }
-                            // The labels in a column of their own, so that both times start alike.
-                            GridLayout {
-                                id: times
-                                readonly property var row: entry.modelData
-                                visible: (dialog.timeEdit || dialog.locationEdit) && (row.original || row.proposed)
-                                columns: 2
-                                columnSpacing: Theme.panelSpacing
-                                rowSpacing: 0
-                                Label { text: dialog.locationEdit ? "Taken" : "Original" }
-                                Label { objectName: "metadataOriginalTime"; text: times.row.original }
-                                Label { text: dialog.locationEdit ? "Location" : "Proposed"; visible: !!times.row.proposed }
-                                // A position opens in a choice of maps, as in the info panel.
+                        }
+                        TapHandler {
+                            onTapped: results.currentIndex = entry.index
+                        }
+
+                        RowLayout {
+                            id: entryRow
+                            width: parent.width
+                            spacing: Theme.panelSpacing
+
+                            Image {
+                                objectName: "metadataThumbnail"
+                                Layout.preferredWidth: 64
+                                Layout.preferredHeight: 64
+                                Layout.alignment: Qt.AlignTop
+                                fillMode: Image.PreserveAspectFit
+                                asynchronous: true
+                                source: entry.modelData.thumbnail
+                            }
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 0
                                 Label {
-                                    id: proposedLabel
-                                    readonly property string link: times.row.link ?? ""
-                                    objectName: "metadataProposedTime"
-                                    text: times.row.proposed
-                                    visible: !!times.row.proposed
-                                    color: link ? Theme.link : Theme.text
-                                    font.underline: mapArea.containsMouse
-                                    MouseArea {
-                                        id: mapArea
-                                        objectName: "metadataMapLink"
-                                        anchors.fill: parent
-                                        enabled: proposedLabel.link !== ""
-                                        hoverEnabled: true
-                                        cursorShape: proposedLabel.link ? Qt.PointingHandCursor : Qt.ArrowCursor
-                                        onClicked: Qt.openUrlExternally(proposedLabel.link)
-                                    }
-                                    ToolTip.visible: mapArea.containsMouse
-                                    ToolTip.delay: 600
-                                    ToolTip.text: "Open in OpenStreetMap, Mapy.com, Google Maps and other maps"
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.Wrap
+                                    text: entry.modelData.name
+                                    font.weight: Font.DemiBold
                                 }
-                            }
-                            Label {
-                                Layout.fillWidth: true
-                                wrapMode: Text.Wrap
-                                color: entry.modelData.noApplicableMetadata ? Theme.warning : Theme.text
-                                text: entry.modelData.status
+                                // The labels in a column of their own, so that both times start alike.
+                                GridLayout {
+                                    id: times
+                                    readonly property var row: entry.modelData
+                                    visible: (dialog.timeEdit || dialog.locationEdit) && (row.original || row.proposed)
+                                    columns: 2
+                                    columnSpacing: Theme.panelSpacing
+                                    rowSpacing: 0
+                                    Label { text: dialog.locationEdit ? "Taken" : "Original" }
+                                    Label { objectName: "metadataOriginalTime"; text: times.row.original }
+                                    Label { text: dialog.locationEdit ? "Location" : "Proposed"; visible: !!times.row.proposed }
+                                    // A position opens in a choice of maps, as in the info panel.
+                                    Label {
+                                        id: proposedLabel
+                                        readonly property string link: times.row.link ?? ""
+                                        objectName: "metadataProposedTime"
+                                        text: times.row.proposed
+                                        visible: !!times.row.proposed
+                                        color: link ? Theme.link : Theme.text
+                                        font.underline: mapArea.containsMouse
+                                        MouseArea {
+                                            id: mapArea
+                                            objectName: "metadataMapLink"
+                                            anchors.fill: parent
+                                            enabled: proposedLabel.link !== ""
+                                            hoverEnabled: true
+                                            cursorShape: proposedLabel.link ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                            onClicked: Qt.openUrlExternally(proposedLabel.link)
+                                        }
+                                        ToolTip.visible: mapArea.containsMouse
+                                        ToolTip.delay: 600
+                                        ToolTip.text: "Open in OpenStreetMap, Mapy.com, Google Maps and other maps"
+                                    }
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.Wrap
+                                    color: entry.modelData.noApplicableMetadata ? Theme.warning : Theme.text
+                                    text: entry.modelData.status
+                                }
                             }
                         }
                     }
@@ -374,6 +405,17 @@ DialogWindow {
                     gapColor: Theme.textMuted
                     photoColor: Theme.accent
                     photos: dialog.rows
+                    highlighted: dialog.hoveredRow >= 0 ? dialog.hoveredRow : results.currentIndex
+
+                    TapHandler {
+                        onTapped: (point) => {
+                            const index = trackView.photoAt(point.position.x, point.position.y)
+                            if (index < 0)
+                                return
+                            results.currentIndex = index
+                            results.positionViewAtIndex(index, ListView.Contain)
+                        }
+                    }
                 }
                 // A scale bar: a round distance, in the corner.
                 Column {

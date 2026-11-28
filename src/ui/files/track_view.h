@@ -26,6 +26,8 @@ class TrackView : public QQuickPaintedItem {
     Q_PROPERTY(QColor lineColor MEMBER m_lineColor NOTIFY styleChanged)
     Q_PROPERTY(QColor gapColor MEMBER m_gapColor NOTIFY styleChanged)
     Q_PROPERTY(QColor photoColor MEMBER m_photoColor NOTIFY styleChanged)
+    // The photo, by its index in photos, drawn larger and ringed: the one the list points at.
+    Q_PROPERTY(int highlighted READ highlighted WRITE setHighlighted NOTIFY highlightedChanged)
     // A round distance for a scale bar, and its length in pixels at the current size.
     Q_PROPERTY(double scaleLength READ scaleLength NOTIFY layoutChanged)
     Q_PROPERTY(QString scaleText READ scaleText NOTIFY layoutChanged)
@@ -40,6 +42,10 @@ public:
     void setPhotos(const QVariantList& photos);
     double scaleLength() const;
     QString scaleText() const;
+    int highlighted() const;
+    void setHighlighted(int index);
+    // The photo whose dot is nearest a point of the item, within a few pixels, or -1.
+    Q_INVOKABLE int photoAt(double x, double y) const;
 
     void paint(QPainter* painter) override;
 
@@ -48,6 +54,7 @@ signals:
     void photosChanged();
     void styleChanged();
     void layoutChanged();
+    void highlightedChanged();
 
 protected:
     void geometryChange(const QRectF& newGeometry, const QRectF& oldGeometry) override;
