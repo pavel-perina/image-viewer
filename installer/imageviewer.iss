@@ -3,7 +3,7 @@
   #error Run this through installer/build-installer.ps1
 #endif
 
-; The extensions the program reads, as supportedExtensions() in src/core/image_source.cpp lists
+; The extensions the program reads, as supportedExtensions() in src/core/model/image_source.cpp lists
 ; them. Formats.TheWindowsInstallerOffersWhatItReads keeps the two the same.
 #dim Ext[20]
 #define Ext[0] "jpg"

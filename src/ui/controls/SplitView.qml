@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Templates as T
-import ImageViewer
+import ImageViewerKit
 
 // Panes side by side or one above another, with the same gap between them either way: a
 // gap of the window's colour, which shows a line only under the mouse and while dragged, as

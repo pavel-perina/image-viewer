@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Templates as T
-import ImageViewer
+import ImageViewerKit
 
 // One of a few choices of which one is taken: the check box's look, round, with a dot for the
 // one taken. Off, a clear edge on the colour of a field; disabled, the edge and a dimmed dot.

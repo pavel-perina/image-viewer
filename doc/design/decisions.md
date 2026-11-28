@@ -1541,13 +1541,28 @@ The About dialog shows `git describe --tags --dirty --always` and the time of th
   `InfoPanel/{panelPinned,panelAnimated,logScale,fitRange}`. These are preferences, not
   a second copy of the state of the current folder, zoom or edit document.
 * Theme choices were not persisted before: new `Appearance/{hue,accentChroma,surfaceChroma}`
-  keys default to 150 degrees, 0.075 and 0. `ThemePalette` derives colours from this owner;
-  its existing setters forward there. `ColorSettings` retains profile validation and the
-  thread-safe rendering target, but no longer writes settings independently.
+  keys default to 150 degrees, 0.075 and 0. `ThemePalette` derives colours from the choices
+  it is given and saves nothing: the program feeds it from `Preferences` at start and on every
+  change (`bindThemeToPreferences`, part of `bindToPreferences`), so that it, and `Theme` with
+  it, can go in the kit library, which has no `Preferences`. A preview (the Settings dialog's,
+  while the palette is edited) shows over the choices given and leaves them as they are, so a
+  change saved meanwhile shows once the preview ends. It has no default constructor, as QML
+  would use one to make a palette per engine instead of asking `create()` for the shared one.
+  `ColorSettings` retains profile validation and the
+  thread-safe rendering target, and reads and writes no settings at all: the program feeds
+  it from `Preferences` at start and on every change (`bindToPreferences`, in
+  `preference_bindings`), so that it, and what uses it (`BrowseContext`, `ImageView`, the
+  thumbnails), can be reused without this program's preferences (see the source layout
+  plan). What changes the user's choice changes `Preferences`; the Settings dialog first
+  gives the target the profile it has already read, so the file is not read a second time.
 * `Thumbnails/cacheMiB` is new, defaulting to the existing 512 MiB budget. Workers use an
   atomic snapshot and adjust the existing cache's budget on their next cache operation,
   including measurement, rather than replacing a cache pointer or doing disk work on
-  the GUI thread. Cache size is limited to 1–65536 MiB.
+  the GUI thread. Cache size is limited to 1–65536 MiB. The snapshot belongs to
+  `ThumbnailProvider` (`setCacheBudget`), which the program feeds from `Preferences` in
+  `bindToPreferences`, so that the thumbnails can be reused without them. `ThumbnailStore`
+  no longer measures again on every change of the preference: the Settings dialog, the only
+  place it changes, measures after Apply while its Thumbnails page is shown.
 * `View/outputBits` is new, default 8. It is a startup request, with `IV_OUTPUT_BITS`
   retaining precedence (including its existing invalid-value fallback to 8). Actual
   negotiated depth remains a separate `DisplayOutput` value; changing the preference
@@ -1733,6 +1748,11 @@ The About dialog shows `git describe --tags --dirty --always` and the time of th
   model has been seen to list it all the same, which does no harm. The thumbnails and the path
   bar work as anywhere. Turning the switch on there reveals the folder in the tree, as the
   tree keeps following the folder it was asked to show.
+* The setting reaches the parts through the browsing context: the tree and the path bar list
+  hidden folders by their context's `showHiddenFolders`, which the program's window sets from
+  the preference, and the file chooser by its `showHidden`, which its users set and which it
+  gives its own context. None of them reads the preference, so they can be reused without it;
+  and a tree and its files cannot disagree, as they go by the same context.
 
 
 ## Transparency
@@ -1799,3 +1819,42 @@ The About dialog shows `git describe --tags --dirty --always` and the time of th
   the picture on mid gray without a word, and so will a batch conversion.
 * TIFF is left as it is until a transparent TIFF is met. Its alpha stored multiplied could not
   be divided back exactly in 8 bits.
+
+## What may be reused is kept so by a list and a test
+
+* The UI is in three tiers by what a file may use: the kit (any Qt program: Qt, other kit
+  files, core's small helpers), the reusable parts (any image program: also all of core and
+  other reusable files), and the program itself, which may use anything. The plan and its
+  reasons are in `source-layout-plan.md`.
+* Which files are kit or reusable is a list, `tests/source_tiers.txt`, by file name, and a
+  test reads each listed file's includes and the program's QML types it names and fails on
+  anything above its tier. The tier is not in the folder names: a file becomes reusable by a
+  line in the list, without a move and its rewritten includes, and folders stay named by
+  feature, which rarely changes.
+* The parts read no `Preferences`: the program feeds what they need from it at start and on
+  change, in `bindToPreferences` (the colour target, the thumbnail cache's budget, the
+  palette), or passes it in as a property (hidden folders, through the browsing context).
+* A text check rather than the compiler's: a type named only in a string can fool it, which is
+  accepted for a check that needs no build of its own.
+* The kit is a library of its own, `iv_kit` in `src/kit`, with the QML module
+  `ImageViewerKit`: it does not link `iv_ui`, so the build itself keeps it from the program,
+  and `tests/kit/kit_tests.cpp` links it alone, as another program would, to catch what a build
+  that links both would hide (a type, the icons, Qt Svg). The icons are the kit's resources,
+  as `ThemedIcon` draws them; the program's own icon and font stay with the program.
+* The program's module re-exports the kit (`IMPORTS ImageViewerKit`), so the program's QML
+  and the tests' inline QML import `ImageViewer` alone. The kit's QML imports
+  `ImageViewerKit`, its own module, as its files sit in subfolders, where a file sees only its
+  own folder without it. The style imports `ImageViewerKit` too, for `Theme`, and so no longer
+  depends on the whole program.
+* The deployment tools scan all of `src` for QML imports rather than the program's QML folder:
+  the kit imports a Qt module the program's QML does not (`QtQuick.Shapes`), and the style,
+  outside that folder, did already.
+* One QML module per library: modules that import each other easily become circular.
+* Folders are named by feature, in core (`model`, `formats`, `color`, `edit`, `save`, …), in
+  the program (`browse`, `viewer`, `tools`, `window`, `files`, `settings`) and in the tests
+  (`core`, `ui`, `kit`, `support`). A feature's C++ and QML sit side by side, so that one
+  folder holds what one change touches. Includes keep their path from `src`
+  (`core/formats/jpeg_source.h`).
+* QML files in subfolders of one module keep their type names, and nothing loads QML by path.
+  Qt's generated type registrations include each header by its name alone, so each library
+  lists every folder holding a QML type as a private include folder.

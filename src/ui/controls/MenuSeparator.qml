@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Templates as T
-import ImageViewer
+import ImageViewerKit
 
 // A line between groups of a menu, clear enough to see at a glance.
 T.MenuSeparator {

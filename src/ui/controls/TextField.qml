@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Templates as T
 import QtQuick.Controls.impl
-import ImageViewer
+import ImageViewerKit
 
 // A field to type in: the colour of a field with an edge, rounded as the combo box and the
 // spin box are and as high, so that a field, a list to choose from and a button in one row

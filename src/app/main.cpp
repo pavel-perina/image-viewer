@@ -8,16 +8,17 @@
 #include <QtQml/QQmlExtensionPlugin>
 
 #include "build_info.h"
-#include "ui/app_info.h"
-#include "ui/color_settings.h"
-#include "ui/display_output.h"
-#include "ui/program_font.h"
-#include "ui/preferences.h"
-#include "ui/retired_settings.h"
-#include "ui/thumbnail_provider.h"
+#include "ui/window/app_info.h"
+#include "ui/window/display_output.h"
+#include "ui/window/program_font.h"
+#include "ui/settings/preference_bindings.h"
+#include "ui/settings/preferences.h"
+#include "ui/settings/retired_settings.h"
+#include "ui/browse/thumbnail_provider.h"
 
 Q_IMPORT_QML_PLUGIN(ImageViewerPlugin)
 Q_IMPORT_QML_PLUGIN(ImageViewerStylePlugin)
+Q_IMPORT_QML_PLUGIN(ImageViewerKitPlugin)
 
 int main(int argc, char* argv[]) {
     QCoreApplication::setApplicationName(QStringLiteral("Image Viewer"));
@@ -40,8 +41,7 @@ int main(int argc, char* argv[]) {
 
     iv::useProgramFont();  // at the size the system asks for
 
-    iv::ColorSettings::instance();  // before anything is decoded, and after the settings have a home
-    iv::Preferences::instance();
+    iv::bindToPreferences(*iv::Preferences::instance());  // before anything is decoded, and after the settings have a home
     {
         QSettings settings;
         iv::forgetRetiredSettings(settings);

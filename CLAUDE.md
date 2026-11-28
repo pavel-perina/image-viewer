@@ -8,70 +8,21 @@ multiplatform and fast. Qt 6.8+ (QML), C++23, Linux and Windows.
 | Path | What |
 | --- | --- |
 | `src/core` | Library `iv_core`. Pure C++23, **no Qt**. Decoders, tiles, colour, edits, writers. |
-| `src/ui` | Library `iv_ui`, QML module `ImageViewer`. C++ classes that QML uses. |
-| `src/ui/qml` | The QML. Pages, panels, dialogs, shared controls. |
+| `src/kit` | Library `iv_kit`, QML module `ImageViewerKit`: controls, `Theme`, icons, for any Qt program. |
+| `src/ui` | Library `iv_ui`, QML module `ImageViewer`: the program, C++ and QML side by side by feature. |
 | `src/ui/controls` | QML module `ImageViewerStyle`: the controls' own look (buttons, check boxes, fields, menus, tool bars), falling back to Fusion for the rest. |
 | `src/app` | Only `main()` and the Windows install rules. |
 | `assets` | What is not code: `fonts`, `shaders` (resampling `mks_*`, the colour preview), `icons`. |
-| `tests` | GoogleTest. `iv_core_tests` (no Qt) and `iv_ui_tests` (offscreen QML). |
+| `tests` | GoogleTest. `core` (`iv_core_tests`, no Qt), `ui` (`iv_ui_tests`, offscreen QML), `kit` (`iv_kit_tests`, the kit alone), `support` (helpers both share); `source_tiers.txt`. |
 | `doc/design` | `architecture.md` (goals), `decisions.md` (what was decided and why), `main-window.md`. |
 | `doc` | `building-windows.md`, `building-linux.md` (native and the AppImage), `development.md` (backends, styles, benchmarks), `keyboard.md` (every key), `manual-checks.md`. |
 | `installer` | Windows: Inno Setup script and the PowerShell that stages it. Linux: `build-appimage.sh` and `linux/` (Containerfile, Conan profile, licence check). |
 | `tools` | Scripts that make test images for the checks by hand. |
 
-### Core, by area
-
-* **Image model:** `image_source.h` (the interface every format implements: subimages, levels,
-  tiles), `image_buffer`, `geometry` (also `Matrix3`), `viewport`, `overview_source`,
-  `whole_image_source`.
-* **Formats:** `jpeg_source`, `tiff_source`, `png_source`, `webp_source`, `avif_source`,
-  `jxl_source`; read only, without a library: `bmp_source`, `gif_source`, `tga_source`,
-  `netpbm_source`, over `decompress` (LZW, RLE) and `byte_reader.h`. Metadata: `exif`, `xmp`,
-  `image_details`.
-* **Colour:** `color` (ICC, display transform), `color_edit` (levels, curves, cube tables),
-  `white_balance` (temperature and tint, the locus, channel gains), `oklab.h`,
-  `histogram`, `pixel_probe` (one pixel, and a patch's mean for Pick gray), `palette` (the
-  interface's colours, worked out from a hue), `rgba.h`.
-* **Editing:** `document` (the edit list, undo), `crop`, `perspective` (straighten),
-  `image_ops` (resize, grayscale), `shapes` (annotation shapes: points, grips, hit-testing),
-  `image_layer` (blending a drawn layer into the picture, pixelate), `coverage` (growing,
-  moving and blurring what a shape covers, for its dark edge and shadow).
-* **Saving:** `image_writer` (every format), `save_image`, `jpeg_transform` (lossless JPEG),
-  `jxl_transcode`, `file_io`.
-* **Small helpers:** `fuzzy_match` (finding names by a few typed letters, fzf style, with its
-  marks 'exact ^start end$ !not; standalone), `font_families` (one entry per typeface, without its styles).
-* **Background work:** `work_queue` (priorities, cancelling), `disk_gate`, `thumbnail`,
-  `thumbnail_cache` (SQLite).
-
-### UI, by area
-
-* **Viewing:** `image_view` (the tiled view item; also the entry point for edits),
-  `edited_image`, `color_settings`, `color_lut`, `histogram_view`, `display_output` (the
-  window's bits per channel, 10 when asked for, and whether the last pass dithers).
-* **Controls:** `slider_scale` (how a slider spreads values: even, mireds, logarithmic).
-* **Look:** `theme_palette` (the palette's choices and colours, for `Theme`), `themed_icon`
-  (an icon from `assets/icons` in the theme's colours).
-* **Settings:** `preferences` (typed, application-wide user choices and their persistence;
-  remembered tool/dialog state stays local), `retired_settings` (removes, at start, the
-  settings the program has dropped).
-* **Tools drawn on the image:** `image_overlay` (the base), `overlay_style` (their colours,
-  from `Theme`), `crop_overlay`, `straighten_overlay`, `probe_overlay`, `gray_pick_overlay`
-  (Pick gray for white balance), `annotate_overlay`, and `shape_painter` (draws annotation shapes, for the screen and for burning in).
-* **Browsing:** `browse_context` (one folder, its files, the current image), `file_list_model`,
-  `directory_tree_model`, `folder_listing`, `subfolder_list`, `folder_lists`, `thumbnail_store`,
-  `thumbnail_provider`.
-* **Files:** `file_operations`, `file_job_runner`, `file_clipboard`.
-* **QML pages:** `Main.qml` (window, menus, dialogs), `BrowserPage.qml`, `ViewerPage.qml`,
-  `FileActions.qml` (what the file menus do), `FileChooser.qml`.
-* **QML shared controls:** `AppDialog` (a dialog inside the window), `DialogWindow` (a large
-  dialog in a window of its own), `AppMenu`, `AppMenuItem`, `BarButton`, `IconButton` (a tool bar button showing an icon), `AppScrollBar`,
-  `MessageBox`, `NumberRow` (a label with a number to set), `DecimalSpinBox`, `ListFrame` (what
-  a list stands on: base colour and a frame), `PaneHeader` (a pane's or section's caption, which may collapse
-  it), `SearchCombo` (a combo box with
-  fzf-style search, over `fuzzy_list_model`), `FilterField` (a list's fuzzy filter, floating
-  over its corner, over `fuzzy_marks`), `ToolPanel` (the base of every tool's panel:
-  heading, rows, Cancel and Apply), `ToolSection` (a folding section of a tool's panel, over
-  `PaneHeader`), `SliderRow` (a value: name, number box, slider over `slider_scale`, reset), `Theme` (every colour, and the sizes pages share).
+**`src/README.md` is the map of the source**: every feature folder and what its files do, and
+the tiers of what may be reused (kit, reusable, app), kept by `tests/source_tiers.txt` and its
+test. Read it before looking for a class, and update it when adding or moving a file. A new
+kit or reusable file goes in `source_tiers.txt` too.
 
 ## Build and test
 
@@ -110,7 +61,7 @@ multiplatform and fast. Qt 6.8+ (QML), C++23, Linux and Windows.
    sizes that pages share: text sizes, panel widths, margins and spacing come from `Theme`. A
    number that lays out one page alone may stay in it. A dialog is an `AppDialog`, a menu an
    `AppMenu`.
-5. **Tools on the image derive from `ImageOverlay`** (`src/ui/image_overlay.h`), which owns
+5. **Tools on the image derive from `ImageOverlay`** (`src/ui/tools/image_overlay.h`), which owns
    the view binding, the coordinates, panning and click against drag, and draws the common
    lines and grips. A tool adds its own model and painting. Colours come from `Theme` through
    `OverlayStyle`, never written into the C++.

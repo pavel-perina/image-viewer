@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Templates as T
 import QtQuick.Controls.impl
-import ImageViewer
+import ImageViewerKit
 
 // Three kinds, by what pressing does:
 //  * the default, the button that does the job (highlighted: Apply, Save): a fill of the

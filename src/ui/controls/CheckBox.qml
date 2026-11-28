@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Templates as T
 import QtQuick.Shapes
-import ImageViewer
+import ImageViewerKit
 
 // A box that shows when it is off, not only when it is on: a clear edge on the colour of a
 // field. On, it is filled with the accent and holds a dark tick; partly on, a dark bar.

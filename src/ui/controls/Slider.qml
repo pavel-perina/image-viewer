@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Templates as T
-import ImageViewer
+import ImageViewerKit
 
 // A groove sunk into the surface, filled with the accent up to the handle; the handle a light
 // disc that the accent rings while it is held.

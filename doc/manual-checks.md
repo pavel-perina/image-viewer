@@ -71,6 +71,16 @@ full 16 bits, rounded to 10 bits and rounded to 8 bits.
       alike. This is the comparison.
 - [ ] L [ ] W  `IV_OUTPUT_BITS=10` alone: smooth, with no grain to see, and About says dithered.
 
+## Packaged program
+
+The tests run from the build tree, where every QML module is at hand. A module the deployment
+tools miss shows only in the package, as a page or control that does not appear. After moving
+QML files or adding an import:
+
+- [ ] L [ ] W  Start the AppImage, or the installed program, from a clean home: the window opens.
+- [ ] L [ ] W  Open a folder, then an image; open each tool (crop, straighten, adjust, annotate,
+               probe) and a dialog (Settings, Resize, Save as): each appears and draws.
+
 ## Windows installer
 
 - [x] W  After installing, right-click a JPEG > Open with: Image Viewer is listed, with its icon,

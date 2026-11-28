@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Templates as T
-import ImageViewer
+import ImageViewerKit
 
 // A menu on a raised surface with a light edge. Its lines are this style's MenuItem.
 T.Menu {

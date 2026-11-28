@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Templates as T
 import QtQuick.Shapes
-import ImageViewer
+import ImageViewerKit
 
 // A number in a field, with up and down stacked at its right end behind a thin line. The
 // arrows, the wheel and the arrow keys step it; the field takes typing.

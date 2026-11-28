@@ -24,6 +24,8 @@ target_link_libraries(imageviewer PRIVATE
     iv_uiplugin
     iv_style
     iv_styleplugin
+    iv_kit
+    iv_kitplugin
     Qt6::QuickControls2
 )
 
@@ -31,7 +33,8 @@ target_link_libraries(imageviewer PRIVATE
 if(WIN32)
     add_custom_command(TARGET imageviewer POST_BUILD
         COMMAND Qt6::windeployqt
-            --qmldir ${CMAKE_SOURCE_DIR}/src/ui/qml
+            # All of src: the program's QML, the kit's and the style's, each in folders of its own.
+            --qmldir ${CMAKE_SOURCE_DIR}/src
             $<IF:$<CONFIG:Debug>,--debug,--release>
             --no-compiler-runtime
             --no-translations
@@ -53,7 +56,7 @@ if(WIN32)
     install(CODE "
         execute_process(
             COMMAND \"$<TARGET_FILE:Qt6::windeployqt>\"
-                --qmldir \"${CMAKE_SOURCE_DIR}/src/ui/qml\"
+                --qmldir \"${CMAKE_SOURCE_DIR}/src\"
                 --release
                 --no-compiler-runtime
                 --no-translations

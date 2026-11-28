@@ -35,6 +35,7 @@ endif()
 find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2 ShaderTools Svg)
 qt_standard_project_setup(REQUIRES 6.8)
 
+add_subdirectory(src/kit)
 add_subdirectory(src/ui)
 add_subdirectory(src/ui/controls)
 add_subdirectory(src/app)

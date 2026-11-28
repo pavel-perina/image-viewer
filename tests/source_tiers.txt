@@ -1,0 +1,127 @@
+# Which UI files may be reused elsewhere, checked by source_tier_tests.cpp. See the tiers in
+# doc/design/source-layout-plan.md. A file is named by its file name alone, wherever it is
+# under src, so that moving it does not change this list.
+#
+# [kit]: any Qt program. Uses only Qt, other kit files and core's small helpers.
+# [reusable]: any image program. Uses only Qt, core, kit and other reusable files.
+# Everything else in src/ui is the program itself, and may use anything.
+#
+# A file joins a list once it no longer uses anything above it; the test then keeps it so.
+
+[kit]
+Theme.qml
+theme_palette.h
+theme_palette.cpp
+themed_icon.h
+themed_icon.cpp
+AppDialog.qml
+DialogWindow.qml
+AppMenu.qml
+AppMenuItem.qml
+AppScrollBar.qml
+AppScrollArea.qml
+BarButton.qml
+IconButton.qml
+Caret.qml
+DecimalSpinBox.qml
+NumberRow.qml
+ListFrame.qml
+MessageBox.qml
+PaneHeader.qml
+SelectionBackground.qml
+SliderRow.qml
+GradientSlider.qml
+color_ramp.h
+color_ramp.cpp
+slider_scale.h
+slider_scale.cpp
+key_names.h
+key_names.cpp
+SearchCombo.qml
+FilterField.qml
+fuzzy_list_model.h
+fuzzy_list_model.cpp
+fuzzy_marks.h
+fuzzy_marks.cpp
+ColorChooser.qml
+ColorChooserDialog.qml
+ColorField.qml
+ColorSwatches.qml
+color_choice_model.h
+color_choice_model.cpp
+
+[reusable]
+# Browsing
+browse_context.h
+browse_context.cpp
+browse_context_p.h
+browse_context_files.cpp
+directory_tree_model.h
+directory_tree_model.cpp
+file_list_model.h
+file_list_model.cpp
+folder_listing.h
+folder_listing.cpp
+folder_lists.h
+folder_lists.cpp
+hidden_folders.h
+subfolder_list.h
+subfolder_list.cpp
+thumbnail_provider.h
+thumbnail_provider.cpp
+thumbnail_store.h
+thumbnail_store.cpp
+FolderTree.qml
+PathBar.qml
+FolderButton.qml
+FolderMenu.qml
+NameDialog.qml
+FileListView.qml
+ThumbnailCell.qml
+FileChooser.qml
+# Files
+file_operations.h
+file_operations.cpp
+file_job_runner.h
+file_job_runner.cpp
+file_clipboard.h
+file_clipboard.cpp
+strip_builder.h
+strip_builder.cpp
+# Viewing
+image_view.h
+image_view.cpp
+edited_image.h
+histogram_view.h
+histogram_view.cpp
+histogram_handle.h
+color_lut.h
+color_lut.cpp
+color_settings.h
+color_settings.cpp
+qimage_bridge.h
+ImageScrollBars.qml
+LevelsControl.qml
+# Tools
+image_overlay.h
+image_overlay.cpp
+overlay_style.h
+shape_painter.h
+shape_painter.cpp
+crop_overlay.h
+crop_overlay.cpp
+straighten_overlay.h
+straighten_overlay.cpp
+probe_overlay.h
+probe_overlay.cpp
+gray_pick_overlay.h
+gray_pick_overlay.cpp
+annotate_overlay.h
+annotate_overlay.cpp
+color_table_list.h
+color_table_list.cpp
+ToolPanel.qml
+ToolSection.qml
+StraightenPanel.qml
+AnnotatePanel.qml
+ProbePanel.qml

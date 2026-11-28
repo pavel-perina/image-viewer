@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Templates as T
 import QtQuick.Controls.impl
-import ImageViewer
+import ImageViewerKit
 
 // A tool bar button: flat, the icon or text alone, until the mouse is over it (a light
 // background), it is pressed (a stronger one) or it is on (a tint of the accent, so that on
