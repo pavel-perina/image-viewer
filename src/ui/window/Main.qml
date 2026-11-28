@@ -543,6 +543,14 @@ ApplicationWindow {
             AppMenuItem { action: fileActions.pasteAction }
             AppMenuItem { action: fileActions.copyPathAction }
             MenuSeparator {}
+            AppMenu {
+                title: "&Metadata"
+                enabled: fileActions.idle && fileActions.metadataTargets
+                AppMenuItem { text: "Change Time &Zone..."; onTriggered: fileActions.showMetadata(BrowseContext.ChangeTimeZone) }
+                AppMenuItem { text: "Fix Time &Drift..."; onTriggered: fileActions.showMetadata(BrowseContext.FixTimeDrift) }
+                AppMenuItem { text: "Remove &Geolocation..."; onTriggered: fileActions.showMetadata(BrowseContext.RemoveGeolocation) }
+                AppMenuItem { text: "&Remove Metadata..."; onTriggered: fileActions.showMetadata(BrowseContext.RemoveMetadata) }
+            }
             JpegMenu { actions: fileActions; enabled: fileActions.idle && fileActions.jpegTargets }
         }
         AppMenu {

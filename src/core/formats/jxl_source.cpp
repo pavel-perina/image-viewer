@@ -45,7 +45,7 @@ void readExifBox(const std::vector<std::uint8_t>& box, Header& header) {
     }
 }
 
-Result<Header> readHeader(const std::vector<std::uint8_t>& bytes) {
+Result<Header> readHeader(std::span<const std::uint8_t> bytes) {
     const JxlDecoderPtr decoder = JxlDecoderMake(nullptr);
     if (!decoder) {
         throw std::bad_alloc();
@@ -258,6 +258,14 @@ Result<std::shared_ptr<ImageSource>> openJxlSource(std::vector<std::uint8_t> byt
             return std::unexpected("not enough memory to decode image");
         }
     });
+}
+
+Result<JxlMetadataBoxes> readJxlMetadataBoxes(std::span<const std::uint8_t> bytes) {
+    auto header = readHeader(bytes);
+    if (!header) {
+        return std::unexpected(header.error());
+    }
+    return JxlMetadataBoxes{std::move(header->rawExif), std::move(header->xmp)};
 }
 
 }  // namespace iv

@@ -31,6 +31,10 @@ add_library(iv_core STATIC
     edit/document.h
     metadata/exif.cpp
     metadata/exif.h
+    metadata/exif_directories.cpp
+    metadata/exif_directories.h
+    metadata/metadata_edit.cpp
+    metadata/metadata_edit.h
     save/file_io.cpp
     save/file_io.h
     util/font_families.cpp

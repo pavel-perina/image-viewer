@@ -1,0 +1,49 @@
+#pragma once
+
+#include <QDateTime>
+#include <QList>
+#include <QStringList>
+
+#include <filesystem>
+
+#include "core/metadata/metadata_edit.h"
+#include "ui/files/file_operations.h"
+
+namespace iv {
+
+enum class MetadataCommand { ChangeZone, FixDrift, RemoveLocation, RemoveMetadata };
+
+struct MetadataOptions {
+    MetadataCommand command;
+    bool setOffset = false;
+    QString sourceZone;
+    QString targetZone;
+    int seconds = 0;  // the drift correction, the same for every file
+};
+
+struct MetadataRow {
+    QString path;
+    int page = 0;
+    int directory = 0;
+    CaptureTime original;
+    CaptureTime proposed;
+    std::filesystem::file_time_type modified;
+    std::uintmax_t size = 0;
+    QString fileProblem;  // found when the file was read; no setting changes it
+    QString problem;      // the file's, or the one the current settings give
+    bool changed = false;
+    bool noApplicableMetadata = false;
+};
+
+// Reads what the dialog shows as it opens: each file's capture time, from only the start of
+// a JPEG. Whether a file can be edited is found by Apply, which reports it. A removal has
+// nothing to show, so its files are not read.
+QList<MetadataRow> readMetadata(const QStringList& paths, int page, MetadataCommand command,
+                                 std::stop_token stop, const JobProgress& progress);
+// The new times for the rows read, from the settings alone, without touching the disk; so it
+// runs on every change of a setting.
+void proposeMetadata(QList<MetadataRow>& rows, const MetadataOptions& options);
+FileJobResult applyMetadata(const QList<MetadataRow>& rows, MetadataCommand command,
+                            std::stop_token stop, const JobProgress& progress);
+
+}  // namespace iv

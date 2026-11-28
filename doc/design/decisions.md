@@ -1906,3 +1906,58 @@ The About dialog shows `git describe --tags --dirty --always` and the time of th
 * Both portal calls, the version check and OpenFile, wait 300 ms, not D-Bus's 25 seconds.
   The portal answers them at once; the chooser itself comes later as a signal, which has no
   limit. A portal that hangs would otherwise hold the item busy, or hidden, for 25 seconds.
+
+## Edit capture metadata without re-encoding
+
+* Edit > Metadata shows each file's time before applying a change. Converting to a time zone
+  preserves the instant. Assigning an offset preserves the camera's clock reading and can
+  insert an offset tag. Conversions with no known source use an explicit override, and
+  ambiguous or skipped local times require a fixed offset. Drift correction adds the same
+  number of seconds to every file. Interpolating between the earliest and latest file was
+  dropped: a camera's drift is better corrected as one offset, and the second value was a
+  setting few would understand. The preview marks files with no capture time and omits
+  them from the write.
+* Time edits target the viewer's TIFF page for a single viewed file and page one in a
+  browser selection. Removal covers the top-level TIFF pages. It removes EXIF and XMP,
+  and supported descriptive fields, while preserving the color profile and orientation.
+  Geolocation removal scrubs the EXIF GPS directory and removes GPS properties by XMP
+  namespace. Unsafe or unsupported metadata layouts are reported in the preview.
+* A shared EXIF editor patches TIFF directories, keeping other values at their original
+  offsets. Container writers copy the encoded image data for JPEG, PNG, WebP, JPEG XL,
+  and TIFF. JPEG XL files with original-JPEG reconstruction data are protected because
+  replacing metadata can invalidate that reconstruction.
+* Data after a JPEG's end is protected only when something may point into it: an MPF
+  index, XMP that describes a container, motion photo or gain map, or the signature of a
+  JPEG or MP4 inside it. Such files are refused, as an edit could move or drop the
+  attachment. Other data, such as a phone's debug record, has no links to break: it is
+  copied whole when the time changes, and dropped with all metadata. It cannot be read for
+  location, so it is dropped with the location too, but does not alone make a file
+  changed. A camera settings record whose fields are known to hold no location stays.
+  Why not refuse all unknown data: a Pixel appends some to every photo.
+* Extended XMP, the pieces of a packet over 64 KB, is linked to the main packet by a
+  digest of its own content, so it stays valid while the main packet is edited. It is kept
+  when the time changes or location is removed, and goes with all metadata. Location
+  removal refuses files with location in extended XMP. It also rejects gaps and
+  overlaps before allocating space for the packet.
+* The dialog has no Preview button, and reads only what it shows. As it opens, a time edit
+  reads each file's capture time, from only the start of a JPEG, up to its image data
+  (other formats whole, as their EXIF may come anywhere): a few tens of kilobytes a photo
+  rather than the whole file, which matters on a slow disk or a network folder. Every
+  file's time is needed: each has its own recorded offset, and matching photos to a GPX
+  track will need them all. A change of a setting works out the new times from those read,
+  at once and without a file job; a zone being typed waits for a pause. A removal has
+  nothing to show and reads nothing. A read asked for while another file job runs waits
+  for it, rather than being dropped and leaving Apply disabled for good.
+* Whether a file can be changed, which needs all of it (data after a JPEG's end, an
+  attachment), is found by Apply. Each file is written on its own, atomically, so a
+  failure leaves it as it was and the others changed; there is no rollback, which would
+  need a backup of each and could fail as the write did. Apply names the files it could
+  not change and selects them, so that trying again acts on those alone: a drift
+  correction applied again to the whole selection would move the others twice. A file
+  with nothing to remove is left as it is and is not a failure.
+* The metadata editor uses a resizable window that remembers its size, 520 by 360 the
+  first time: room for a list of files, without covering the screen. The preview takes
+  the available space, wraps long names and messages, and displays the original and
+  proposed times on separate lines, in a column of their own so that they line up.
+* A file job completes each replacement atomically and checks its size and modification
+  time against the preview before committing.

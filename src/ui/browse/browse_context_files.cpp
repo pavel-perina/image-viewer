@@ -189,7 +189,15 @@ void BrowseContext::editJpegs(const QStringList& paths, JpegOperation operation,
                          return editJpegFiles(paths, edit, trimEdges, stop, progress);
                      },
                      [this](const FileJobResult& result) {
-                         m_impl->scan(this);
+                         // Select what failed, so that trying again acts on those files alone:
+                         // a drift correction applied twice would move the others twice.
+                         QStringList failed;
+                         for (const auto& path : result.failed) {
+                             if (const QFileInfo info(path); info.dir() == QDir(m_impl->directory)) {
+                                 failed << info.fileName();
+                             }
+                         }
+                         m_impl->scan(this, failed);
                          if (!result.created.isEmpty()) {
                              emit filesEdited(result.created);
                          }
@@ -207,6 +215,123 @@ void BrowseContext::convertToJxl(const QStringList& paths, bool trashOriginals) 
 }
 
 bool BrowseContext::canConvertToJxl() const { return iv::canConvertToJxl(); }
+
+bool BrowseContext::canEditMetadata(const QStringList& paths) const {
+    return std::ranges::any_of(paths, [](const QString& path) {
+        return supportsMetadataEditing(QFileInfo(path).filesystemFilePath());
+    });
+}
+
+void BrowseContext::clearMetadataPreview() {
+    ++m_impl->metadataPreviewRevision;
+    m_impl->metadataPreview.clear();
+}
+
+namespace {
+
+MetadataOptions metadataOptions(MetadataCommand command, const QVariantMap& values) {
+    return {command, values.value(QStringLiteral("setOffset")).toBool(),
+            values.value(QStringLiteral("source")).toString(), values.value(QStringLiteral("target")).toString(),
+            values.value(QStringLiteral("seconds")).toInt()};
+}
+
+}  // namespace
+
+void BrowseContext::previewMetadataEdit(const QStringList& paths, int page, MetadataAction action, const QVariantMap& values) {
+    if (paths.isEmpty() || m_impl->jobs.busy()) {
+        return;
+    }
+    MetadataCommand command = MetadataCommand::ChangeZone;
+    switch (action) {
+    case ChangeTimeZone: break;
+    case FixTimeDrift: command = MetadataCommand::FixDrift; break;
+    case RemoveGeolocation: command = MetadataCommand::RemoveLocation; break;
+    case RemoveMetadata: command = MetadataCommand::RemoveMetadata; break;
+    default: return;
+    }
+    clearMetadataPreview();
+    m_impl->metadataCommand = command;
+    m_impl->metadataOptions = metadataOptions(command, values);
+    const auto revision = m_impl->metadataPreviewRevision;
+    auto read = std::make_shared<QList<MetadataRow>>();
+    m_impl->startJob(this, tr("Reading metadata"), static_cast<int>(paths.size()),
+                     [paths, page, command, read](std::stop_token stop, const JobProgress& progress) {
+                         *read = readMetadata(paths, page, command, stop, progress);
+                         return FileJobResult{};
+                     },
+                     [this, revision, read](const FileJobResult&) {
+                         if (revision != m_impl->metadataPreviewRevision) {
+                             return;
+                         }
+                         // The settings may have changed while the files were read.
+                         m_impl->metadataPreview = std::move(*read);
+                         showMetadataPreview();
+                     });
+}
+
+void BrowseContext::updateMetadataPreview(const QVariantMap& values) {
+    m_impl->metadataOptions = metadataOptions(m_impl->metadataCommand, values);
+    if (!m_impl->metadataPreview.isEmpty()) {
+        showMetadataPreview();
+    }
+}
+
+void BrowseContext::showMetadataPreview() {
+    proposeMetadata(m_impl->metadataPreview, m_impl->metadataOptions);
+    const auto stamp = [](const CaptureTime& capture) {
+        const auto time = QString::fromStdString(capture.dateTime);
+        return capture.offset.empty() ? time : time + u' ' + QString::fromStdString(capture.offset);
+    };
+    QVariantList displayed;
+    int changed = 0;
+    for (const auto& row : m_impl->metadataPreview) {
+        const QFileInfo info(row.path);
+        const auto suffix = info.suffix().toLower();
+        auto name = info.fileName();
+        if (row.page >= 0 && (suffix == QStringLiteral("tif") || suffix == QStringLiteral("tiff"))) {
+            name += tr(" (page %1)").arg(row.page + 1);
+        }
+        displayed.push_back(QVariantMap{{QStringLiteral("name"), name},
+            {QStringLiteral("original"), stamp(row.original)},
+            {QStringLiteral("proposed"), stamp(row.proposed)},
+            {QStringLiteral("noApplicableMetadata"), row.noApplicableMetadata},
+            {QStringLiteral("status"), !row.problem.isEmpty() ? row.problem
+                                         : row.changed ? tr("Ready") : tr("No change")}});
+        changed += row.changed && row.problem.isEmpty();
+    }
+    emit metadataPreviewReady(displayed, changed);
+}
+
+void BrowseContext::applyMetadataEdit() {
+    if (m_impl->jobs.busy() || m_impl->metadataPreview.isEmpty()) {
+        return;
+    }
+    const auto total = static_cast<int>(std::ranges::count_if(m_impl->metadataPreview, [](const MetadataRow& row) {
+        return row.changed && row.problem.isEmpty();
+    }));
+    auto rows = std::exchange(m_impl->metadataPreview, {});
+    if (total == 0) {
+        return;
+    }
+    m_impl->startJob(this, tr("Updating metadata"), total,
+                     [rows = std::move(rows), command = m_impl->metadataCommand](std::stop_token stop, const JobProgress& progress) {
+                         return applyMetadata(rows, command, stop, progress);
+                     },
+                     [this](const FileJobResult& result) {
+                         // Select what failed, so that trying again acts on those files alone:
+                         // a drift correction applied twice would move the others twice.
+                         QStringList failed;
+                         for (const auto& path : result.failed) {
+                             if (const QFileInfo info(path); info.dir() == QDir(m_impl->directory)) {
+                                 failed << info.fileName();
+                             }
+                         }
+                         m_impl->scan(this, failed);
+                         if (!result.created.isEmpty()) {
+                             emit filesEdited(result.created);
+                         }
+                     });
+}
 
 QStringList BrowseContext::imageExtensions() {
     QStringList extensions;

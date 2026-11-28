@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -10,10 +11,15 @@
 #include <lcms2.h>
 
 #include "core/model/image_source.h"
+#include "core/formats/tiff_source.h"
 #include "core/metadata/exif.h"
 #include "core/save/image_writer.h"
+#include "core/metadata/metadata_edit.h"
+#include "core/save/file_io.h"
 #include "core/save/save_image.h"
 #include "test_exif.h"
+#include "test_jpeg.h"
+#include "test_tiff.h"
 
 namespace iv {
 namespace {
@@ -228,6 +234,375 @@ struct Case {
     double largest;  // in 8-bit steps; 0 for lossless
     double mean;
 };
+
+// The encoding is the oracle: after adding a capture time and stripping it again the original
+// non-TIFF bytes must agree, including ICC, orientation and compressed scans or codestreams.
+TEST_F(Writer, MetadataTimestampRoundTripsAcrossContainersWithoutReencoding) {
+    const ImageBuffer image = makeImage({64, 48}, PixelFormat::Bgrx8, smooth);
+    const CaptureTime stamp{"2026-11-27 16:00:00", "+01:00"};
+    const WriteOptions formats[]{JpegWriteOptions{}, PngWriteOptions{}, TiffWriteOptions{},
+                                 WebpWriteOptions{.lossless = true}, JxlWriteOptions{.lossless = true}};
+    for (const auto& format : formats) {
+        if (!canWrite(format)) {
+            continue;
+        }
+        SCOPED_TRACE(extensionFor(format));
+        auto bytes = encodeImage(image, {rgbProfile(), {}, {}}, format);
+        ASSERT_TRUE(bytes) << bytes.error();
+        const auto original = *bytes;
+        ASSERT_EQ(readCaptureTime(original), CaptureTime{});
+        ASSERT_EQ(editMetadata(*bytes, {MetadataOperation::CaptureTime, stamp, {}}), true);
+        EXPECT_EQ(readCaptureTime(*bytes), stamp);
+        EXPECT_EQ(editMetadata(*bytes, {MetadataOperation::CaptureTime, stamp, {}}), false);
+
+        const auto path = m_folder / ("timestamp." + std::string(extensionFor(format)));
+        ASSERT_TRUE(writeFileSafely(path, *bytes, true));
+        {
+            const auto source = openImageSource(path);
+            ASSERT_TRUE(source) << source.error();
+            EXPECT_EQ((*source)->subimages().front().exif.dateTaken, stamp.dateTime);
+            EXPECT_EQ((*source)->subimages().front().exif.captureOffset, stamp.offset);
+        }
+        ASSERT_EQ(editMetadata(*bytes, {MetadataOperation::RemoveMetadata, {}, {}}, -1), true);
+        EXPECT_EQ(readCaptureTime(*bytes), CaptureTime{});
+        if (std::holds_alternative<TiffWriteOptions>(format)) {
+            // TIFF appends directories. The original tiles/strips stay byte-identical.
+            EXPECT_TRUE(std::equal(original.begin() + 8, original.end(), bytes->begin() + 8));
+            ASSERT_TRUE(writeFileSafely(path, *bytes, true));
+            const auto source = openImageSource(path);
+            ASSERT_TRUE(source) << source.error();
+            const auto tile = (*source)->readTile({0, 0, 0, 0}, {});
+            ASSERT_TRUE(tile) << tile.error();
+            EXPECT_EQ(difference(image, *tile).largest, 0);
+        } else if (std::holds_alternative<JxlWriteOptions>(format) && original[0] == 0xff) {
+            EXPECT_TRUE(std::ranges::equal(std::span(*bytes).last(original.size()), original));
+        } else {
+            EXPECT_EQ(*bytes, original);
+        }
+    }
+}
+
+// A camera EXIF sample with both endian orders has orientation and GPS, but no offset.
+// The original JPEG scans and ICC are the source of truth for preservation.
+TEST_F(Writer, MetadataAddsAnOffsetAndRemovesLocationWithoutChangingJpegScans) {
+    for (const bool little : {true, false}) {
+        test::JpegOptions options;
+        options.exif = test::exampleExifBlock(little);
+        options.progressive = true;
+        options.iccProfile = rgbProfile();
+        auto bytes = test::encodeJpeg(options);
+        EXPECT_EQ(readCaptureTime(bytes), (CaptureTime{"2024-05-01 12:30:00", ""}));
+        const CaptureTime stamp{"2024-05-01 12:30:00", "+02:00"};
+        ASSERT_EQ(editMetadata(bytes, {MetadataOperation::CaptureTime, stamp, {}}), true);
+        EXPECT_EQ(readCaptureTime(bytes), stamp);
+        auto decoded = test::decodeJpeg(bytes);
+        // The original tag values, including opaque data, stay at the same offsets.
+        ASSERT_GE(decoded.exif.size(), options.exif.size());
+        EXPECT_TRUE(std::equal(options.exif.begin() + 14, options.exif.end(), decoded.exif.begin() + 14));
+        EXPECT_EQ(parseExif(decoded.exif).orientation, Orientation::Rotate90CW);
+        EXPECT_TRUE(parseExif(decoded.exif).latitude.has_value());
+        EXPECT_EQ(decoded.iccProfile, options.iccProfile);
+        ASSERT_EQ(editMetadata(bytes, {MetadataOperation::RemoveLocation, {}, {}}), true);
+        decoded = test::decodeJpeg(bytes);
+        EXPECT_FALSE(parseExif(decoded.exif).latitude.has_value());
+        EXPECT_EQ(readCaptureTime(bytes), stamp);
+        EXPECT_EQ(editMetadata(bytes, {MetadataOperation::RemoveLocation, {}, {}}), false);
+        EXPECT_EQ(parseExif(decoded.exif).orientation, Orientation::Rotate90CW);
+
+        ASSERT_EQ(editMetadata(bytes, {MetadataOperation::RemoveMetadata, {}, {}}), true);
+        decoded = test::decodeJpeg(bytes);
+        EXPECT_EQ(parseExif(decoded.exif).orientation, Orientation::Rotate90CW);
+        EXPECT_TRUE(parseExif(decoded.exif).make.empty());
+        EXPECT_EQ(decoded.iccProfile, options.iccProfile);
+        EXPECT_EQ(editMetadata(bytes, {MetadataOperation::RemoveMetadata, {}, {}}), false);
+
+        options.exif.clear();
+        options.orientation = 6;
+        // Orientation-only blocks may differ in layout; compare encoded bytes after the SOS.
+        const auto baseline = test::encodeJpeg(options);
+        constexpr std::array<std::uint8_t, 2> sos{0xff, 0xda};
+        const auto body = std::ranges::search(bytes, sos).begin();
+        const auto originalBody = std::ranges::search(baseline, sos).begin();
+        ASSERT_NE(body, bytes.end());
+        ASSERT_NE(originalBody, baseline.end());
+        EXPECT_TRUE(std::equal(body, bytes.end(), originalBody, baseline.end()));
+    }
+}
+
+// A camera settings trailer is metadata whose fields hold no location. It stays
+// byte-identical when removing GPS, and goes with everything else. A record that is not
+// known to be free of location goes with the GPS instead.
+TEST_F(Writer, MetadataRemovesGpsFromJpegWithCameraSettingsTrailer) {
+    test::JpegOptions options;
+    options.exif = test::exampleExifBlock(false);
+    auto bytes = test::encodeJpeg(options);
+    constexpr std::string_view trailer = "<camera>appversion=1.2,frame count=1,luma=4.2,</camera>";
+    bytes.insert(bytes.end(), trailer.begin(), trailer.end());
+    const auto original = bytes;
+    ASSERT_TRUE(parseExif(test::decodeJpeg(bytes).exif).latitude.has_value());
+    ASSERT_EQ(editMetadata(bytes, {MetadataOperation::RemoveLocation, {}, {}}), true);
+    EXPECT_FALSE(parseExif(test::decodeJpeg(bytes).exif).latitude.has_value());
+    EXPECT_TRUE(std::equal(trailer.begin(), trailer.end(), bytes.end() - trailer.size()));
+    constexpr std::array<std::uint8_t, 2> sos{0xff, 0xda};
+    const auto before = std::ranges::search(original, sos);
+    const auto after = std::ranges::search(bytes, sos);
+    ASSERT_FALSE(before.empty());
+    ASSERT_FALSE(after.empty());
+    EXPECT_TRUE(std::equal(before.begin(), original.end(), after.begin(), bytes.end()));
+
+    const auto end = bytes.size() - trailer.size();
+    ASSERT_EQ(editMetadata(bytes, {MetadataOperation::RemoveMetadata, {}, {}}), true);
+    EXPECT_LT(bytes.size(), end);
+    ASSERT_GE(bytes.size(), 2);
+    EXPECT_EQ(bytes[bytes.size() - 2], 0xff);
+    EXPECT_EQ(bytes.back(), 0xd9);
+
+    auto unknown = test::encodeJpeg(options);
+    const auto plain = unknown;
+    constexpr std::string_view unknownTrailer = "<camera>GPSLat=1.2,</camera>";
+    unknown.insert(unknown.end(), unknownTrailer.begin(), unknownTrailer.end());
+    ASSERT_EQ(editMetadata(unknown, {MetadataOperation::RemoveLocation, {}, {}}), true);
+    ASSERT_GE(unknown.size(), 2);
+    EXPECT_EQ(unknown[unknown.size() - 2], 0xff);
+    EXPECT_EQ(unknown.back(), 0xd9);
+}
+
+namespace {
+
+// The JPEG with its last bytes, after the end marker, replaced or added.
+std::vector<std::uint8_t> withTrailer(std::vector<std::uint8_t> jpeg, std::string_view trailer) {
+    jpeg.insert(jpeg.end(), trailer.begin(), trailer.end());
+    return jpeg;
+}
+
+bool endsWith(const std::vector<std::uint8_t>& bytes, std::string_view tail) {
+    return bytes.size() >= tail.size() &&
+           std::equal(tail.begin(), tail.end(), bytes.end() - tail.size(),
+                      [](char a, std::uint8_t b) { return static_cast<std::uint8_t>(a) == b; });
+}
+
+}  // namespace
+
+// Phones append data nothing points into, such as a Pixel's exposure debug record. It is
+// copied whole when the time changes, and dropped with the location or all metadata,
+// since it cannot be read for location. A file without location is left alone.
+TEST_F(Writer, MetadataKeepsAnUnreadTrailerWithTheTimeAndDropsItWithTheLocation) {
+    test::JpegOptions options;
+    options.exif = test::exampleExifBlock(false);
+    const std::string trailer = std::string("aecDebug\xda\x40\x08\x01\x12", 13) + std::string(64, '\x2a');
+    auto bytes = withTrailer(test::encodeJpeg(options), trailer);
+
+    const CaptureTime stamp{"2024-05-01 12:30:00", "+02:00"};
+    ASSERT_EQ(editMetadata(bytes, {MetadataOperation::CaptureTime, stamp, {}}), true);
+    EXPECT_EQ(readCaptureTime(bytes), stamp);
+    EXPECT_TRUE(endsWith(bytes, trailer));
+
+    ASSERT_EQ(editMetadata(bytes, {MetadataOperation::RemoveLocation, {}, {}}), true);
+    EXPECT_FALSE(parseExif(test::decodeJpeg(bytes).exif).latitude.has_value());
+    EXPECT_TRUE(endsWith(bytes, "\xff\xd9"));
+
+    auto noLocation = withTrailer(bytes, trailer);
+    const auto unedited = noLocation;
+    EXPECT_EQ(editMetadata(noLocation, {MetadataOperation::RemoveLocation, {}, {}}), false);
+    EXPECT_EQ(noLocation, unedited);
+    ASSERT_EQ(editMetadata(noLocation, {MetadataOperation::RemoveMetadata, {}, {}}), true);
+    EXPECT_TRUE(endsWith(noLocation, "\xff\xd9"));
+}
+
+namespace {
+
+// A packet over 64 KB goes in pieces after the main XMP, each with the digest of the whole,
+// its length and the piece's place. Put right after the start of the image.
+std::vector<std::uint8_t> withExtendedXmp(std::vector<std::uint8_t> jpeg, std::string_view packet, std::size_t pieces) {
+    const std::string_view digest = "0123456789ABCDEF0123456789ABCDEF";
+    std::vector<std::uint8_t> segments;
+    const auto step = (packet.size() + pieces - 1) / pieces;
+    for (std::size_t at = 0; at < packet.size(); at += step) {
+        const auto piece = packet.substr(at, step);
+        const auto length = 2 + 35 + 32 + 8 + piece.size();
+        for (const auto byte : {0xff, 0xe1, int(length >> 8), int(length & 0xff)}) {
+            segments.push_back(static_cast<std::uint8_t>(byte));
+        }
+        const std::string_view prefix{"http://ns.adobe.com/xmp/extension/\0", 35};
+        segments.insert(segments.end(), prefix.begin(), prefix.end());
+        segments.insert(segments.end(), digest.begin(), digest.end());
+        for (const auto value : {packet.size(), at}) {
+            for (int shift = 24; shift >= 0; shift -= 8) {
+                segments.push_back(static_cast<std::uint8_t>(value >> shift));
+            }
+        }
+        segments.insert(segments.end(), piece.begin(), piece.end());
+    }
+    jpeg.insert(jpeg.begin() + 2, segments.begin(), segments.end());
+    return jpeg;
+}
+
+bool contains(const std::vector<std::uint8_t>& bytes, std::string_view text) {
+    return !std::ranges::search(bytes, text, {}, {}, [](char c) { return static_cast<std::uint8_t>(c); }).empty();
+}
+
+// Stands in for the program's XML reader: drops a GPSLatitude attribute.
+Result<std::vector<std::uint8_t>> withoutLatitude(std::span<const std::uint8_t> packet) {
+    std::string text(packet.begin(), packet.end());
+    if (const auto at = text.find(" exif:GPSLatitude=\"1\""); at != std::string::npos) {
+        text.erase(at, 22);
+    }
+    return std::vector<std::uint8_t>(text.begin(), text.end());
+}
+
+}  // namespace
+
+// Phones keep large XMP (a Pixel's camera notes) as extended XMP, in pieces after the main
+// packet. It is kept whole when the time changes or location is removed, and goes with all
+// metadata. Location inside it is not rewritten, so such a file is refused, untouched.
+TEST_F(Writer, MetadataKeepsExtendedXmpUnlessItHoldsLocation) {
+    test::JpegOptions options;
+    options.exif = test::exampleExifBlock(false);
+    options.xmp = "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">"
+                  "<rdf:Description xmlns:xmpNote=\"http://ns.adobe.com/xmp/note/\" "
+                  "xmpNote:HasExtendedXMP=\"0123456789ABCDEF0123456789ABCDEF\"/></rdf:RDF></x:xmpmeta>";
+    const std::string notes = "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><camera-notes>" + std::string(300, 'n') +
+                              "</camera-notes></x:xmpmeta>";
+    const auto original = withExtendedXmp(test::encodeJpeg(options), notes, 3);
+
+    auto bytes = original;
+    const MetadataEdit removeLocation{MetadataOperation::RemoveLocation, {}, withoutLatitude};
+    ASSERT_EQ(editMetadata(bytes, {MetadataOperation::CaptureTime, {"2024-05-01 12:30:00", "+02:00"}, {}}), true);
+    ASSERT_EQ(editMetadata(bytes, removeLocation), true);
+    EXPECT_FALSE(parseExif(test::decodeJpeg(bytes).exif).latitude.has_value());
+    EXPECT_TRUE(contains(bytes, notes.substr(0, 100)));
+    EXPECT_TRUE(contains(bytes, "HasExtendedXMP"));
+    ASSERT_EQ(editMetadata(bytes, {MetadataOperation::RemoveMetadata, {}, {}}), true);
+    EXPECT_FALSE(contains(bytes, "camera-notes"));
+    EXPECT_FALSE(contains(bytes, "xmp/extension"));
+
+    const std::string located = "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:Description exif:GPSLatitude=\"1\"/>" +
+                                std::string(300, 'n') + "</x:xmpmeta>";
+    for (const auto& file : {withExtendedXmp(test::encodeJpeg(options), located, 2),
+                             // one piece of three missing
+                             [&] {
+                                 auto incomplete = withExtendedXmp(test::encodeJpeg(options), notes, 3);
+                                 const std::array<std::uint8_t, 2> app1{0xff, 0xe1};
+                                 const auto piece = std::ranges::search(incomplete, app1);
+                                 const auto length = (std::size_t(piece[2]) << 8 | piece[3]) + 2;
+                                 incomplete.erase(piece.begin(), piece.begin() + length);
+                                 return incomplete;
+                             }()}) {
+        auto edited = file;
+        EXPECT_FALSE(editMetadata(edited, removeLocation));
+        EXPECT_EQ(edited, file);
+    }
+}
+
+// Two equal-sized pieces can add up to the declared length while overlapping. Require
+// exact coverage for location checks, and still accept valid pieces stored out of order.
+TEST_F(Writer, MetadataRequiresContiguousExtendedXmpPieces) {
+    test::JpegOptions options;
+    options.exif = test::exampleExifBlock(false);
+    constexpr std::string_view packet = "<xmp>camera notes </xmp>";
+    static_assert(packet.size() % 2 == 0);
+    auto bytes = withExtendedXmp(test::encodeJpeg(options), packet, 2);
+    constexpr std::size_t segmentHeader = 4 + 35 + 32 + 8;
+    constexpr std::size_t segmentSize = segmentHeader + packet.size() / 2;
+    const MetadataEdit removeLocation{MetadataOperation::RemoveLocation, {}, withoutLatitude};
+
+    auto overlapping = bytes;
+    --overlapping[2 + segmentSize + segmentHeader - 1];  // starts one byte early
+    const auto original = overlapping;
+    EXPECT_FALSE(editMetadata(overlapping, removeLocation).has_value());
+    EXPECT_EQ(overlapping, original);
+
+    std::rotate(bytes.begin() + 2, bytes.begin() + 2 + segmentSize, bytes.begin() + 2 + 2 * segmentSize);
+    ASSERT_EQ(editMetadata(bytes, removeLocation), true);
+    EXPECT_FALSE(parseExif(test::decodeJpeg(bytes).exif).latitude.has_value());
+}
+
+// What follows the image may be an attached image or video that MPF or XMP points to: a
+// motion photo, a depth map, a gain map. Those are refused for every edit, the file
+// untouched, as moving or dropping them would break the link.
+TEST_F(Writer, MetadataRefusesJpegsWithAttachedImagesOrVideo) {
+    test::JpegOptions options;
+    options.exif = test::exampleExifBlock(false);
+    const auto plain = test::encodeJpeg(options);
+
+    std::vector<std::vector<std::uint8_t>> files;
+    files.push_back(withTrailer(plain, std::string_view(reinterpret_cast<const char*>(plain.data()), plain.size())));
+    files.push_back(withTrailer(plain, std::string("\0\0\0\x18" "ftypmp42", 12) + std::string(32, '\x11')));
+    test::JpegOptions motion = options;
+    motion.xmp = "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">"
+                 "<rdf:Description xmlns:Container=\"http://ns.google.com/photos/1.0/container/\"/>"
+                 "</rdf:RDF></x:xmpmeta>";
+    files.push_back(withTrailer(test::encodeJpeg(motion), std::string(48, '\x22')));
+    // An MPF index right after the start of the image, pointing past its end.
+    auto mpf = withTrailer(plain, std::string(48, '\x33'));
+    constexpr std::array<std::uint8_t, 12> mpfSegment{0xff, 0xe2, 0, 10, 'M', 'P', 'F', 0, 'I', 'I', '*', 0};
+    mpf.insert(mpf.begin() + 2, mpfSegment.begin(), mpfSegment.end());
+    files.push_back(mpf);
+
+    for (std::size_t i = 0; i < files.size(); ++i) {
+        for (const auto operation : {MetadataOperation::CaptureTime, MetadataOperation::RemoveLocation,
+                                     MetadataOperation::RemoveMetadata}) {
+            auto bytes = files[i];
+            const auto status = editMetadata(bytes, {operation, {"2024-05-01 12:30:00", "+02:00"}, {}});
+            EXPECT_FALSE(status) << "file " << i;
+            EXPECT_EQ(bytes, files[i]) << "file " << i;
+        }
+    }
+}
+
+// A bare JPEG XL codestream and a simple WebP must gain metadata without encoding their pixels.
+TEST_F(Writer, MetadataCanPromoteBareJpegXlAndSimpleWebp) {
+    const ImageBuffer image = makeImage({64, 48}, PixelFormat::Bgrx8, smooth);
+    const CaptureTime stamp{"2026-11-27 16:00:00", "+01:00"};
+    const WriteOptions formats[]{WebpWriteOptions{.lossless = true}, JxlWriteOptions{.lossless = true}};
+    for (const auto& format : formats) {
+        if (!canWrite(format)) {
+            continue;
+        }
+        SCOPED_TRACE(extensionFor(format));
+        auto bytes = encodeImage(image, {}, format);
+        ASSERT_TRUE(bytes) << bytes.error();
+        const auto original = *bytes;
+        ASSERT_EQ(editMetadata(*bytes, {MetadataOperation::CaptureTime, stamp, {}}), true);
+        EXPECT_EQ(readCaptureTime(*bytes), stamp);
+        const auto encoded = std::span(original).subspan(std::holds_alternative<WebpWriteOptions>(format) ? 12 : 0);
+        EXPECT_FALSE(std::ranges::search(*bytes, encoded).empty());
+    }
+}
+
+// The reduced IFD is a pyramid level of page one, never the directory for page two.
+// The offsets in the original BigTIFF and the reader's two visible pages are the oracle.
+TEST_F(Writer, MetadataFindsTheVisibleBigTiffPagePastReducedDirectories) {
+    const auto path = m_folder / "pyramid.tif";
+    const test::TiffImage main{.width = 64, .height = 64};
+    const test::TiffImage overview{.width = 32, .height = 32, .reduced = true};
+    test::writeTiff(path, {main, overview, main}, true);
+    ASSERT_EQ(tiffDirectoryForPage(path, 1), 2);
+    auto bytes = readFile(path);
+    ASSERT_TRUE(bytes) << bytes.error();
+    const CaptureTime stamp{"2026-11-27 16:00:00", "+01:00"};
+    ASSERT_EQ(editMetadata(*bytes, {MetadataOperation::CaptureTime, stamp, {}}, 2), true);
+    EXPECT_EQ(readCaptureTime(*bytes, 0), CaptureTime{});
+    EXPECT_EQ(readCaptureTime(*bytes, 1), CaptureTime{});
+    EXPECT_EQ(readCaptureTime(*bytes, 2), stamp);
+    ASSERT_TRUE(writeFileSafely(path, *bytes, true));
+    {
+        const auto source = openImageSource(path);
+        ASSERT_TRUE(source) << source.error();
+        ASSERT_EQ((*source)->subimages().size(), 2);
+        EXPECT_EQ((*source)->subimages()[1].exif.captureOffset, stamp.offset);
+    }
+    ASSERT_EQ(editMetadata(*bytes, {MetadataOperation::RemoveMetadata, {}, {}}, -1), true);
+    EXPECT_EQ(readCaptureTime(*bytes, 2), CaptureTime{});
+}
+
+// A damaged block must stay untouched when an edit cannot safely locate its fields.
+TEST_F(Writer, MetadataRejectsTruncatedFilesWithoutChangingTheInput) {
+    const std::vector<std::uint8_t> truncated{0xff, 0xd8, 0xff, 0xe1, 0, 38, 'E', 'x', 'i', 'f', 0, 0};
+    auto input = truncated;
+    EXPECT_FALSE(editMetadata(input, {MetadataOperation::RemoveMetadata, {}, {}}));
+    EXPECT_EQ(input, truncated);
+}
 
 TEST_F(Writer, EveryFormatGivesBackTheImage) {
     const ImageBuffer image = makeImage({64, 48}, PixelFormat::Bgrx8, smooth);

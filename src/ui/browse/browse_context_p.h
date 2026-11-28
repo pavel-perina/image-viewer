@@ -16,6 +16,7 @@
 #include "core/background/work_queue.h"
 #include "ui/browse/browse_context.h"
 #include "ui/files/file_job_runner.h"
+#include "ui/files/metadata_jobs.h"
 #include "ui/browse/file_list_model.h"
 
 namespace iv {
@@ -49,6 +50,10 @@ struct BrowseContext::Impl {
     int subfolderCount = 0;
     QList<FileEntry> allEntries;  // the last scan, before the filter
     QString filter;
+    QList<MetadataRow> metadataPreview;
+    MetadataCommand metadataCommand = MetadataCommand::ChangeZone;
+    MetadataOptions metadataOptions{MetadataCommand::ChangeZone};
+    std::uint64_t metadataPreviewRevision = 0;
     FileJobRunner jobs;  // goes on when moving to another directory; last, so it stops first
 
     std::size_t rowCount() const { return files.selected().size(); }

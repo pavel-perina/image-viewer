@@ -88,6 +88,16 @@ Every edit can be undone and redone, and leaving an edited picture asks first.
 * Repack a JPEG as JPEG XL, typically a fifth smaller, with a byte-for-byte check that the original JPEG
   can be restored from it.
 
+### Capture time
+
+Fixes the time photos were taken, for many files at once, without touching the picture: JPEG,
+PNG, TIFF, WebP and JPEG XL. Each file shows its time before and after, and the files that could
+not be changed are reported and left selected.
+
+* **Set the zone, keep the camera's time:** the clock was right but its zone missing or wrong.
+* **Convert to a zone, keep the moment:** the clock showed home time on a trip.
+* **Fix drift:** the clock was off; add or take away seconds, the same for every photo.
+
 ### Saving
 
 Save As writes JPEG, PNG, TIFF, WebP, AVIF or JPEG XL with options per format, keeping the camera

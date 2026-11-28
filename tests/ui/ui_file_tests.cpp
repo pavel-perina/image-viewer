@@ -1,5 +1,12 @@
 #include "ui_test_support.h"
 
+#include <QScreen>
+#include <QXmlStreamReader>
+
+#include "core/metadata/metadata_edit.h"
+#include "core/save/file_io.h"
+#include "test_exif.h"
+
 TEST(FileOperations, TrashKeepsTheFileRecoverableAndMovesToTheNextImage) {
     FileOpsFixture f;
     f.context.clickFile(2, false, false);
@@ -472,4 +479,322 @@ TEST(Clipboard, CutFilesAreMarkedForFileManagersAndMovedWhenPastedHere) {
 
     clipboard.copyFiles({sub + QStringLiteral("/a.jpg")});
     EXPECT_FALSE(clipboard.isCut()) << "a copy is not a cut";
+}
+
+// Resize the actual Edit dialog and check that its file preview grows with it.
+// A generated JPEG without an EXIF offset exercises the source override and the
+// proposed instant, which must survive the confirmation for unsaved image edits.
+TEST(MetadataEdit, MenuPreviewsAndAppliesTimeZoneConversion) {
+    MainFixture f([](const QTemporaryDir& dir) {
+        JpegOptions options;
+        options.exif = iv::test::exampleExifBlock(true);
+        writeJpeg(dir.filePath(QStringLiteral("camera.jpg")), options);
+    }, QStringLiteral("camera.jpg"));
+    ASSERT_NE(f.window, nullptr);
+    ASSERT_TRUE(waitUntil([&] { return !f.context->currentPath().isEmpty(); }));
+    auto* actions = f.find(QStringLiteral("fileActions"));
+    ASSERT_NE(actions, nullptr);
+    auto* rotate = f.find(QStringLiteral("rotateClockwiseAction"));
+    ASSERT_NE(rotate, nullptr);
+    ASSERT_TRUE(waitUntil([&] { return rotate->property("enabled").toBool(); }));
+    ASSERT_TRUE(QMetaObject::invokeMethod(rotate, "trigger"));
+    ASSERT_TRUE(waitUntil([&] { return f.window->property("edited").toBool(); }));
+    ASSERT_TRUE(QMetaObject::invokeMethod(actions, "showMetadata", Q_ARG(QVariant, QVariant(BrowseContext::ChangeTimeZone))));
+    auto* dialog = qobject_cast<QQuickWindow*>(f.action(QStringLiteral("metadataDialog")));
+    ASSERT_NE(dialog, nullptr);
+    ASSERT_TRUE(waitUntil([&] { return dialog->isExposed(); }));
+    EXPECT_EQ(dialog->transientParent(), f.window);
+    EXPECT_EQ(dialog->modality(), Qt::WindowModal);
+    // A medium window the first time: wider than the old in-window dialog, far from the screen.
+    EXPECT_EQ(dialog->width(), std::min(520, dialog->screen()->availableGeometry().width()));
+    auto* preview = qobject_cast<QQuickItem*>(f.action(QStringLiteral("metadataPreviewRows")));
+    ASSERT_NE(preview, nullptr);
+    ASSERT_TRUE(waitUntil([&] { return preview->width() > 0 && preview->height() > 0; }));
+    const auto previewSize = preview->size();
+    dialog->resize(dialog->width() - 120, dialog->height() + 100);
+    EXPECT_TRUE(waitUntil([&] { return preview->width() < previewSize.width() && preview->height() > previewSize.height(); }));
+    auto* source = f.action(QStringLiteral("metadataSourceZone"));
+    auto* target = f.action(QStringLiteral("metadataTargetZone"));
+    auto* apply = f.action(QStringLiteral("metadataApplyButton"));
+    ASSERT_NE(source, nullptr);
+    ASSERT_NE(target, nullptr);
+    ASSERT_NE(apply, nullptr);
+    EXPECT_EQ(f.action(QStringLiteral("metadataPreviewButton")), nullptr) << "the preview follows the settings";
+    // Before a target is typed, the file and its time show, and there is nothing to apply.
+    ASSERT_TRUE(waitUntil([&] { return dialog->property("rows").toList().size() == 1; }));
+    EXPECT_FALSE(apply->property("enabled").toBool());
+    // Typing, as a person would: the preview follows shortly after the last change.
+    source->setProperty("text", QStringLiteral("-04:00"));
+    ASSERT_TRUE(QMetaObject::invokeMethod(source, "textEdited"));
+    target->setProperty("text", QStringLiteral("Europe/Prague"));
+    ASSERT_TRUE(QMetaObject::invokeMethod(target, "textEdited"));
+    ASSERT_TRUE(waitUntil([&] { return apply->property("enabled").toBool(); }));
+    const auto rows = dialog->property("rows").toList();
+    ASSERT_EQ(rows.size(), 1);
+    EXPECT_EQ(rows.front().toMap().value(QStringLiteral("original")).toString(), QStringLiteral("2024-05-01 12:30:00"));
+    EXPECT_EQ(rows.front().toMap().value(QStringLiteral("proposed")).toString(), QStringLiteral("2024-05-01 18:30:00 +02:00"));
+    QSignalSpy edited(f.context, &BrowseContext::filesEdited);
+    ASSERT_TRUE(QMetaObject::invokeMethod(apply, "clicked"));
+    auto* unsaved = f.find(QStringLiteral("unsavedDialog"));
+    ASSERT_NE(unsaved, nullptr);
+    ASSERT_TRUE(waitUntil([&] { return !dialog->isVisible() && unsaved->property("opened").toBool(); }));
+    EXPECT_EQ(edited.count(), 0);
+    ASSERT_TRUE(QMetaObject::invokeMethod(unsaved, "discarded"));
+    ASSERT_TRUE(waitUntil([&] { return edited.count() == 1; }));
+    const auto bytes = iv::readFile(QFileInfo(f.context->currentPath()).filesystemFilePath());
+    ASSERT_TRUE(bytes) << bytes.error();
+    const auto date = iv::readCaptureTime(*bytes);
+    ASSERT_TRUE(date) << date.error();
+    EXPECT_EQ(*date, (iv::CaptureTime{"2024-05-01 18:30:00", "+02:00"}));
+    EXPECT_TRUE(f.warnings.isEmpty()) << f.warnings.join(u'\n').toStdString();
+}
+
+// The files are read once, as the dialog opens. A new correction is worked out from the
+// times read, at once, with no file job; deleting the file afterwards proves it is not read
+// again. The times stay readable on separate lines.
+TEST(MetadataEdit, ChangingASettingDoesNotReadTheFilesAgain) {
+    MainFixture f([](const QTemporaryDir& dir) {
+        JpegOptions options;
+        options.exif = iv::test::exampleExifBlock(true);
+        writeJpeg(dir.filePath(QStringLiteral("camera.jpg")), options);
+    }, QStringLiteral("camera.jpg"));
+    ASSERT_NE(f.window, nullptr);
+    ASSERT_TRUE(waitUntil([&] { return !f.context->currentPath().isEmpty(); }));
+    auto* actions = f.find(QStringLiteral("fileActions"));
+    ASSERT_NE(actions, nullptr);
+    ASSERT_TRUE(QMetaObject::invokeMethod(actions, "showMetadata", Q_ARG(QVariant, QVariant(BrowseContext::FixTimeDrift))));
+    auto* dialog = f.action(QStringLiteral("metadataDialog"));
+    auto* correction = f.action(QStringLiteral("metadataDriftSeconds"));
+    auto* apply = f.action(QStringLiteral("metadataApplyButton"));
+    auto* preview = f.action(QStringLiteral("metadataPreviewRows"));
+    ASSERT_NE(dialog, nullptr);
+    ASSERT_NE(correction, nullptr);
+    ASSERT_NE(apply, nullptr);
+    ASSERT_NE(preview, nullptr);
+    ASSERT_TRUE(waitUntil([&] { return dialog->property("rows").toList().size() == 1; }));
+    ASSERT_TRUE(correction->setProperty("value", 30));
+    ASSERT_TRUE(QMetaObject::invokeMethod(correction, "valueModified"));
+    ASSERT_TRUE(waitUntil([&] { return apply->property("enabled").toBool(); }));
+
+    QQuickItem* row = nullptr;
+    ASSERT_TRUE(QMetaObject::invokeMethod(preview, "itemAtIndex", Q_RETURN_ARG(QQuickItem*, row), Q_ARG(int, 0)));
+    ASSERT_NE(row, nullptr);
+    // The two times sit in one column, whatever the length of their labels.
+    auto* original = row->findChild<QQuickItem*>(QStringLiteral("metadataOriginalTime"));
+    auto* proposed = row->findChild<QQuickItem*>(QStringLiteral("metadataProposedTime"));
+    ASSERT_NE(original, nullptr);
+    ASSERT_NE(proposed, nullptr);
+    EXPECT_EQ(original->property("text").toString(), QStringLiteral("2024-05-01 12:30:00"));
+    EXPECT_EQ(proposed->property("text").toString(), QStringLiteral("2024-05-01 12:30:30"));
+    EXPECT_EQ(original->mapToScene({0, 0}).x(), proposed->mapToScene({0, 0}).x());
+    EXPECT_LT(original->mapToScene({0, 0}).y(), proposed->mapToScene({0, 0}).y());
+
+    ASSERT_TRUE(QFile::remove(f.context->currentPath()));
+    QSignalSpy jobs(f.context, &BrowseContext::jobChanged);
+    ASSERT_TRUE(correction->setProperty("value", 60));
+    ASSERT_TRUE(QMetaObject::invokeMethod(correction, "valueModified"));
+    EXPECT_EQ(jobs.count(), 0);
+    EXPECT_FALSE(f.context->busy());
+    EXPECT_TRUE(apply->property("enabled").toBool());
+    EXPECT_EQ(dialog->property("rows").toList().front().toMap().value(QStringLiteral("proposed")).toString(),
+              QStringLiteral("2024-05-01 12:31:00"));
+    EXPECT_TRUE(f.warnings.isEmpty()) << f.warnings.join(u'\n').toStdString();
+}
+
+// The dialog reads only what it shows; whether each file can be changed is found by Apply.
+// Of two files, one has an image attached after its end, which the editor refuses. Apply
+// changes the other, names the refused one, and selects it alone, so that trying again
+// cannot apply the drift correction to the first file twice.
+TEST(MetadataEdit, ApplyReportsAndSelectsTheFilesItCouldNotChange) {
+    MainFixture f([](const QTemporaryDir& dir) {
+        JpegOptions options;
+        options.exif = iv::test::exampleExifBlock(true);
+        writeJpeg(dir.filePath(QStringLiteral("a.jpg")), options);
+        const auto path = dir.filePath(QStringLiteral("b.jpg"));
+        writeJpeg(path, options);
+        QFile file(path);
+        ASSERT_TRUE(file.open(QIODevice::ReadWrite));
+        const auto image = file.readAll();
+        file.write(image);  // a second image after the first, as a camera's preview would be
+    }, QString());
+    ASSERT_NE(f.window, nullptr);
+    ASSERT_TRUE(waitUntil([&] { return f.context->fileCount() == 2; }));
+    f.context->clickFile(0, false, false);
+    f.context->clickFile(1, true, false);
+    ASSERT_EQ(f.context->selectedCount(), 2);
+    const auto paths = f.context->selectedPaths();
+    const auto refused = iv::readFile(QFileInfo(paths.at(1)).filesystemFilePath());
+    ASSERT_TRUE(refused);
+
+    auto* actions = f.find(QStringLiteral("fileActions"));
+    ASSERT_NE(actions, nullptr);
+    ASSERT_TRUE(QMetaObject::invokeMethod(actions, "showMetadata", Q_ARG(QVariant, QVariant(BrowseContext::FixTimeDrift))));
+    auto* dialog = f.action(QStringLiteral("metadataDialog"));
+    auto* correction = f.action(QStringLiteral("metadataDriftSeconds"));
+    auto* apply = f.action(QStringLiteral("metadataApplyButton"));
+    ASSERT_NE(dialog, nullptr);
+    ASSERT_NE(correction, nullptr);
+    ASSERT_NE(apply, nullptr);
+    ASSERT_TRUE(waitUntil([&] { return dialog->property("rows").toList().size() == 2; }));
+    ASSERT_TRUE(correction->setProperty("value", 30));
+    ASSERT_TRUE(QMetaObject::invokeMethod(correction, "valueModified"));
+    ASSERT_TRUE(apply->property("enabled").toBool());
+
+    QSignalSpy finished(f.context, &BrowseContext::operationFinished);
+    ASSERT_TRUE(QMetaObject::invokeMethod(apply, "clicked"));
+    ASSERT_TRUE(waitUntil([&] { return finished.count() == 1; }));
+    const auto problems = finished.front().at(0).toStringList();
+    ASSERT_FALSE(problems.isEmpty());
+    EXPECT_TRUE(problems.front().startsWith(QStringLiteral("b.jpg: "))) << problems.front().toStdString();
+    EXPECT_TRUE(problems.back().contains(QStringLiteral("selected"))) << problems.back().toStdString();
+
+    const auto changed = iv::readFile(QFileInfo(paths.at(0)).filesystemFilePath());
+    ASSERT_TRUE(changed);
+    EXPECT_EQ(iv::readCaptureTime(*changed)->dateTime, "2024-05-01 12:30:30");
+    EXPECT_EQ(iv::readFile(QFileInfo(paths.at(1)).filesystemFilePath()), refused);
+    ASSERT_TRUE(waitUntil([&] { return f.context->selectedPaths() == QStringList{paths.at(1)}; }))
+        << f.context->selectedPaths().join(u' ').toStdString();
+}
+
+// Alias prefixes and both XMP syntaxes occur in real files. Removing the EXIF and XMP
+// locations must preserve a neighboring XMP property while leaving no GPS fields.
+TEST(MetadataEdit, RemovesGpsFromExifAndXmpByNamespace) {
+    MainFixture f([](const QTemporaryDir& dir) {
+        JpegOptions options;
+        options.exif = iv::test::exampleExifBlock(false);
+        options.xmp = R"(<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:g="http://ns.adobe.com/exif/1.0/" xmlns:xmp="http://ns.adobe.com/xap/1.0/" g:GPSLatitude="49,12N" xmp:Rating="4"><g:GPSLongitude>16,36E</g:GPSLongitude></rdf:Description></rdf:RDF>)";
+        writeJpeg(dir.filePath(QStringLiteral("gps.jpg")), options);
+    }, QStringLiteral("gps.jpg"));
+    ASSERT_NE(f.context, nullptr);
+    ASSERT_TRUE(waitUntil([&] { return !f.context->currentPath().isEmpty(); }));
+    const QString path = f.context->currentPath();
+    auto* actions = f.find(QStringLiteral("fileActions"));
+    ASSERT_NE(actions, nullptr);
+    auto* apply = f.action(QStringLiteral("metadataApplyButton"));
+    auto* checking = f.action(QStringLiteral("metadataChecking"));
+    ASSERT_NE(apply, nullptr);
+    ASSERT_NE(checking, nullptr);
+    QSignalSpy edited(f.context, &BrowseContext::filesEdited);
+    // Another file job is running as the dialog opens. Its check waits for that job, and
+    // says so, instead of being dropped and leaving Apply disabled for good.
+    f.context->previewMetadataEdit({path}, 0, BrowseContext::RemoveMetadata, {});
+    ASSERT_TRUE(f.context->busy());
+    ASSERT_TRUE(QMetaObject::invokeMethod(actions, "showMetadata", Q_ARG(QVariant, QVariant(BrowseContext::RemoveGeolocation))));
+    EXPECT_TRUE(checking->property("visible").toBool());
+    EXPECT_TRUE(checking->property("text").toString().startsWith(QStringLiteral("Waiting")));
+    ASSERT_TRUE(waitUntil([&] { return apply->property("enabled").toBool(); }));
+    ASSERT_TRUE(QMetaObject::invokeMethod(apply, "clicked"));
+    ASSERT_TRUE(waitUntil([&] { return edited.count() == 1; }));
+    const auto bytes = iv::readFile(QFileInfo(path).filesystemFilePath());
+    ASSERT_TRUE(bytes) << bytes.error();
+    const auto decoded = iv::test::decodeJpeg(*bytes);
+    EXPECT_FALSE(iv::parseExif(decoded.exif).latitude.has_value());
+    EXPECT_EQ(decoded.xmp.find("GPS"), std::string::npos);
+    EXPECT_NE(decoded.xmp.find("Rating=\"4\""), std::string::npos);
+    QXmlStreamReader xmp(QByteArray::fromStdString(decoded.xmp));
+    while (!xmp.atEnd()) {
+        xmp.readNext();
+    }
+    EXPECT_FALSE(xmp.hasError()) << xmp.errorString().toStdString();
+}
+
+// One correction, in camera-clock seconds, moves every file alike. A simulated external
+// replacement after the preview must fail instead of applying the correction to another file.
+TEST(MetadataEdit, CorrectsDriftAndRejectsAFileChangedAfterPreview) {
+    QTemporaryDir folder;
+    const auto first = folder.filePath(QStringLiteral("first.jpg"));
+    const auto middle = folder.filePath(QStringLiteral("middle.jpg"));
+    const auto last = folder.filePath(QStringLiteral("last.jpg"));
+    for (const auto& [path, time] : {std::pair{first, "2026-11-27 10:00:00"},
+                                    std::pair{middle, "2026-11-27 10:05:00"},
+                                    std::pair{last, "2026-11-27 10:10:00"}}) {
+        auto bytes = iv::test::encodeJpeg(JpegOptions{});
+        ASSERT_EQ(iv::editMetadata(bytes, {iv::MetadataOperation::CaptureTime, {time, "+01:00"}, {}}), true);
+        ASSERT_TRUE(iv::writeFileSafely(QFileInfo(path).filesystemFilePath(), bytes, false));
+    }
+    BrowseContext context;
+    QSignalSpy preview(&context, &BrowseContext::metadataPreviewReady);
+    QSignalSpy done(&context, &BrowseContext::operationFinished);
+    context.previewMetadataEdit({first, middle, last}, 0, BrowseContext::FixTimeDrift,
+                                {{QStringLiteral("seconds"), -10}});
+    ASSERT_TRUE(waitUntil([&] { return preview.count() == 1; }));
+    const auto rows = preview.front().at(0).toList();
+    ASSERT_EQ(rows.size(), 3);
+    EXPECT_EQ(rows.at(0).toMap().value(QStringLiteral("proposed")).toString(), QStringLiteral("2026-11-27 09:59:50 +01:00"));
+    EXPECT_EQ(rows.at(1).toMap().value(QStringLiteral("proposed")).toString(), QStringLiteral("2026-11-27 10:04:50 +01:00"));
+    EXPECT_EQ(rows.at(2).toMap().value(QStringLiteral("proposed")).toString(), QStringLiteral("2026-11-27 10:09:50 +01:00"));
+    writeJpeg(last, JpegOptions{.width = 82});
+    const auto replaced = iv::readFile(QFileInfo(last).filesystemFilePath());
+    ASSERT_TRUE(replaced);
+    context.applyMetadataEdit();
+    ASSERT_TRUE(waitUntil([&] { return done.count() == 2; }));
+    const auto problems = done.back().at(0).toStringList();
+    ASSERT_FALSE(problems.isEmpty());
+    EXPECT_TRUE(problems.front().startsWith(QStringLiteral("last.jpg: "))) << problems.front().toStdString();
+    EXPECT_EQ(iv::readFile(QFileInfo(last).filesystemFilePath()), replaced);
+}
+
+// A Prague wall time in the autumn fold is ambiguous. The preview must require a fixed offset
+// rather than choosing which of the two instants the camera meant.
+TEST(MetadataEdit, FlagAmbiguousSourceAndAllowAssigningAnExplicitOffset) {
+    QTemporaryDir folder;
+    const auto path = folder.filePath(QStringLiteral("fold.jpg"));
+    auto bytes = iv::test::encodeJpeg(JpegOptions{});
+    ASSERT_EQ(iv::editMetadata(bytes, {iv::MetadataOperation::CaptureTime, {"2026-10-25 02:30:00", ""}, {}}), true);
+    ASSERT_TRUE(iv::writeFileSafely(QFileInfo(path).filesystemFilePath(), bytes, false));
+
+    BrowseContext context;
+    QSignalSpy preview(&context, &BrowseContext::metadataPreviewReady);
+    context.previewMetadataEdit({path}, 0, BrowseContext::ChangeTimeZone,
+                                {{QStringLiteral("source"), QStringLiteral("Europe/Prague")},
+                                 {QStringLiteral("target"), QStringLiteral("+00:00")}});
+    ASSERT_TRUE(waitUntil([&] { return preview.count() == 1; }));
+    EXPECT_EQ(preview.front().at(1).toInt(), 0);
+    const auto first = preview.front().at(0).toList().front().toMap();
+    EXPECT_TRUE(first.value(QStringLiteral("status")).toString().contains(QStringLiteral("ambiguous")));
+
+    context.previewMetadataEdit({path}, 0, BrowseContext::ChangeTimeZone,
+                                {{QStringLiteral("setOffset"), true}, {QStringLiteral("target"), QStringLiteral("+01:00")}});
+    ASSERT_TRUE(waitUntil([&] { return preview.count() == 2; }));
+    EXPECT_EQ(preview.back().at(1).toInt(), 1);
+    const auto proposed = preview.back().at(0).toList().front().toMap().value(QStringLiteral("proposed")).toString();
+    EXPECT_EQ(proposed, QStringLiteral("2026-10-25 02:30:00 +01:00"));
+}
+
+// A file without a capture time is a warning for a time edit, while the other files of a
+// mixed selection remain eligible. Nothing to remove is not an error either.
+TEST(MetadataEdit, WarnsAboutMissingMetadataInAMixedSelection) {
+    QTemporaryDir folder;
+    const auto bare = folder.filePath(QStringLiteral("bare.jpg"));
+    const auto withExif = folder.filePath(QStringLiteral("with-exif.jpg"));
+    writeJpeg(bare);
+    JpegOptions options;
+    options.exif = iv::test::exampleExifBlock(true);
+    writeJpeg(withExif, options);
+
+    BrowseContext context;
+    QSignalSpy preview(&context, &BrowseContext::metadataPreviewReady);
+    context.previewMetadataEdit({bare, withExif}, 0, BrowseContext::ChangeTimeZone,
+                                {{QStringLiteral("setOffset"), true}, {QStringLiteral("target"), QStringLiteral("+01:00")}});
+    ASSERT_TRUE(waitUntil([&] { return preview.count() == 1; }));
+    EXPECT_EQ(preview.front().at(1).toInt(), 1);
+    auto rows = preview.front().at(0).toList();
+    ASSERT_EQ(rows.size(), 2);
+    EXPECT_TRUE(rows.front().toMap().value(QStringLiteral("noApplicableMetadata")).toBool());
+    EXPECT_FALSE(rows.back().toMap().value(QStringLiteral("noApplicableMetadata")).toBool());
+
+    // A removal reads nothing before Apply. A file with nothing to remove is left as it is,
+    // byte for byte, and is not reported as a failure.
+    const auto original = iv::readFile(QFileInfo(bare).filesystemFilePath());
+    ASSERT_TRUE(original);
+    QSignalSpy done(&context, &BrowseContext::operationFinished);
+    for (const auto action : {BrowseContext::RemoveGeolocation, BrowseContext::RemoveMetadata}) {
+        const auto finished = done.count();
+        context.previewMetadataEdit({bare}, 0, action, {});
+        ASSERT_TRUE(waitUntil([&] { return done.count() == finished + 1 && !context.busy(); }));
+        context.applyMetadataEdit();
+        ASSERT_TRUE(waitUntil([&] { return done.count() == finished + 2; }));
+        EXPECT_TRUE(done.back().at(0).toStringList().isEmpty()) << done.back().at(0).toStringList().join(u'\n').toStdString();
+        EXPECT_EQ(iv::readFile(QFileInfo(bare).filesystemFilePath()), original);
+    }
 }

@@ -165,7 +165,7 @@ std::vector<DetailRow> describeImage(const SubimageInfo& subimage) {
 
     const ExifData& exif = subimage.exif;
     const char* const camera = "Camera";
-    add(camera, "Taken", exif.dateTaken);
+    add(camera, "Taken", exif.captureOffset.empty() ? exif.dateTaken : exif.dateTaken + " " + exif.captureOffset);
     add(camera, "Camera", cameraName(exif));
     add(camera, "Lens", exif.lens);
     if (exif.focalLength && *exif.focalLength > 0) {
