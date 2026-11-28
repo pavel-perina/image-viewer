@@ -1961,3 +1961,9 @@ The About dialog shows `git describe --tags --dirty --always` and the time of th
   proposed times on separate lines, in a column of their own so that they line up.
 * A file job completes each replacement atomically and checks its size and modification
   time against the preview before committing.
+* Setting a location writes a GPS directory of its own: version 2.3, latitude and longitude
+  as degrees, minutes and seconds to a ten-thousandth (a few millimetres), and the altitude
+  when known, in centimetres. It inserts an EXIF block where there is none. A position the
+  file had is removed first by the same code as Remove Geolocation, in EXIF and in XMP, so
+  the old one does not stay behind as unused bytes; the old fix's other GPS fields (its
+  time, accuracy, direction) go with it, as they described that fix.

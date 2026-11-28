@@ -615,7 +615,7 @@ Result<bool> editMetadata(Bytes& bytes, const MetadataEdit& edit, int page) {
         return std::unexpected(parts.error());
     }
     if (parts->format == Format::Tiff) {
-        if (edit.operation == MetadataOperation::CaptureTime || page >= 0) {
+        if (edit.operation == MetadataOperation::CaptureTime || edit.operation == MetadataOperation::SetLocation || page >= 0) {
             return ExifDirectories(bytes).edit(bytes, edit, page, true);
         }
         // The removal commands act on the whole file, including all top-level TIFF pages.
@@ -639,11 +639,13 @@ Result<bool> editMetadata(Bytes& bytes, const MetadataEdit& edit, int page) {
 
     const bool strip = edit.operation == MetadataOperation::RemoveMetadata;
     const bool update = edit.operation == MetadataOperation::CaptureTime;
+    // What adds to EXIF, inserting a block when the file has none.
+    const bool adds = update || edit.operation == MetadataOperation::SetLocation;
     const auto unpacked = unpackMetadata(*parts, bytes, !strip && !update);
     if (!unpacked) {
         return std::unexpected(unpacked.error());
     }
-    if (edit.operation == MetadataOperation::RemoveLocation) {
+    if (edit.operation == MetadataOperation::RemoveLocation || edit.operation == MetadataOperation::SetLocation) {
         // Extended XMP stays as it is, so it must not hold location of its own.
         const auto extended = extendedXmp(*parts);
         if (!extended) {
@@ -667,14 +669,14 @@ Result<bool> editMetadata(Bytes& bytes, const MetadataEdit& edit, int page) {
     append(output, parts->prefix);
     bool exifPresent = false;
     bool changed = false;
-    const bool mustInsert = update && std::ranges::none_of(parts->parts, [](const Part& part) {
+    const bool mustInsert = adds && std::ranges::none_of(parts->parts, [](const Part& part) {
         return part.kind == Kind::Exif || part.kind == Kind::CompressedExif;
     });
     Bytes newExif;
     if (mustInsert) {
         const auto status = ExifDirectories({}).edit(newExif, edit, 0, false);
         if (!status || !*status) {
-            return std::unexpected(status ? "missing capture time" : status.error());
+            return std::unexpected(status ? "nothing to add to EXIF" : status.error());
         }
         changed = true;
     }
@@ -726,7 +728,7 @@ Result<bool> editMetadata(Bytes& bytes, const MetadataEdit& edit, int page) {
         }
 
         if (part.kind == Kind::Exif) {
-            if (exifPresent && update) {
+            if (exifPresent && adds) {
                 return std::unexpected("multiple EXIF blocks");
             }
             Bytes exif;
@@ -748,7 +750,7 @@ Result<bool> editMetadata(Bytes& bytes, const MetadataEdit& edit, int page) {
                 return std::unexpected("compressed EXIF must be read to preserve orientation");
             }
             changed = true;
-        } else if (part.kind == Kind::Trailer && !update) {
+        } else if (part.kind == Kind::Trailer && edit.operation == MetadataOperation::RemoveLocation) {
             // Unreadable data may hold anything, so it does not stay when location is removed;
             // but it is not location by itself, so a file without any is left alone.
         } else if (!update && part.kind == Kind::CompressedXmp) {

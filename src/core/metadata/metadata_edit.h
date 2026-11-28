@@ -3,6 +3,7 @@
 #include "core/model/image_source.h"
 
 #include <functional>
+#include <optional>
 
 namespace iv {
 
@@ -12,13 +13,23 @@ struct CaptureTime {
     bool operator==(const CaptureTime&) const = default;
 };
 
-enum class MetadataOperation { CaptureTime, RemoveLocation, RemoveMetadata };
+enum class MetadataOperation { CaptureTime, RemoveLocation, RemoveMetadata, SetLocation };
+
+// Where a photo was taken, in degrees with south and west negative.
+struct GpsPosition {
+    double latitude = 0;
+    double longitude = 0;
+    std::optional<double> altitude;  // metres above sea level, negative below
+    bool operator==(const GpsPosition&) const = default;
+};
 
 struct MetadataEdit {
     MetadataOperation operation;
     CaptureTime capture;
     // Used for XMP location removal. The core can remain independent of the XML library.
     std::function<Result<std::vector<std::uint8_t>>(std::span<const std::uint8_t>)> removeXmpLocation;
+    // For SetLocation, which replaces any position the file had, in EXIF and in XMP.
+    GpsPosition location{};
 };
 
 bool supportsMetadataEditing(const std::filesystem::path& path);
