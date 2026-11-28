@@ -4,6 +4,7 @@
 #include <QXmlStreamReader>
 
 #include "core/metadata/exif.h"
+#include "core/metadata/image_details.h"
 #include "core/metadata/metadata_edit.h"
 #include "core/save/file_io.h"
 #include "test_exif.h"
@@ -872,6 +873,19 @@ TEST(MetadataEdit, LocationDialogAsksForTheZoneAndKeepsPositionsByDefault) {
     ASSERT_NE(drawing, nullptr);
     EXPECT_TRUE(drawing->isVisible() && drawing->width() > 0 && drawing->height() > 0);
     EXPECT_TRUE(drawing->property("track").isValid());
+    // Each photo by its thumbnail, as in the browser, and the position opens in the maps.
+    const auto row = dialog->property("rows").toList().front().toMap();
+    EXPECT_TRUE(row.value(QStringLiteral("thumbnail")).toString().startsWith(QStringLiteral("image://thumbnails/")));
+    EXPECT_EQ(row.value(QStringLiteral("link")).toString(), QString::fromStdString(iv::mapLink(10.001, 20)));
+    QQuickItem* entry = nullptr;
+    ASSERT_TRUE(QMetaObject::invokeMethod(f.action(QStringLiteral("metadataPreviewRows")), "itemAtIndex",
+                                          Q_RETURN_ARG(QQuickItem*, entry), Q_ARG(int, 0)));
+    ASSERT_NE(entry, nullptr);
+    auto* thumbnail = entry->findChild<QQuickItem*>(QStringLiteral("metadataThumbnail"));
+    auto* mapLink = entry->findChild<QQuickItem*>(QStringLiteral("metadataMapLink"));
+    ASSERT_TRUE(thumbnail && mapLink);
+    EXPECT_TRUE(waitUntil([&] { return thumbnail->property("status").toInt() == 1; })) << "the thumbnail loads";
+    EXPECT_TRUE(mapLink->isEnabled());
     EXPECT_FALSE(f.action(QStringLiteral("metadataTrackScale"))->property("text").toString().isEmpty());
     EXPECT_TRUE(f.warnings.isEmpty()) << f.warnings.join(u'\n').toStdString();
 }

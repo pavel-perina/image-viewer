@@ -273,58 +273,97 @@ DialogWindow {
             Layout.fillHeight: true
             spacing: Theme.panelSpacing
 
-            ListView {
-                id: results
-                objectName: "metadataPreviewRows"
+            // On what the browser's files stand on, each photo by its thumbnail.
+            ListFrame {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                clip: true
-                spacing: Theme.panelSpacing
-                model: dialog.rows
-                ScrollBar.vertical: AppScrollBar {
-                    id: resultScroll
-                    autoHide: false
-                }
 
-                delegate: ColumnLayout {
-                    required property var modelData
-                    width: results.width - resultScroll.thickness
-                    spacing: 0
-                    Label {
-                        Layout.fillWidth: true
-                        wrapMode: Text.Wrap
-                        text: parent.modelData.name
-                        font.weight: Font.DemiBold
+                ListView {
+                    id: results
+                    objectName: "metadataPreviewRows"
+                    anchors.fill: parent
+                    anchors.margins: Theme.paneInset
+                    clip: true
+                    spacing: Theme.panelSpacing
+                    model: dialog.rows
+                    ScrollBar.vertical: AppScrollBar {
+                        id: resultScroll
+                        autoHide: false
                     }
-                    // The labels in a column of their own, so that both times start alike.
-                    GridLayout {
-                        id: times
-                        readonly property var row: parent.modelData
-                        visible: (dialog.timeEdit || dialog.locationEdit) && (row.original || row.proposed)
-                        columns: 2
-                        columnSpacing: Theme.panelSpacing
-                        rowSpacing: 0
-                        Label { text: dialog.locationEdit ? "Taken" : "Original" }
-                        Label { objectName: "metadataOriginalTime"; text: times.row.original }
-                        Label { text: dialog.locationEdit ? "Location" : "Proposed"; visible: !!times.row.proposed }
-                        Label { objectName: "metadataProposedTime"; text: times.row.proposed; visible: !!times.row.proposed }
-                    }
-                    Label {
-                        Layout.fillWidth: true
-                        wrapMode: Text.Wrap
-                        color: parent.modelData.noApplicableMetadata ? Theme.warning : Theme.text
-                        text: parent.modelData.status
+
+                    delegate: RowLayout {
+                        id: entry
+                        required property var modelData
+                        width: results.width - resultScroll.thickness
+                        spacing: Theme.panelSpacing
+
+                        Image {
+                            objectName: "metadataThumbnail"
+                            Layout.preferredWidth: 64
+                            Layout.preferredHeight: 64
+                            Layout.alignment: Qt.AlignTop
+                            fillMode: Image.PreserveAspectFit
+                            asynchronous: true
+                            source: entry.modelData.thumbnail
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 0
+                            Label {
+                                Layout.fillWidth: true
+                                wrapMode: Text.Wrap
+                                text: entry.modelData.name
+                                font.weight: Font.DemiBold
+                            }
+                            // The labels in a column of their own, so that both times start alike.
+                            GridLayout {
+                                id: times
+                                readonly property var row: entry.modelData
+                                visible: (dialog.timeEdit || dialog.locationEdit) && (row.original || row.proposed)
+                                columns: 2
+                                columnSpacing: Theme.panelSpacing
+                                rowSpacing: 0
+                                Label { text: dialog.locationEdit ? "Taken" : "Original" }
+                                Label { objectName: "metadataOriginalTime"; text: times.row.original }
+                                Label { text: dialog.locationEdit ? "Location" : "Proposed"; visible: !!times.row.proposed }
+                                // A position opens in a choice of maps, as in the info panel.
+                                Label {
+                                    id: proposedLabel
+                                    readonly property string link: times.row.link ?? ""
+                                    objectName: "metadataProposedTime"
+                                    text: times.row.proposed
+                                    visible: !!times.row.proposed
+                                    color: link ? Theme.link : Theme.text
+                                    font.underline: mapArea.containsMouse
+                                    MouseArea {
+                                        id: mapArea
+                                        objectName: "metadataMapLink"
+                                        anchors.fill: parent
+                                        enabled: proposedLabel.link !== ""
+                                        hoverEnabled: true
+                                        cursorShape: proposedLabel.link ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                        onClicked: Qt.openUrlExternally(proposedLabel.link)
+                                    }
+                                    ToolTip.visible: mapArea.containsMouse
+                                    ToolTip.delay: 600
+                                    ToolTip.text: "Open in OpenStreetMap, Mapy.com, Google Maps and other maps"
+                                }
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                wrapMode: Text.Wrap
+                                color: entry.modelData.noApplicableMetadata ? Theme.warning : Theme.text
+                                text: entry.modelData.status
+                            }
+                        }
                     }
                 }
             }
 
-            Rectangle {
+            ListFrame {
                 visible: dialog.locationEdit && dialog.trackSummary !== ""
                 Layout.fillHeight: true
                 Layout.preferredWidth: Math.min(height, parent.width * 0.45)
-                color: Theme.base
-                border.color: Theme.frame
-                radius: Theme.controlRadius
 
                 TrackView {
                     id: trackView

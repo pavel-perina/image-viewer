@@ -21,6 +21,7 @@
 #include "core/save/jpeg_transform.h"
 #include "ui/viewer/edited_image.h"
 #include "ui/files/file_operations.h"
+#include "ui/browse/thumbnail_provider.h"
 #include "ui/files/gpx_reader.h"
 #include "ui/files/track_view.h"
 #include "core/metadata/image_details.h"
@@ -379,10 +380,13 @@ void BrowseContext::showMetadataPreview() {
             {QStringLiteral("status"), !row.problem.isEmpty() ? row.problem
                                        : row.changed && row.located ? tr("Ready; replaces its location")
                                        : row.changed ? tr("Ready") : tr("No change")}};
-        if (row.position) {  // for the dot on the track
+        if (row.position) {  // for the dot on the track, and the maps
             shown.insert(QStringLiteral("latitude"), row.position->latitude);
             shown.insert(QStringLiteral("longitude"), row.position->longitude);
+            shown.insert(QStringLiteral("link"),
+                         QString::fromStdString(mapLink(row.position->latitude, row.position->longitude)));
         }
+        shown.insert(QStringLiteral("thumbnail"), ThumbnailProvider::urlForPath(row.path, info.lastModified().toMSecsSinceEpoch()));
         displayed.push_back(shown);
         changed += row.changed && row.problem.isEmpty();
     }
