@@ -8,9 +8,7 @@
 #include <sqlite3.h>
 #include <tiffio.h>
 
-#ifdef IV_HAVE_PNG
 #include <png.h>
-#endif
 #ifdef IV_HAVE_WEBP
 #include <webp/decode.h>
 #endif
@@ -61,9 +59,7 @@ std::vector<Library> libraries() {
     list.push_back({"libjpeg", std::to_string(JPEG_LIB_VERSION), "IJG", "https://ijg.org"});
 #endif
     list.push_back({"LibTIFF", tiffVersion(), "libtiff (BSD-style)", "https://libtiff.gitlab.io/libtiff/"});
-#ifdef IV_HAVE_PNG
     list.push_back({"libpng", png_get_libpng_ver(nullptr), "PNG Reference Library License v2", "https://www.libpng.org/pub/png/libpng.html"});
-#endif
 #ifdef IV_HAVE_WEBP
     const int webp = WebPGetDecoderVersion();
     list.push_back({"libwebp", std::format("{}.{}.{}", webp >> 16, (webp >> 8) & 0xff, webp & 0xff),

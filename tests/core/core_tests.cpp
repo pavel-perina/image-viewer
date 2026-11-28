@@ -922,9 +922,7 @@ TEST(Libraries, NameTheFormatsOfThisBuildWithTheirVersions) {
     EXPECT_TRUE(has("LibTIFF"));
     EXPECT_TRUE(has("Little CMS"));
     EXPECT_TRUE(has("SQLite"));
-#ifdef IV_HAVE_PNG
     EXPECT_TRUE(has("libpng"));
-#endif
 #ifdef IV_HAVE_WEBP
     EXPECT_TRUE(has("libwebp"));
 #else

@@ -21,9 +21,7 @@
 #include "core/formats/jxl_source.h"
 #endif
 #include "core/model/overview_source.h"
-#ifdef IV_HAVE_PNG
 #include "core/formats/png_source.h"
-#endif
 #include "core/formats/legacy/tga_source.h"
 #include "core/formats/tiff_source.h"
 #ifdef IV_HAVE_WEBP
@@ -73,11 +71,9 @@ Result<std::shared_ptr<ImageSource>> openImageSource(const std::filesystem::path
         if (isGif(header)) {
             opener = openGifSource;
         }
-#ifdef IV_HAVE_PNG
         if (isPng(header)) {
             opener = openPngSource;
         }
-#endif
 #ifdef IV_HAVE_WEBP
         if (isWebp(header)) {
             opener = openWebpSource;
@@ -120,9 +116,7 @@ std::span<const std::string_view> supportedExtensions() {
     static const std::vector<std::string_view> kExtensions{
         "jpg", "jpeg", "jpe", "jfif", "tif", "tiff", "bmp", "dib",
         "pbm", "pgm", "ppm", "pnm", "pam", "pfm", "tga", "gif",
-#ifdef IV_HAVE_PNG
         "png",
-#endif
 #ifdef IV_HAVE_WEBP
         "webp",
 #endif

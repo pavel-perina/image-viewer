@@ -111,7 +111,9 @@ Choices made while implementing `architecture.md` and `main-window.md`.
 
 * PNG, WebP, AVIF and JPEG XL cannot be entered at a tile or scaled while decoding, so they share
   a source that decodes the whole picture on first use and serves tiles as views. Large ones
-  get overviews like any flat image. Each is optional at build time.
+  get overviews like any flat image. WebP, AVIF and JPEG XL are optional at build time. PNG is
+  required, like JPEG and TIFF: it is the most common format after JPEG, and libpng is on every
+  system.
 * Alpha is decoded, kept and written for PNG, WebP, AVIF and JPEG XL, but not drawn or edited
   yet: see "Transparency". TIFF still drops it.
 * AV1 and JPEG XL have no flag for lossless. AVIF storing RGB directly is treated as lossless.

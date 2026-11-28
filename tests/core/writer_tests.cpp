@@ -440,9 +440,7 @@ double largestAlphaDifference(const ImageBuffer& a, const ImageBuffer& b) {
 // every pixel, the colours under full transparency included.
 TEST_F(Writer, LosslessFormatsGiveBackATransparentPictureExactly) {
     // A format this build lacks is passed over below, so say which ones it must not lack.
-#ifdef IV_HAVE_PNG
     ASSERT_TRUE(canWrite(PngWriteOptions{}));
-#endif
 #ifdef IV_HAVE_WEBP
     ASSERT_TRUE(canWrite(WebpWriteOptions{}));
 #endif

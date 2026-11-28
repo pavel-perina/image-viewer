@@ -14,9 +14,7 @@
 #include <string>
 #include <vector>
 
-#ifdef IV_HAVE_PNG
 #include <png.h>
-#endif
 #ifdef IV_HAVE_WEBP
 #include <webp/encode.h>
 #include <webp/mux.h>
@@ -54,9 +52,7 @@ TEST(Formats, ListsTheExtensionsItWasBuiltWith) {
     const auto has = [&](std::string_view e) { return std::ranges::find(extensions, e) != extensions.end(); };
     EXPECT_TRUE(has("jpg"));
     EXPECT_TRUE(has("tif"));
-#ifdef IV_HAVE_PNG
     EXPECT_TRUE(has("png"));
-#endif
 #ifdef IV_HAVE_WEBP
     EXPECT_TRUE(has("webp"));
 #endif
@@ -90,7 +86,7 @@ TEST(Formats, TheWindowsInstallerOffersWhatItReads) {
     for (const std::string& extension : read) {
         EXPECT_NE(std::ranges::find(offered, extension), offered.end()) << extension << " is not offered";
     }
-#if defined(IV_HAVE_PNG) && defined(IV_HAVE_WEBP) && defined(IV_HAVE_AVIF) && defined(IV_HAVE_JXL)
+#if defined(IV_HAVE_WEBP) && defined(IV_HAVE_AVIF) && defined(IV_HAVE_JXL)
     std::ranges::sort(offered);
     std::ranges::sort(read);
     EXPECT_EQ(offered, read);
@@ -137,7 +133,6 @@ TEST(Alpha, AViewKeepsIt) {
     EXPECT_FALSE(image.withAlpha(false).view(1, 1, 2, 2).hasAlpha());
 }
 
-#ifdef IV_HAVE_PNG
 
 namespace {
 
@@ -522,7 +517,6 @@ TEST(Png, SurvivesDamage) {
     survivesDamage("x.png", encodePng(options));
 }
 
-#endif  // IV_HAVE_PNG
 
 #ifdef IV_HAVE_WEBP
 
@@ -1338,7 +1332,6 @@ TEST(Alpha, OverviewsKeepItAndDoNotMixInTheColourUnderTransparency) {
     }
 }
 
-#ifdef IV_HAVE_PNG
 
 // Until transparency is drawn, what reads pixels for showing them sees the picture on mid
 // gray, as before alpha was decoded. Each is checked on the transparent corner of the test
@@ -1427,7 +1420,6 @@ TEST(Alpha, EditsKeepItAndAnEditedPictureIsSavedWithIt) {
     expectNear(shown(*flat, kWidth / 4 - 3, kHeight / 2 - 3), {128, 128, 128}, 3);
 }
 
-#endif  // IV_HAVE_PNG
 
 TEST(WholeImage, SupportsThumbnailsCancellingAndMissingTiles) {
 #ifdef IV_HAVE_JXL

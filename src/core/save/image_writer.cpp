@@ -16,9 +16,7 @@
 #include <lcms2.h>
 #include <tiffio.h>
 
-#ifdef IV_HAVE_PNG
 #include <png.h>
-#endif
 #ifdef IV_HAVE_WEBP
 #include <webp/encode.h>
 #include <webp/mux.h>
@@ -357,7 +355,6 @@ Result<std::vector<std::uint8_t>> encodeJpeg(const ImageBuffer& image, const Wri
 
 // libpng
 
-#ifdef IV_HAVE_PNG
 struct PngWriter {
     std::vector<std::uint8_t> bytes;
     std::string error;
@@ -445,7 +442,6 @@ Result<std::vector<std::uint8_t>> encodePng(const ImageBuffer& image, const Writ
     }
     return std::move(writer.bytes);
 }
-#endif
 
 // libtiff, writing to memory
 
@@ -829,9 +825,7 @@ Result<std::vector<std::uint8_t>> encodeImage(const ImageBuffer& image, const Wr
                 // These two hold no alpha, or none that is written yet.
                 [&](const JpegWriteOptions& o) { return encodeJpeg(flattened(image), metadata, o); },
                 [&](const TiffWriteOptions& o) { return encodeTiff(flattened(image), metadata, o); },
-#ifdef IV_HAVE_PNG
                 [&](const PngWriteOptions& o) { return encodePng(image, metadata, o); },
-#endif
 #ifdef IV_HAVE_WEBP
                 [&](const WebpWriteOptions& o) { return encodeWebp(image, metadata, o); },
 #endif
@@ -870,11 +864,7 @@ bool canWrite(const WriteOptions& options) {
                           [](const JpegWriteOptions&) { return true; },
                           [](const TiffWriteOptions&) { return true; },
                           [](const PngWriteOptions&) {
-#ifdef IV_HAVE_PNG
                               return true;
-#else
-                              return false;
-#endif
                           },
                           [](const WebpWriteOptions&) {
 #ifdef IV_HAVE_WEBP

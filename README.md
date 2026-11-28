@@ -108,7 +108,7 @@ data (EXIF, XMP) and the colour profile; the GPS position can be left out.
 | TGA | ✓ | | |
 | Netpbm (PBM, PGM, PPM, PAM, PFM) | ✓ | | |
 
-PNG, WebP, AVIF and JPEG XL are optional when building; each library found adds its format.
+WebP, AVIF and JPEG XL are optional when building; each library found adds its format.
 
 ## Keys
 
@@ -131,8 +131,8 @@ The essentials; the full list is in [doc/keyboard.md](doc/keyboard.md).
 
 ## Building
 
-It needs a C++23 compiler, CMake 3.28+ and Qt 6.8+, with libjpeg-turbo, libtiff, LittleCMS 2 and
-SQLite; libpng, libwebp, libavif and libjxl are optional.
+It needs a C++23 compiler, CMake 3.28+ and Qt 6.8+, with libjpeg-turbo, libtiff, libpng,
+LittleCMS 2 and SQLite; libwebp, libavif and libjxl are optional.
 
 ```sh
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo

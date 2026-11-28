@@ -2,6 +2,7 @@
 find_package(JPEG REQUIRED)
 find_package(TIFF REQUIRED)
 find_package(SQLite3 REQUIRED)
+find_package(PNG REQUIRED)
 
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(LCMS2 REQUIRED IMPORTED_TARGET GLOBAL lcms2)
@@ -87,6 +88,8 @@ add_library(iv_core STATIC
     background/thumbnail.h
     background/thumbnail_cache.cpp
     background/thumbnail_cache.h
+    formats/png_source.cpp
+    formats/png_source.h
     formats/tiff_source.cpp
     formats/tiff_source.h
     model/viewport.cpp
@@ -98,15 +101,9 @@ add_library(iv_core STATIC
 )
 
 target_include_directories(iv_core PUBLIC ${CMAKE_SOURCE_DIR}/src)
-target_link_libraries(iv_core PRIVATE JPEG::JPEG TIFF::TIFF SQLite::SQLite3 PkgConfig::LCMS2)
+target_link_libraries(iv_core PRIVATE JPEG::JPEG TIFF::TIFF PNG::PNG SQLite::SQLite3 PkgConfig::LCMS2)
 
 # Optional formats: the viewer builds without them and simply does not list them.
-find_package(PNG)
-if(PNG_FOUND)
-    target_sources(iv_core PRIVATE formats/png_source.cpp formats/png_source.h)
-    target_link_libraries(iv_core PRIVATE PNG::PNG)
-    target_compile_definitions(iv_core PUBLIC IV_HAVE_PNG)
-endif()
 pkg_check_modules(WEBP IMPORTED_TARGET GLOBAL libwebp libwebpdemux libwebpmux)
 if(WEBP_FOUND)
     target_sources(iv_core PRIVATE formats/webp_source.cpp formats/webp_source.h)
@@ -125,7 +122,7 @@ if(JXL_FOUND)
     target_link_libraries(iv_core PRIVATE PkgConfig::JXL)
     target_compile_definitions(iv_core PUBLIC IV_HAVE_JXL)
 endif()
-message(STATUS "Optional formats: PNG=${PNG_FOUND} WebP=${WEBP_FOUND} AVIF=${AVIF_FOUND} JPEG XL=${JXL_FOUND}")
-if(IV_REQUIRE_ALL_FORMATS AND NOT (PNG_FOUND AND WEBP_FOUND AND AVIF_FOUND AND JXL_FOUND))
+message(STATUS "Optional formats: WebP=${WEBP_FOUND} AVIF=${AVIF_FOUND} JPEG XL=${JXL_FOUND}")
+if(IV_REQUIRE_ALL_FORMATS AND NOT (WEBP_FOUND AND AVIF_FOUND AND JXL_FOUND))
     message(FATAL_ERROR "IV_REQUIRE_ALL_FORMATS is on, and a format's library was not found")
 endif()
