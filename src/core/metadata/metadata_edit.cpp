@@ -24,7 +24,11 @@ using Bytes = std::vector<std::uint8_t>;
 using View = std::span<const std::uint8_t>;
 
 enum class Format { Jpeg, Png, WebP, Jxl, Tiff };
-enum class Kind { Keep, Exif, Xmp, OtherMetadata, CompressedExif, CompressedXmp };
+// Trailer: data after a JPEG's end that nothing points into and that cannot be read. It is
+// kept with the time, and dropped when location or all metadata is removed.
+// XmpExtension: one piece of a JPEG's extended XMP, the rest of a packet over 64 KB. Its link
+// to the main packet is a digest of its own content, so editing the main packet keeps it.
+enum class Kind { Keep, Exif, Xmp, OtherMetadata, CompressedExif, CompressedXmp, Trailer, XmpExtension };
 
 constexpr std::string_view kExifId{"Exif\0\0", 6};
 constexpr std::string_view kXmpExtended{"http://ns.adobe.com/xmp/extension/\0", 35};
@@ -39,8 +43,8 @@ std::string_view string(View bytes) {
 
 bool starts(View bytes, std::string_view prefix) { return string(bytes).starts_with(prefix); }
 
-// Some camera JPEGs append a settings record after EOI. Recognize the known scalar
-// fields so arbitrary trailers, including attachments, still require protection.
+// Some camera JPEGs append a settings record after EOI. Its known scalar fields hold no
+// location, so it may stay when location is removed, unlike a trailer that cannot be read.
 bool isCameraSettingsTrailer(View bytes) {
     auto text = string(bytes);
     constexpr std::string_view open = "<camera>";
@@ -93,9 +97,36 @@ struct ImageParts {
     View prefix;
     std::vector<Part> parts;
     bool bareJxl = false;
-    bool reconstructJpeg = false;
+    // Data whose positions or lengths an edit could break: JPEG XL reconstruction data, MPF,
+    // or images and videos attached to a JPEG. Such a file is not edited.
+    bool protectedData = false;
 };
 
+// XMP that describes items appended to the JPEG: a container (motion photos, depth), a
+// motion photo's video counted from the end, or an HDR gain map. Dropping or moving what
+// follows the image would break them.
+bool describesAttachments(View xmp) {
+    const auto text = string(xmp);
+    for (const std::string_view mark : {"http://ns.google.com/photos/1.0/container/", "http://ns.adobe.com/hdr-gain-map/",
+                                        "MicroVideo", "MotionPhoto"}) {
+        if (text.find(mark) != std::string_view::npos) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// An attached JPEG or an MP4 video, recognised by its signature anywhere in the trailer.
+bool holdsAttachment(View tail) {
+    const auto text = string(tail);
+    return text.find("\xff\xd8\xff") != std::string_view::npos || text.find("ftyp") != std::string_view::npos;
+}
+
+
+std::string protectedProblem(Format format) {
+    return format == Format::Jpeg ? "this JPEG has an attached image, video, or MPF index"
+                                  : "this file contains JPEG reconstruction data";
+}
 
 Result<ImageParts> scan(View bytes) {
     if (bytes.size() >= 4 && (starts(bytes, "II") || starts(bytes, "MM"))) {
@@ -146,13 +177,14 @@ Result<ImageParts> scan(View bytes) {
             if (code == 0xd9) {
                 image.parts.push_back({Kind::Keep, bytes.subspan(begin, pos - begin), {}});
                 if (pos < bytes.size()) {
-                    // An appended secondary image may be referenced by an MPF or gain map.
+                    // Keep what MPF or XMP points into, or what holds an image or a video. Data
+                    // nothing refers to may go with the metadata; only padding is plainly kept.
                     const auto tail = bytes.subspan(pos);
-                    const bool cameraSettings = isCameraSettingsTrailer(tail);
-                    if (!cameraSettings) {
-                        image.reconstructJpeg |= std::ranges::any_of(tail, [](auto byte) { return byte != 0 && byte != 0xff; });
-                    }
-                    image.parts.push_back({cameraSettings ? Kind::OtherMetadata : Kind::Keep, tail, {}});
+                    const bool padding = std::ranges::all_of(tail, [](auto byte) { return byte == 0 || byte == 0xff; });
+                    image.protectedData |= !padding && holdsAttachment(tail);
+                    const Kind kind = padding || image.protectedData ? Kind::Keep
+                                      : isCameraSettingsTrailer(tail) ? Kind::OtherMetadata : Kind::Trailer;
+                    image.parts.push_back({kind, tail, {}});
                 }
                 return image;
             }
@@ -175,12 +207,16 @@ Result<ImageParts> scan(View bytes) {
                 kind = Kind::Xmp;
                 data = data.subspan(kXmpJpegPrefix.size());
             } else if (code == 0xe1 && starts(data, kXmpExtended)) {
-                kind = Kind::CompressedXmp;
+                kind = Kind::XmpExtension;
+                data = data.subspan(kXmpExtended.size());
             } else if (code == 0xed || code == 0xfe) {
                 kind = Kind::OtherMetadata;
             }
             if (code == 0xe2 && starts(data, std::string_view("MPF\0", 4))) {
-                image.reconstructJpeg = true;  // container offsets may refer to appended images
+                image.protectedData = true;  // its offsets refer to appended images
+            }
+            if (kind == Kind::Xmp || kind == Kind::XmpExtension) {
+                image.protectedData |= describesAttachments(data);
             }
             image.parts.push_back({kind, bytes.subspan(begin, pos - begin), data});
             entropy = code == 0xda;
@@ -276,7 +312,7 @@ Result<ImageParts> scan(View bytes) {
         } else if (name == "brob" && (starts(data, "Exif") || starts(data, "xml "))) {
             kind = starts(data, "Exif") ? Kind::CompressedExif : Kind::CompressedXmp;
         } else if (name == "jbrd") {
-            image.reconstructJpeg = true;
+            image.protectedData = true;
         }
         image.parts.push_back({kind, bytes.subspan(pos, size), data});
         pos += size;
@@ -304,6 +340,44 @@ Result<Bytes> inflateXmp(View compressed) {
         }
     }
     return std::unexpected("cannot read compressed PNG XMP");
+}
+
+// Puts a JPEG's extended XMP back together, one packet per digest. Each piece carries the
+// digest, the packet's length and where the piece goes.
+Result<std::vector<Bytes>> extendedXmp(const ImageParts& image) {
+    std::vector<std::pair<std::string_view, Bytes>> packets;
+    std::vector<std::size_t> filled;
+    for (const auto& part : image.parts) {
+        if (part.kind != Kind::XmpExtension) {
+            continue;
+        }
+        ByteReader reader(part.payload);
+        const auto digest = string(reader.bytes(32));
+        const auto length = reader.be32();
+        const auto offset = reader.be32();
+        const auto piece = reader.bytes(reader.remaining());
+        if (reader.failed() || offset > length || piece.size() > length - offset) {
+            return std::unexpected("invalid extended XMP");
+        }
+        auto packet = std::ranges::find(packets, digest, &std::pair<std::string_view, Bytes>::first);
+        if (packet == packets.end()) {
+            packets.push_back({digest, Bytes(length)});
+            filled.push_back(0);
+            packet = packets.end() - 1;
+        } else if (packet->second.size() != length) {
+            return std::unexpected("invalid extended XMP");
+        }
+        std::ranges::copy(piece, packet->second.begin() + offset);
+        filled[static_cast<std::size_t>(packet - packets.begin())] += piece.size();
+    }
+    std::vector<Bytes> result;
+    for (std::size_t i = 0; i < packets.size(); ++i) {
+        if (filled[i] != packets[i].second.size()) {
+            return std::unexpected("incomplete extended XMP");
+        }
+        result.push_back(std::move(packets[i].second));
+    }
+    return result;
 }
 
 struct UnpackedMetadata {
@@ -492,6 +566,25 @@ Result<bool> editMetadata(Bytes& bytes, const MetadataEdit& edit, int page) {
     if (!unpacked) {
         return std::unexpected(unpacked.error());
     }
+    if (edit.operation == MetadataOperation::RemoveLocation) {
+        // Extended XMP stays as it is, so it must not hold location of its own.
+        const auto extended = extendedXmp(*parts);
+        if (!extended) {
+            return std::unexpected(extended.error());
+        }
+        for (const auto& packet : *extended) {
+            if (!edit.removeXmpLocation) {
+                return std::unexpected("XMP location removal requires an XML reader");
+            }
+            const auto cleaned = edit.removeXmpLocation(packet);
+            if (!cleaned) {
+                return std::unexpected(cleaned.error());
+            }
+            if (!std::ranges::equal(*cleaned, packet)) {
+                return std::unexpected("location in extended XMP cannot be removed");
+            }
+        }
+    }
     Bytes output;
     output.reserve(bytes.size());
     append(output, parts->prefix);
@@ -578,6 +671,9 @@ Result<bool> editMetadata(Bytes& bytes, const MetadataEdit& edit, int page) {
                 return std::unexpected("compressed EXIF must be read to preserve orientation");
             }
             changed = true;
+        } else if (part.kind == Kind::Trailer && !update) {
+            // Unreadable data may hold anything, so it does not stay when location is removed;
+            // but it is not location by itself, so a file without any is left alone.
         } else if (!update && part.kind == Kind::CompressedXmp) {
             return std::unexpected("compressed or extended XMP location data cannot be edited");
         } else if (!strip && part.kind == Kind::CompressedExif) {
@@ -616,9 +712,8 @@ Result<bool> editMetadata(Bytes& bytes, const MetadataEdit& edit, int page) {
     if (!changed) {
         return false;
     }
-    if (parts->reconstructJpeg) {
-        return std::unexpected(parts->format == Format::Jpeg ? "this JPEG has an attachment or unrecognized trailing data"
-                                                            : "this file contains JPEG reconstruction data");
+    if (parts->protectedData) {
+        return std::unexpected(protectedProblem(parts->format));
     }
     if (parts->format == Format::WebP) {
         if (output.size() - 8 > std::numeric_limits<std::uint32_t>::max()) {

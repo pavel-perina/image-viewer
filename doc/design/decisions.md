@@ -1921,9 +1921,19 @@ The About dialog shows `git describe --tags --dirty --always` and the time of th
 * A shared EXIF editor patches TIFF directories, keeping other values at their original
   offsets. Container writers copy the encoded image data for JPEG, PNG, WebP, JPEG XL,
   and TIFF. JPEG XL files with original-JPEG reconstruction data are protected because
-  replacing metadata can invalidate that reconstruction. JPEG attachments and unknown
-  trailers are protected too. A recognized camera settings record after the JPEG end
-  marker can be kept when editing EXIF or removed with other descriptive metadata.
+  replacing metadata can invalidate that reconstruction.
+* Data after a JPEG's end is protected only when something may point into it: an MPF
+  index, XMP that describes a container, motion photo or gain map, or the signature of a
+  JPEG or MP4 inside it. Such files are refused, as an edit could move or drop the
+  attachment. Other data, such as a phone's debug record, has no links to break: it is
+  copied whole when the time changes, and dropped with all metadata. It cannot be read for
+  location, so it is dropped with the location too, but does not alone make a file
+  changed. A camera settings record whose fields are known to hold no location stays.
+  Why not refuse all unknown data: a Pixel appends some to every photo.
+* Extended XMP, the pieces of a packet over 64 KB, is linked to the main packet by a
+  digest of its own content, so it stays valid while the main packet is edited. It is kept
+  when the time changes or location is removed, and goes with all metadata. Location
+  inside it is not rewritten: such a file is refused, as is one with a piece missing.
 * Removal has no settings to preview manually. The dialog checks the selection when it
   opens and enables Apply once eligible changes are ready.
 * A file job completes each replacement atomically and checks its size and modification
