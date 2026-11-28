@@ -1007,8 +1007,8 @@ the question before leaving an edited image. Still planned lists the rest.
 
 ### Rotate and flip
 * Quarter turns, a half turn and flips both ways are edits like the others, from Edit > Rotate and
-  Flip, with the two quarter turns also on the tool bar, as `doc/design/rotate-flip-editor.md`
-  proposed. They apply at once, with no panel, since undo is the way back.
+  Flip, with the two quarter turns also on the tool bar. They apply at once, with no panel, since
+  undo is the way back.
 * They move pixels exactly, through the `applyOrientation` that already turns EXIF-oriented
   pictures upright, so depth, alpha and the colour profile stay. One edit holds an orientation,
   so any of the eight would work; the editor offers five.

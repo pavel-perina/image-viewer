@@ -2,7 +2,8 @@
 
 Appearance design, accepted for the first Settings page. Later sections remain proposals.
 
-[Open the SVG](settings-appearance-draft.svg). It shows one screen: Appearance, with
+The page is built, and the SVG mock-up it was drawn from has been removed; where the text below
+speaks of the SVG, the built page now shows it. The mock-up showed one screen: Appearance, with
 the five planned section names present. The neutral/green palette is the application's current
 default. The title decoration is illustrative; the application will use the system's
 decoration through `DialogWindow`, not implement another title bar.

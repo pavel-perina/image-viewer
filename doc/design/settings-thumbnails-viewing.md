@@ -1,8 +1,7 @@
 # Settings: Thumbnails and Viewing
 
-Approved next pages, using the accepted Appearance layout and controls. See the
-[Thumbnails screen](settings-thumbnails-draft.svg) and
-[Viewing screen](settings-viewing-draft.svg). Figures in the cache example are illustrative.
+Approved next pages, using the accepted Appearance layout and controls. Both are built; their
+SVG mock-ups have been removed. Figures in the cache example are illustrative.
 
 ## Thumbnails
 
