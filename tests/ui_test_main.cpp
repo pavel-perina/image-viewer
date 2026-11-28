@@ -2,9 +2,9 @@
 
 #include <QQuickStyle>
 
-#include "ui/preference_bindings.h"
-#include "ui/preferences.h"
-#include "ui/program_font.h"
+#include "ui/settings/preference_bindings.h"
+#include "ui/settings/preferences.h"
+#include "ui/window/program_font.h"
 
 Q_IMPORT_QML_PLUGIN(ImageViewerPlugin)
 Q_IMPORT_QML_PLUGIN(ImageViewerStylePlugin)

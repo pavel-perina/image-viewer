@@ -8,13 +8,13 @@
 #include <QtQml/QQmlExtensionPlugin>
 
 #include "build_info.h"
-#include "ui/app_info.h"
-#include "ui/display_output.h"
-#include "ui/program_font.h"
-#include "ui/preference_bindings.h"
-#include "ui/preferences.h"
-#include "ui/retired_settings.h"
-#include "ui/thumbnail_provider.h"
+#include "ui/window/app_info.h"
+#include "ui/window/display_output.h"
+#include "ui/window/program_font.h"
+#include "ui/settings/preference_bindings.h"
+#include "ui/settings/preferences.h"
+#include "ui/settings/retired_settings.h"
+#include "ui/browse/thumbnail_provider.h"
 
 Q_IMPORT_QML_PLUGIN(ImageViewerPlugin)
 Q_IMPORT_QML_PLUGIN(ImageViewerStylePlugin)

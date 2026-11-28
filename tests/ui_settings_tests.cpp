@@ -4,13 +4,13 @@
 #include <atomic>
 #include <QScopeGuard>
 #include <QQmlProperty>
-#include "ui/appearance_draft.h"
-#include "ui/preferences.h"
+#include "ui/settings/appearance_draft.h"
+#include "ui/settings/preferences.h"
 #include "kit/look/theme_palette.h"
 #include "kit/look/themed_icon.h"
-#include "ui/preference_bindings.h"
-#include "ui/settings_draft.h"
-#include "ui/thumbnail_store.h"
+#include "ui/settings/preference_bindings.h"
+#include "ui/settings/settings_draft.h"
+#include "ui/browse/thumbnail_store.h"
 #include "core/background/thumbnail_cache.h"
 
 namespace {

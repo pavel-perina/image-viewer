@@ -1,8 +1,8 @@
 #include "ui_test_support.h"
 
 #include "core/model/image_source.h"
-#include "ui/edited_image.h"
-#include "ui/strip_builder.h"
+#include "ui/viewer/edited_image.h"
+#include "ui/files/strip_builder.h"
 
 using iv::StripBuilder;
 

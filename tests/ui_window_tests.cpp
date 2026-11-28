@@ -1,8 +1,8 @@
 #include "ui_test_support.h"
-#include "ui/preferences.h"
-#include "ui/app_info.h"
-#include "ui/display_output.h"
-#include "ui/retired_settings.h"
+#include "ui/settings/preferences.h"
+#include "ui/window/app_info.h"
+#include "ui/window/display_output.h"
+#include "ui/settings/retired_settings.h"
 #include "kit/look/theme_palette.h"
 
 #include <QDesktopServices>

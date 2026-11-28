@@ -1,5 +1,5 @@
 #include "ui_test_support.h"
-#include "ui/file_list_model.h"
+#include "ui/browse/file_list_model.h"
 
 TEST(BrowseContext, SortsNaturallyAndNavigates) {
     QTemporaryDir dir;

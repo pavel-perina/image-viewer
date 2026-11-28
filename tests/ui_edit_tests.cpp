@@ -2,8 +2,8 @@
 
 #include "core/color/oklab.h"
 #include "core/color/white_balance.h"
-#include "ui/color_table_list.h"
-#include "ui/preferences.h"
+#include "ui/tools/adjust/color_table_list.h"
+#include "ui/settings/preferences.h"
 #include "kit/controls/slider_scale.h"
 
 #include <QMatrix4x4>

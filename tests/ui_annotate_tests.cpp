@@ -8,9 +8,9 @@
 
 #include "ui_test_support.h"
 
-#include "ui/annotate_overlay.h"
-#include "ui/overlay_style.h"
-#include "ui/shape_painter.h"
+#include "ui/tools/annotate/annotate_overlay.h"
+#include "ui/tools/overlay_style.h"
+#include "ui/tools/annotate/shape_painter.h"
 
 using namespace iv;
 using namespace iv::test;
