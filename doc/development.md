@@ -37,7 +37,7 @@ comparison, set it in the environment:
 
 The layouts are made for the program's own sizes, so the others overflow in places.
 
-The colours, for the controls too, are all set in `src/ui/qml/Theme.qml`, so the system's
+The colours, for the controls too, are all set in `src/kit/look/Theme.qml`, so the system's
 colour scheme does not change them.
 
 The interface uses the Inter typeface, embedded in the executable, under the SIL Open Font License

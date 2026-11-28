@@ -1838,7 +1838,7 @@ The About dialog shows `git describe --tags --dirty --always` and the time of th
   accepted for a check that needs no build of its own.
 * The kit is a library of its own, `iv_kit` in `src/kit`, with the QML module
   `ImageViewerKit`: it does not link `iv_ui`, so the build itself keeps it from the program,
-  and `tests/kit_tests.cpp` links it alone, as another program would, to catch what a build
+  and `tests/kit/kit_tests.cpp` links it alone, as another program would, to catch what a build
   that links both would hide (a type, the icons, Qt Svg). The icons are the kit's resources,
   as `ThemedIcon` draws them; the program's own icon and font stay with the program.
 * The program's module re-exports the kit (`IMPORTS ImageViewerKit`), so the program's QML
@@ -1850,3 +1850,11 @@ The About dialog shows `git describe --tags --dirty --always` and the time of th
   the kit imports a Qt module the program's QML does not (`QtQuick.Shapes`), and the style,
   outside that folder, did already.
 * One QML module per library: modules that import each other easily become circular.
+* Folders are named by feature, in core (`model`, `formats`, `color`, `edit`, `save`, …), in
+  the program (`browse`, `viewer`, `tools`, `window`, `files`, `settings`) and in the tests
+  (`core`, `ui`, `kit`, `support`). A feature's C++ and QML sit side by side, so that one
+  folder holds what one change touches. Includes keep their path from `src`
+  (`core/formats/jpeg_source.h`).
+* QML files in subfolders of one module keep their type names, and nothing loads QML by path.
+  Qt's generated type registrations include each header by its name alone, so each library
+  lists every folder holding a QML type as a private include folder.

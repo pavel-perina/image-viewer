@@ -1,9 +1,10 @@
 # Source layout: plan for the restructuring
 
 A handoff for whoever carries this out, person or agent. Agreed in discussion on 2026-11-26,
-revised on 2026-11-27 after two reviews checked it against the source. Nothing below has been
-built yet. Read `CLAUDE.md` first: its rules (design before code, tests, decisions, commits)
-still apply.
+revised on 2026-11-27 after two reviews checked it against the source. Steps 0 to 6 were
+carried out on 2026-11-28; the layout now lives in `src/README.md`, and this plan stays as the
+record of how and why. "After the layout" is still to do. Read `CLAUDE.md` first: its rules
+(design before code, tests, decisions, commits) still apply.
 
 ## Goal
 
@@ -240,6 +241,6 @@ Separate changes, each designed and agreed first (`CLAUDE.md`, "Design before co
 * **Folders by feature, no tier in the path.** `ui/browse/…`, not `ui/parts/browse/…`. The
   tier is tracked by the list and the tier test. Both reviews agreed.
 * **`src/README.md` for the signpost**, rather than `doc/source-layout.md`: it is shown when
-  the folder is browsed. Both reviews preferred it; not yet confirmed by the owner.
+  the folder is browsed. Both reviews preferred it; confirmed by the owner on 2026-11-28.
 * **No extra library for core's helpers.** Kit links all of `iv_core`; the tier test, not the
   build, keeps kit to `core/util/`.
