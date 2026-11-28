@@ -56,8 +56,8 @@ TEST(GpsTrack, DoesNotExtrapolate) {
     EXPECT_NE(GpsTrack({}).locate(100).kind, TrackMatch::Kind::Matched);
 }
 
-// A long step between fixes is a pause or a lost signal. Ends within tens of metres mean the
-// recorder stayed put, so the photo takes that place; ends far apart leave the path unknown.
+// A long step between fixes is a pause, sparse logging or a lost signal. Ends within a couple
+// of hundred metres place the photo between them; ends far apart leave the path unknown.
 TEST(GpsTrack, BridgesAPauseInOnePlaceButNotAGap) {
     const double metres = 1 / kDegree;
     const GpsTrack paused({at(0, 49, 16), at(1800, 49 + 30 * metres, 16)});
@@ -65,6 +65,9 @@ TEST(GpsTrack, BridgesAPauseInOnePlaceButNotAGap) {
     ASSERT_EQ(stayed.kind, TrackMatch::Kind::Matched);
     EXPECT_NEAR(stayed.position.latitude, 49 + 15 * metres, 1e-9);
 
+    // Sparse logging while walking slowly: a few minutes over a hundred metres or so.
+    const GpsTrack slow({at(0, 49, 16), at(240, 49 + 120 * metres, 16)});
+    EXPECT_EQ(slow.locate(120).kind, TrackMatch::Kind::Matched);
     const GpsTrack moved({at(0, 49, 16), at(1800, 49 + 500 * metres, 16)});
     EXPECT_EQ(moved.locate(900).kind, TrackMatch::Kind::InGap);
     // Logged often enough, however far apart, the step is walked straight: a train at speed.

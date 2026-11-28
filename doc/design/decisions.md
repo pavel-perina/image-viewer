@@ -1970,8 +1970,11 @@ The About dialog shows `git describe --tags --dirty --always` and the time of th
 * Geotagging places a photo's moment, in UTC, on the track: one or more recordings merged
   and sorted by time. Between two fixes up to a minute apart, the position is interpolated.
   Between two further apart, a pause or a lost signal, it is only when both ends lie within
-  50 metres, as the recorder stayed put; otherwise the path is unknown and the photo is
-  left without a position, rather than given one along a line nobody walked. Nothing is
+  200 metres; otherwise the path is unknown and the photo is left without a position,
+  rather than given one along a line nobody walked. Real tracks showed why so far: pauses
+  stayed within 30 metres, but sparse logging while walking slowly left steps of a few
+  minutes over 60 to 120 metres, where a photo is at worst half a step off, better than
+  the drift common in geotagged photos. Nothing is
   extrapolated beyond the first or last fix. Both limits are constants until real tracks
   show they need to be settings.
 * GPX is read with Qt's XML stream reader, so no new library. Only track points count:

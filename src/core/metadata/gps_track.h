@@ -42,7 +42,7 @@ public:
     // The longest step between two points that is still walked straight, in seconds; and the
     // farthest the ends of a longer one may lie apart and still count as one place, in metres.
     static constexpr double kMaxStep = 60;
-    static constexpr double kSamePlace = 50;
+    static constexpr double kSamePlace = 200;
 
     explicit GpsTrack(std::vector<TrackPoint> points);
 
