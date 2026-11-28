@@ -130,14 +130,17 @@ TEST_F(Save, CanLeaveTheMetadataOutButKeepsTheProfile) {
     test::JpegOptions options;
     options.exif = test::exampleExifBlock(true);
     options.xmp = kXmp;
-    options.iccProfile = adobeRgbProfile();
+    // Made once: Little CMS stamps a profile with the time it is made, so a second one made
+    // across the turn of a second would differ in its header.
+    const IccBytes profile = adobeRgbProfile();
+    options.iccProfile = profile;
     options.pixel = [](int, int) { return test::Rgb{200, 60, 30}; };  // gray would get a gray profile
     test::writeFile(m_jpeg, test::encodeJpeg(options));
     const SubimageInfo info = saved({.keepMetadata = false})->subimages().front();
     EXPECT_FALSE(info.exif.present);
     EXPECT_TRUE(info.rawExif.empty());
     EXPECT_TRUE(info.xmp.empty());
-    EXPECT_EQ(info.iccProfile, adobeRgbProfile());
+    EXPECT_EQ(info.iccProfile, profile);
 }
 
 TEST_F(Save, WritesTheChosenPage) {
