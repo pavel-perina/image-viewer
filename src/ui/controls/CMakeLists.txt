@@ -15,6 +15,7 @@ qt_add_qml_module(iv_style
         Button.qml
         CheckBox.qml
         ComboBox.qml
+        DialogButtonBox.qml
         Menu.qml
         MenuItem.qml
         MenuSeparator.qml

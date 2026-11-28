@@ -662,3 +662,53 @@ TEST(Controls, TheToolBarIsPartedFromTheMenuByADarkLine) {
     EXPECT_LT(distance(top, page.colour("dark")), 3) << top.name().toStdString();
     EXPECT_LT(top.lightnessF(), page.colour("window").lightnessF());
 }
+
+// Why: a dialog's buttons sat 6 pixels from its edge, Fusion's margin, below content kept 16
+// from it, and looked cramped in the corner. Input: an AppDialog with OK and Cancel, as most
+// dialogs have, opened in a window. Truth: Theme.dialogPadding, the margin of the content, also
+// lies between the buttons and the dialog's right and bottom edges, and at least that much on
+// their left, as they sit to the right.
+TEST(Controls, ADialogsButtonsKeepItsMargin) {
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.setData(R"(
+        import QtQuick
+        import QtQuick.Controls
+        import ImageViewer
+        ApplicationWindow {
+            width: 640; height: 480; visible: true
+            property alias dialog: dialog
+            AppDialog {
+                id: dialog
+                title: "Margins"
+                standardButtons: Dialog.Ok | Dialog.Cancel
+                Label { text: "Content wider than the buttons, to see them sit to the right" }
+            }
+        }
+    )", QUrl());
+    ASSERT_TRUE(component.isReady()) << component.errorString().toStdString();
+    std::unique_ptr<QObject> root(component.create());
+    auto* window = qobject_cast<QQuickWindow*>(root.get());
+    ASSERT_TRUE(waitUntil([&] { return window->isExposed() && window->contentItem()->width() > 0; }));
+    auto* dialog = root->property("dialog").value<QObject*>();
+    QMetaObject::invokeMethod(dialog, "open");
+    ASSERT_TRUE(waitUntil([&] { return dialog->property("opened").toBool(); }));
+    auto* box = dialog->property("footer").value<QQuickItem*>();
+    auto* frame = dialog->property("background").value<QQuickItem*>();
+    ASSERT_NE(box, nullptr);
+    ASSERT_NE(frame, nullptr);
+    const int margin = engine.singletonInstance<QObject*>("ImageViewerKit", "Theme")->property("dialogPadding").toInt();
+    ASSERT_GT(margin, 6);
+
+    // The buttons, laid out by the box's list, in the frame's coordinates.
+    QRectF buttons;
+    for (QQuickItem* item : box->findChildren<QQuickItem*>()) {
+        if (item->inherits("QQuickAbstractButton") && item->isVisible()) {
+            buttons |= item->mapRectToItem(frame, QRectF(0, 0, item->width(), item->height()));
+        }
+    }
+    ASSERT_FALSE(buttons.isEmpty());
+    EXPECT_NEAR(frame->width() - buttons.right(), margin, 1);
+    EXPECT_NEAR(frame->height() - buttons.bottom(), margin, 1);
+    EXPECT_GE(buttons.left(), margin);
+}

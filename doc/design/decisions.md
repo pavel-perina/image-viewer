@@ -1684,6 +1684,18 @@ The About dialog shows `git describe --tags --dirty --always` and the time of th
 * Written from scratch on Qt's templates; nothing is taken from Qt's own styles, which are
   under other licences.
 
+## A dialog's margins
+
+* One margin, `Theme.dialogPadding` (16), lies round a dialog's content and round its buttons
+  at the sides and below, in an `AppDialog` and a `DialogWindow` alike. Between the content and
+  the buttons, the content's own margin is enough.
+* The buttons' margin is the style's `DialogButtonBox`, so a footer written out takes it as
+  well as one made from `standardButtons`. Fusion's was 6, which left the buttons cramped in
+  the corner under content kept 16 from the edge. A box laid out inside the content, as in
+  Settings, sets its padding to 0.
+* `AppDialog` declares that box as its footer, as the one Qt makes itself for
+  `standardButtons` comes from Fusion whatever the style; it hides while it has no buttons.
+
 ## Large dialogs are windows of their own
 
 * The file chooser is a `DialogWindow`: a real window marked a dialog (`Qt.Dialog`), modal to

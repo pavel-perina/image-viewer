@@ -12,7 +12,13 @@ Dialog {
     parent: Overlay.overlay
     anchors.centerIn: parent
     modal: true
-    padding: 16
+    padding: Theme.dialogPadding
+
+    // Ours, for the style's margins: the box Qt makes itself for standardButtons is Fusion's,
+    // whatever the style. standardButtons fill this one; a dialog may set a footer of its own.
+    footer: DialogButtonBox {
+        visible: count > 0
+    }
 
     Overlay.modal: Rectangle {
         color: Theme.scrim

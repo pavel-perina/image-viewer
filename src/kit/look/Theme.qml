@@ -109,6 +109,7 @@ QtObject {
     readonly property int panelMargin: 12   // between a panel's edge and what is in it
     readonly property int panelSpacing: 8   // between a panel's rows
     readonly property int paneGap: 8
+    readonly property int dialogPadding: 16  // round a dialog's content, and round its buttons below
     readonly property int paneInset: 4  // content stays inside the rounded frame
     readonly property int controlHeight: 28 // buttons, fields, combo boxes: a multiple of 4, whole at 125%
     readonly property int controlRadius: 4  // their corners

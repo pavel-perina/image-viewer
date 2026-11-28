@@ -99,6 +99,7 @@ DialogWindow {
             }
             Item { Layout.fillWidth: true }
             DialogButtonBox {
+                padding: 0  // in a row of the dialog's body, which has its margins already
                 Button {
                     objectName: "settingsCancelButton"
                     text: "Cancel"

@@ -19,7 +19,7 @@ Window {
     // The size the first time, made smaller to fit the screen.
     property int initialWidth: 900
     property int initialHeight: 640
-    property int padding: 16
+    property int padding: Theme.dialogPadding
     readonly property bool opened: visible
 
     default property alias content: body.data
