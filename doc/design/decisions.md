@@ -1921,6 +1921,10 @@ The About dialog shows `git describe --tags --dirty --always` and the time of th
 * A shared EXIF editor patches TIFF directories, keeping other values at their original
   offsets. Container writers copy the encoded image data for JPEG, PNG, WebP, JPEG XL,
   and TIFF. JPEG XL files with original-JPEG reconstruction data are protected because
-  replacing metadata can invalidate that reconstruction.
+  replacing metadata can invalidate that reconstruction. JPEG attachments and unknown
+  trailers are protected too. A recognized camera settings record after the JPEG end
+  marker can be kept when editing EXIF or removed with other descriptive metadata.
+* Removal has no settings to preview manually. The dialog checks the selection when it
+  opens and enables Apply once eligible changes are ready.
 * A file job completes each replacement atomically and checks its size and modification
   time against the preview before committing.

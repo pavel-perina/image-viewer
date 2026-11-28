@@ -36,6 +36,8 @@ AppDialog {
         dialog.operation = operation
         invalidate()
         open()
+        if (!timeEdit)
+            preview()
     }
 
     function preview() {
@@ -142,6 +144,11 @@ AppDialog {
         }
 
         Label {
+            visible: !dialog.timeEdit && dialog.context.busy
+            text: "Checking metadata…"
+        }
+
+        Label {
             visible: dialog.missingCount > 0
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
@@ -185,6 +192,7 @@ AppDialog {
         Button {
             objectName: "metadataPreviewButton"
             text: "Preview"
+            visible: dialog.timeEdit
             enabled: !dialog.context.busy && (!dialog.zoneEdit || targetZone.text.trim() !== "")
             DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
             onClicked: dialog.preview()

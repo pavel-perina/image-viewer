@@ -39,6 +39,40 @@ std::string_view string(View bytes) {
 
 bool starts(View bytes, std::string_view prefix) { return string(bytes).starts_with(prefix); }
 
+// Some camera JPEGs append a settings record after EOI. Recognize the known scalar
+// fields so arbitrary trailers, including attachments, still require protection.
+bool isCameraSettingsTrailer(View bytes) {
+    auto text = string(bytes);
+    constexpr std::string_view open = "<camera>";
+    constexpr std::string_view close = "</camera>";
+    if (text.size() <= open.size() + close.size() || !text.starts_with(open) || !text.ends_with(close)) {
+        return false;
+    }
+    text.remove_prefix(open.size());
+    text.remove_suffix(close.size());
+    constexpr std::string_view fields[]{"appversion", "cameraid", "modeid", "flashoption", "sdId",
+                                        "algorithm", "frame count", "luma", "aemode"};
+    constexpr std::string_view valueChars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-";
+    while (!text.empty()) {
+        const auto comma = text.find(',');
+        const auto setting = text.substr(0, comma);
+        const auto equals = setting.find('=');
+        if (equals == std::string_view::npos ||
+            std::ranges::find(fields, setting.substr(0, equals)) == std::end(fields)) {
+            return false;
+        }
+        const auto value = setting.substr(equals + 1);
+        if (value.empty() || value.find_first_not_of(valueChars) != std::string_view::npos) {
+            return false;
+        }
+        if (comma == std::string_view::npos) {
+            return true;
+        }
+        text.remove_prefix(comma + 1);
+    }
+    return true;
+}
+
 void append(Bytes& out, View bytes) { out.insert(out.end(), bytes.begin(), bytes.end()); }
 void append(Bytes& out, std::string_view value) { out.insert(out.end(), value.begin(), value.end()); }
 void appendNumber(Bytes& out, std::uint64_t value, unsigned width, bool little = false) {
@@ -114,8 +148,11 @@ Result<ImageParts> scan(View bytes) {
                 if (pos < bytes.size()) {
                     // An appended secondary image may be referenced by an MPF or gain map.
                     const auto tail = bytes.subspan(pos);
-                    image.reconstructJpeg |= std::ranges::any_of(tail, [](auto byte) { return byte != 0 && byte != 0xff; });
-                    image.parts.push_back({Kind::Keep, tail, {}});
+                    const bool cameraSettings = isCameraSettingsTrailer(tail);
+                    if (!cameraSettings) {
+                        image.reconstructJpeg |= std::ranges::any_of(tail, [](auto byte) { return byte != 0 && byte != 0xff; });
+                    }
+                    image.parts.push_back({cameraSettings ? Kind::OtherMetadata : Kind::Keep, tail, {}});
                 }
                 return image;
             }
@@ -580,7 +617,8 @@ Result<bool> editMetadata(Bytes& bytes, const MetadataEdit& edit, int page) {
         return false;
     }
     if (parts->reconstructJpeg) {
-        return std::unexpected("this file contains JPEG reconstruction data or multiple embedded images");
+        return std::unexpected(parts->format == Format::Jpeg ? "this JPEG has an attachment or unrecognized trailing data"
+                                                            : "this file contains JPEG reconstruction data");
     }
     if (parts->format == Format::WebP) {
         if (output.size() - 8 > std::numeric_limits<std::uint32_t>::max()) {

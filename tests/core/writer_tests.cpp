@@ -329,6 +329,41 @@ TEST_F(Writer, MetadataAddsAnOffsetAndRemovesLocationWithoutChangingJpegScans) {
     }
 }
 
+// A camera settings trailer is metadata. It stays byte-identical when removing GPS, while
+// unrecognized data after EOI can still refer to other images and blocks editing.
+TEST_F(Writer, MetadataRemovesGpsFromJpegWithCameraSettingsTrailer) {
+    test::JpegOptions options;
+    options.exif = test::exampleExifBlock(false);
+    auto bytes = test::encodeJpeg(options);
+    constexpr std::string_view trailer = "<camera>appversion=1.2,frame count=1,luma=4.2,</camera>";
+    bytes.insert(bytes.end(), trailer.begin(), trailer.end());
+    const auto original = bytes;
+    ASSERT_TRUE(parseExif(test::decodeJpeg(bytes).exif).latitude.has_value());
+    ASSERT_EQ(editMetadata(bytes, {MetadataOperation::RemoveLocation, {}, {}}), true);
+    EXPECT_FALSE(parseExif(test::decodeJpeg(bytes).exif).latitude.has_value());
+    EXPECT_TRUE(std::equal(trailer.begin(), trailer.end(), bytes.end() - trailer.size()));
+    constexpr std::array<std::uint8_t, 2> sos{0xff, 0xda};
+    const auto before = std::ranges::search(original, sos);
+    const auto after = std::ranges::search(bytes, sos);
+    ASSERT_FALSE(before.empty());
+    ASSERT_FALSE(after.empty());
+    EXPECT_TRUE(std::equal(before.begin(), original.end(), after.begin(), bytes.end()));
+
+    const auto end = bytes.size() - trailer.size();
+    ASSERT_EQ(editMetadata(bytes, {MetadataOperation::RemoveMetadata, {}, {}}), true);
+    EXPECT_LT(bytes.size(), end);
+    ASSERT_GE(bytes.size(), 2);
+    EXPECT_EQ(bytes[bytes.size() - 2], 0xff);
+    EXPECT_EQ(bytes.back(), 0xd9);
+
+    auto unknown = test::encodeJpeg(options);
+    constexpr std::string_view unknownTrailer = "<camera>GPSLat=1.2,</camera>";
+    unknown.insert(unknown.end(), unknownTrailer.begin(), unknownTrailer.end());
+    const auto unedited = unknown;
+    EXPECT_FALSE(editMetadata(unknown, {MetadataOperation::RemoveLocation, {}, {}}));
+    EXPECT_EQ(unknown, unedited);
+}
+
 // A bare JPEG XL codestream and a simple WebP must gain metadata without encoding their pixels.
 TEST_F(Writer, MetadataCanPromoteBareJpegXlAndSimpleWebp) {
     const ImageBuffer image = makeImage({64, 48}, PixelFormat::Bgrx8, smooth);
