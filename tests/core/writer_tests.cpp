@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -10,10 +11,15 @@
 #include <lcms2.h>
 
 #include "core/model/image_source.h"
+#include "core/formats/tiff_source.h"
 #include "core/metadata/exif.h"
 #include "core/save/image_writer.h"
+#include "core/metadata/metadata_edit.h"
+#include "core/save/file_io.h"
 #include "core/save/save_image.h"
 #include "test_exif.h"
+#include "test_jpeg.h"
+#include "test_tiff.h"
 
 namespace iv {
 namespace {
@@ -228,6 +234,154 @@ struct Case {
     double largest;  // in 8-bit steps; 0 for lossless
     double mean;
 };
+
+// The encoding is the oracle: after adding a capture time and stripping it again the original
+// non-TIFF bytes must agree, including ICC, orientation and compressed scans or codestreams.
+TEST_F(Writer, MetadataTimestampRoundTripsAcrossContainersWithoutReencoding) {
+    const ImageBuffer image = makeImage({64, 48}, PixelFormat::Bgrx8, smooth);
+    const CaptureTime stamp{"2026-11-27 16:00:00", "+01:00"};
+    const WriteOptions formats[]{JpegWriteOptions{}, PngWriteOptions{}, TiffWriteOptions{},
+                                 WebpWriteOptions{.lossless = true}, JxlWriteOptions{.lossless = true}};
+    for (const auto& format : formats) {
+        if (!canWrite(format)) {
+            continue;
+        }
+        SCOPED_TRACE(extensionFor(format));
+        auto bytes = encodeImage(image, {rgbProfile(), {}, {}}, format);
+        ASSERT_TRUE(bytes) << bytes.error();
+        const auto original = *bytes;
+        ASSERT_EQ(readCaptureTime(original), CaptureTime{});
+        ASSERT_EQ(editMetadata(*bytes, {MetadataOperation::CaptureTime, stamp, {}}), true);
+        EXPECT_EQ(readCaptureTime(*bytes), stamp);
+        EXPECT_EQ(editMetadata(*bytes, {MetadataOperation::CaptureTime, stamp, {}}), false);
+
+        const auto path = m_folder / ("timestamp." + std::string(extensionFor(format)));
+        ASSERT_TRUE(writeFileSafely(path, *bytes, true));
+        {
+            const auto source = openImageSource(path);
+            ASSERT_TRUE(source) << source.error();
+            EXPECT_EQ((*source)->subimages().front().exif.dateTaken, stamp.dateTime);
+            EXPECT_EQ((*source)->subimages().front().exif.captureOffset, stamp.offset);
+        }
+        ASSERT_EQ(editMetadata(*bytes, {MetadataOperation::RemoveMetadata, {}, {}}, -1), true);
+        EXPECT_EQ(readCaptureTime(*bytes), CaptureTime{});
+        if (std::holds_alternative<TiffWriteOptions>(format)) {
+            // TIFF appends directories. The original tiles/strips stay byte-identical.
+            EXPECT_TRUE(std::equal(original.begin() + 8, original.end(), bytes->begin() + 8));
+            ASSERT_TRUE(writeFileSafely(path, *bytes, true));
+            const auto source = openImageSource(path);
+            ASSERT_TRUE(source) << source.error();
+            const auto tile = (*source)->readTile({0, 0, 0, 0}, {});
+            ASSERT_TRUE(tile) << tile.error();
+            EXPECT_EQ(difference(image, *tile).largest, 0);
+        } else if (std::holds_alternative<JxlWriteOptions>(format) && original[0] == 0xff) {
+            EXPECT_TRUE(std::ranges::equal(std::span(*bytes).last(original.size()), original));
+        } else {
+            EXPECT_EQ(*bytes, original);
+        }
+    }
+}
+
+// A camera EXIF sample with both endian orders has orientation and GPS, but no offset.
+// The original JPEG scans and ICC are the source of truth for preservation.
+TEST_F(Writer, MetadataAddsAnOffsetAndRemovesLocationWithoutChangingJpegScans) {
+    for (const bool little : {true, false}) {
+        test::JpegOptions options;
+        options.exif = test::exampleExifBlock(little);
+        options.progressive = true;
+        options.iccProfile = rgbProfile();
+        auto bytes = test::encodeJpeg(options);
+        EXPECT_EQ(readCaptureTime(bytes), (CaptureTime{"2024-05-01 12:30:00", ""}));
+        const CaptureTime stamp{"2024-05-01 12:30:00", "+02:00"};
+        ASSERT_EQ(editMetadata(bytes, {MetadataOperation::CaptureTime, stamp, {}}), true);
+        EXPECT_EQ(readCaptureTime(bytes), stamp);
+        auto decoded = test::decodeJpeg(bytes);
+        // The original tag values, including opaque data, stay at the same offsets.
+        ASSERT_GE(decoded.exif.size(), options.exif.size());
+        EXPECT_TRUE(std::equal(options.exif.begin() + 14, options.exif.end(), decoded.exif.begin() + 14));
+        EXPECT_EQ(parseExif(decoded.exif).orientation, Orientation::Rotate90CW);
+        EXPECT_TRUE(parseExif(decoded.exif).latitude.has_value());
+        EXPECT_EQ(decoded.iccProfile, options.iccProfile);
+        ASSERT_EQ(editMetadata(bytes, {MetadataOperation::RemoveLocation, {}, {}}), true);
+        decoded = test::decodeJpeg(bytes);
+        EXPECT_FALSE(parseExif(decoded.exif).latitude.has_value());
+        EXPECT_EQ(readCaptureTime(bytes), stamp);
+        EXPECT_EQ(editMetadata(bytes, {MetadataOperation::RemoveLocation, {}, {}}), false);
+        EXPECT_EQ(parseExif(decoded.exif).orientation, Orientation::Rotate90CW);
+
+        ASSERT_EQ(editMetadata(bytes, {MetadataOperation::RemoveMetadata, {}, {}}), true);
+        decoded = test::decodeJpeg(bytes);
+        EXPECT_EQ(parseExif(decoded.exif).orientation, Orientation::Rotate90CW);
+        EXPECT_TRUE(parseExif(decoded.exif).make.empty());
+        EXPECT_EQ(decoded.iccProfile, options.iccProfile);
+        EXPECT_EQ(editMetadata(bytes, {MetadataOperation::RemoveMetadata, {}, {}}), false);
+
+        options.exif.clear();
+        options.orientation = 6;
+        // Orientation-only blocks may differ in layout; compare encoded bytes after the SOS.
+        const auto baseline = test::encodeJpeg(options);
+        constexpr std::array<std::uint8_t, 2> sos{0xff, 0xda};
+        const auto body = std::ranges::search(bytes, sos).begin();
+        const auto originalBody = std::ranges::search(baseline, sos).begin();
+        ASSERT_NE(body, bytes.end());
+        ASSERT_NE(originalBody, baseline.end());
+        EXPECT_TRUE(std::equal(body, bytes.end(), originalBody, baseline.end()));
+    }
+}
+
+// A bare JPEG XL codestream and a simple WebP must gain metadata without encoding their pixels.
+TEST_F(Writer, MetadataCanPromoteBareJpegXlAndSimpleWebp) {
+    const ImageBuffer image = makeImage({64, 48}, PixelFormat::Bgrx8, smooth);
+    const CaptureTime stamp{"2026-11-27 16:00:00", "+01:00"};
+    const WriteOptions formats[]{WebpWriteOptions{.lossless = true}, JxlWriteOptions{.lossless = true}};
+    for (const auto& format : formats) {
+        if (!canWrite(format)) {
+            continue;
+        }
+        SCOPED_TRACE(extensionFor(format));
+        auto bytes = encodeImage(image, {}, format);
+        ASSERT_TRUE(bytes) << bytes.error();
+        const auto original = *bytes;
+        ASSERT_EQ(editMetadata(*bytes, {MetadataOperation::CaptureTime, stamp, {}}), true);
+        EXPECT_EQ(readCaptureTime(*bytes), stamp);
+        const auto encoded = std::span(original).subspan(std::holds_alternative<WebpWriteOptions>(format) ? 12 : 0);
+        EXPECT_FALSE(std::ranges::search(*bytes, encoded).empty());
+    }
+}
+
+// The reduced IFD is a pyramid level of page one, never the directory for page two.
+// The offsets in the original BigTIFF and the reader's two visible pages are the oracle.
+TEST_F(Writer, MetadataFindsTheVisibleBigTiffPagePastReducedDirectories) {
+    const auto path = m_folder / "pyramid.tif";
+    const test::TiffImage main{.width = 64, .height = 64};
+    const test::TiffImage overview{.width = 32, .height = 32, .reduced = true};
+    test::writeTiff(path, {main, overview, main}, true);
+    ASSERT_EQ(tiffDirectoryForPage(path, 1), 2);
+    auto bytes = readFile(path);
+    ASSERT_TRUE(bytes) << bytes.error();
+    const CaptureTime stamp{"2026-11-27 16:00:00", "+01:00"};
+    ASSERT_EQ(editMetadata(*bytes, {MetadataOperation::CaptureTime, stamp, {}}, 2), true);
+    EXPECT_EQ(readCaptureTime(*bytes, 0), CaptureTime{});
+    EXPECT_EQ(readCaptureTime(*bytes, 1), CaptureTime{});
+    EXPECT_EQ(readCaptureTime(*bytes, 2), stamp);
+    ASSERT_TRUE(writeFileSafely(path, *bytes, true));
+    {
+        const auto source = openImageSource(path);
+        ASSERT_TRUE(source) << source.error();
+        ASSERT_EQ((*source)->subimages().size(), 2);
+        EXPECT_EQ((*source)->subimages()[1].exif.captureOffset, stamp.offset);
+    }
+    ASSERT_EQ(editMetadata(*bytes, {MetadataOperation::RemoveMetadata, {}, {}}, -1), true);
+    EXPECT_EQ(readCaptureTime(*bytes, 2), CaptureTime{});
+}
+
+// A damaged block must stay untouched when an edit cannot safely locate its fields.
+TEST_F(Writer, MetadataRejectsTruncatedFilesWithoutChangingTheInput) {
+    const std::vector<std::uint8_t> truncated{0xff, 0xd8, 0xff, 0xe1, 0, 38, 'E', 'x', 'i', 'f', 0, 0};
+    auto input = truncated;
+    EXPECT_FALSE(editMetadata(input, {MetadataOperation::RemoveMetadata, {}, {}}));
+    EXPECT_EQ(input, truncated);
+}
 
 TEST_F(Writer, EveryFormatGivesBackTheImage) {
     const ImageBuffer image = makeImage({64, 48}, PixelFormat::Bgrx8, smooth);

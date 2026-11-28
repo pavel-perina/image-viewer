@@ -27,6 +27,7 @@ enum Tag : std::uint32_t {
     GpsIfd = 0x8825,
     Iso = 0x8827,
     DateTimeOriginal = 0x9003,
+    OffsetTimeOriginal = 0x9011,
     ExposureBias = 0x9204,
     MeteringMode = 0x9207,
     LightSource = 0x9208,
@@ -228,6 +229,13 @@ std::string normalizeExifDate(std::string_view date) {
     return out;
 }
 
+bool validCaptureOffset(std::string_view offset) {
+    const auto digit = [&](std::size_t i) { return offset[i] >= '0' && offset[i] <= '9'; };
+    return offset.size() == 6 && (offset[0] == '+' || offset[0] == '-') && offset[3] == ':' &&
+           digit(1) && digit(2) && digit(4) && digit(5) &&
+           (offset[1] - '0') * 10 + offset[2] - '0' < 24 && offset[4] < '6';
+}
+
 std::span<const std::uint8_t> exifTiffStructure(std::span<const std::uint8_t> block) {
     if (block.size() >= 6 && std::equal(block.begin(), block.begin() + 6, "Exif\0\0")) {
         block = block.subspan(6);
@@ -277,6 +285,7 @@ ExifData parseExif(std::span<const std::uint8_t> app1) {
 
     std::string lensMake;
     std::string dateOriginal;
+    std::string offsetOriginal;
     std::uint64_t colorSpace = 0;
     std::size_t interopIfd = 0;
     if (exifIfd != 0) {
@@ -287,6 +296,7 @@ ExifData parseExif(std::span<const std::uint8_t> app1) {
             case ExposureBias:     exif.exposureBias = reader.rational(entry); break;
             case FocalLength:      exif.focalLength = reader.rational(entry); break;
             case DateTimeOriginal: dateOriginal = reader.text(entry); break;
+            case OffsetTimeOriginal: offsetOriginal = reader.text(entry); break;
             case LensMake:         lensMake = reader.text(entry); break;
             case LensModel:        exif.lens = reader.text(entry); break;
             case ColorSpaceTag:    colorSpace = reader.integer(entry).value_or(0); break;
@@ -334,6 +344,8 @@ ExifData parseExif(std::span<const std::uint8_t> app1) {
     exif.dateTaken = normalizeExifDate(dateOriginal);
     if (exif.dateTaken.empty()) {
         exif.dateTaken = normalizeExifDate(dateTime);
+    } else if (validCaptureOffset(offsetOriginal)) {
+        exif.captureOffset = std::move(offsetOriginal);
     }
     if (exif.lens.empty()) {
         exif.lens = lensMake;

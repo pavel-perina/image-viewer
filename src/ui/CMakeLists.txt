@@ -32,6 +32,8 @@ qt_add_library(iv_ui STATIC
     browse/file_list_model.h
     files/file_operations.cpp
     files/file_operations.h
+    files/metadata_jobs.cpp
+    files/metadata_jobs.h
     files/open_with.h
     browse/folder_listing.cpp
     browse/folder_listing.h
@@ -102,6 +104,7 @@ qt_add_qml_module(iv_ui
         viewer/ImageScrollBars.qml
         viewer/ImageSurface.qml
         window/JpegMenu.qml
+        files/MetadataDialog.qml
         tools/adjust/LevelsControl.qml
         viewer/InfoPanel.qml
         window/Main.qml

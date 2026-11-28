@@ -36,6 +36,7 @@ Item {
     // The lossless JPEG tools work only when every target is a JPEG, and not on an image with
     // edits in effect, as they change the file rather than what is shown.
     readonly property bool jpegTargets: context.allJpeg(targetPaths) && !(editView && editView.canUndo)
+    readonly property bool metadataTargets: context.canEditMetadata(targetPaths)
 
     readonly property alias renameAction: renameAction
     readonly property alias trashAction: trashAction
@@ -67,6 +68,16 @@ Item {
 
     function showFolderMenu(path) {
         folderMenu.popup(path)
+    }
+
+    function showMetadata(operation) {
+        metadataDialog.start(targetPaths, page, operation)
+    }
+
+    MetadataDialog {
+        id: metadataDialog
+        context: root.context
+        guard: root.guard
     }
 
     // Files dropped on a folder. Moving the image shown asks first about unsaved changes.

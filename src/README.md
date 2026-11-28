@@ -33,7 +33,8 @@ reused is kept so by a list and a test" in `doc/design/decisions.md`.
   `jxl_source`; `libraries` (the codecs this build has, for About).
   * **`legacy`:** read only, without a library: `bmp_source`, `gif_source`, `tga_source`,
     `netpbm_source`, over `decompress` (LZW, RLE) and `byte_reader.h`.
-* **`metadata`:** `exif`, `xmp`, `image_details`.
+* **`metadata`:** `exif`, `xmp`, `image_details`, `exif_directories` (read and update TIFF
+  directories), `metadata_edit` (update a container without encoding its pixels).
 * **`color`:** `color` (ICC, display transform), `color_edit` (levels, curves, cube tables),
   `white_balance` (temperature and tint, the locus, channel gains), `oklab.h`, `histogram`,
   `pixel_probe` (one pixel, and a patch's mean for Pick gray), `rgba.h`.
@@ -91,7 +92,8 @@ reused is kept so by a list and a test" in `doc/design/decisions.md`.
   `display_output` (the window's bits per channel, 10 when asked for, and whether the last
   pass dithers), `program_font`, `key_hold`.
 * **`files`:** `file_operations`, `file_job_runner`, `file_clipboard`, `strip_builder`,
-  `open_with` (system application chooser, with Windows Shell and Linux XDG portal implementations); QML
+  `open_with` (system application chooser, with Windows Shell and Linux XDG portal implementations),
+  `metadata_jobs` (capture-time preview and file replacement); QML `MetadataDialog`,
   `SaveOptionsDialog`, `ResizeDialog`, `FrameDialog`, `ThumbnailCacheDialogs`,
   `StripBuilderDialog`.
 * **`settings`:** `preferences` (typed, application-wide user choices and their persistence;

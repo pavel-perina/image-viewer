@@ -20,6 +20,7 @@ struct ExifData {
     std::string lens;
     std::string software;
     std::string dateTaken;  // "YYYY-MM-DD HH:MM:SS", empty if unknown
+    std::string captureOffset;  // EXIF OffsetTimeOriginal, only with DateTimeOriginal
     std::optional<double> exposureSeconds;
     std::optional<double> fNumber;
     std::optional<double> focalLength;     // millimetres
@@ -57,6 +58,7 @@ void removeExifLocation(std::span<std::uint8_t> tiff);
 // Turns "2024:05:01 12:30:00" into "2024-05-01 12:30:00". Cameras write blanks or zeros for
 // an unset clock, and those and anything else malformed give an empty string.
 std::string normalizeExifDate(std::string_view date);
+bool validCaptureOffset(std::string_view offset);
 
 // Removes what cameras pad text fields with: trailing NULs and spaces, control characters.
 std::string cleanExifText(std::string_view text);

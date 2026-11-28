@@ -1903,3 +1903,24 @@ The About dialog shows `git describe --tags --dirty --always` and the time of th
   supports requesting the chooser, and checks again when the portal service changes owners.
   The host supplies the AppChooser backend for both native and AppImage builds. The request
   uses an X11 parent window ID when available. Wayland uses the permitted empty parent.
+
+## Edit capture metadata without re-encoding
+
+* Edit > Metadata previews each file before applying a change. Converting to a time zone
+  preserves the instant. Assigning an offset preserves the camera's clock reading and can
+  insert an offset tag. Conversions with no known source use an explicit override, and
+  ambiguous or skipped local times require a fixed offset. Drift correction adds a fixed
+  number of seconds or interpolates corrections between the earliest and latest camera
+  times in the selection. The preview marks files with no applicable metadata and omits
+  them from the write.
+* Time edits target the viewer's TIFF page for a single viewed file and page one in a
+  browser selection. Removal covers the top-level TIFF pages. It removes EXIF and XMP,
+  and supported descriptive fields, while preserving the color profile and orientation.
+  Geolocation removal scrubs the EXIF GPS directory and removes GPS properties by XMP
+  namespace. Unsafe or unsupported metadata layouts are reported in the preview.
+* A shared EXIF editor patches TIFF directories, keeping other values at their original
+  offsets. Container writers copy the encoded image data for JPEG, PNG, WebP, JPEG XL,
+  and TIFF. JPEG XL files with original-JPEG reconstruction data are protected because
+  replacing metadata can invalidate that reconstruction.
+* A file job completes each replacement atomically and checks its size and modification
+  time against the preview before committing.

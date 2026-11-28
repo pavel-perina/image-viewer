@@ -82,6 +82,7 @@ private:
 // One IFD, as much as is needed to read and classify it.
 struct Directory {
     std::uint64_t offset = 0;
+    int index = 0;
     std::uint32_t width = 0;
     std::uint32_t height = 0;
     bool tiled = false;
@@ -241,6 +242,12 @@ void readExifDirectory(TIFF* tiff, ExifData& exif, std::uint64_t offset) {
     const std::string original = normalizeExifDate(textTag(tiff, EXIFTAG_DATETIMEORIGINAL));
     if (!original.empty()) {
         exif.dateTaken = original;
+#ifdef EXIFTAG_OFFSETTIMEORIGINAL
+        const auto offset = textTag(tiff, EXIFTAG_OFFSETTIMEORIGINAL);
+        if (validCaptureOffset(offset)) {
+            exif.captureOffset = offset;
+        }
+#endif
     }
     exif.present = true;
 }
@@ -283,6 +290,7 @@ PixelFormat directFormat(const Directory& d) {
 Directory readDirectory(TIFF* tiff) {
     Directory d;
     d.offset = TIFFCurrentDirOffset(tiff);
+    d.index = static_cast<int>(TIFFCurrentDirectory(tiff));
     TIFFGetField(tiff, TIFFTAG_IMAGEWIDTH, &d.width);
     TIFFGetField(tiff, TIFFTAG_IMAGELENGTH, &d.height);
     TIFFGetFieldDefaulted(tiff, TIFFTAG_BITSPERSAMPLE, &d.bits);
@@ -468,6 +476,13 @@ public:
         : m_handle(std::move(handle)), m_subimages(std::move(subimages)), m_directories(std::move(directories)) {}
 
     std::span<const SubimageInfo> subimages() const override { return m_subimages; }
+
+    Result<int> directoryForPage(int page) const {
+        if (page < 0 || page >= std::ssize(m_directories) || m_directories[page].empty()) {
+            return std::unexpected("TIFF page is missing");
+        }
+        return m_directories[page].front().index;
+    }
 
     Result<ImageBuffer> readTile(const TileCoord& coord, std::stop_token stop) override {
         if (coord.subimage < 0 || coord.subimage >= std::ssize(m_subimages)) {
@@ -797,6 +812,14 @@ Result<std::shared_ptr<ImageSource>> openTiffSource(const std::filesystem::path&
         return std::unexpected(firstProblem.empty() ? std::string("no readable images in file") : firstProblem);
     }
     return std::make_shared<TiffSource>(std::move(handle), std::move(subimages), std::move(directories));
+}
+
+Result<int> tiffDirectoryForPage(const std::filesystem::path& path, int page) {
+    const auto source = openTiffSource(path);
+    if (!source) {
+        return std::unexpected(source.error());
+    }
+    return static_cast<const TiffSource&>(**source).directoryForPage(page);
 }
 
 }  // namespace iv

@@ -62,6 +62,8 @@ public:
     // Lossless edits of JPEG files, applied to the image as shown.
     enum JpegOperation { RotateClockwise, RotateCounterclockwise, Rotate180, FlipHorizontal, FlipVertical, ApplyOrientation };
     Q_ENUM(JpegOperation)
+    enum MetadataAction { ChangeTimeZone, FixTimeDrift, RemoveGeolocation, RemoveMetadata };
+    Q_ENUM(MetadataAction)
 
     explicit BrowseContext(QObject* parent = nullptr);
     ~BrowseContext() override;
@@ -148,6 +150,10 @@ public:
     // Changes the files in place; the caller confirms first.
     Q_INVOKABLE void editJpegs(const QStringList& paths, BrowseContext::JpegOperation operation, bool trimEdges);
     Q_INVOKABLE void convertToJxl(const QStringList& paths, bool trashOriginals);
+    Q_INVOKABLE bool canEditMetadata(const QStringList& paths) const;
+    Q_INVOKABLE void previewMetadataEdit(const QStringList& paths, int page, MetadataAction action, const QVariantMap& options);
+    Q_INVOKABLE void applyMetadataEdit();
+    Q_INVOKABLE void clearMetadataPreview();
     // "jpeg", "png", "tiff", "webp", "avif" or "jxl" for a file name to save as, or empty if
     // its extension names nothing this build can write.
     Q_INVOKABLE QString saveFormat(const QString& path) const;
@@ -190,6 +196,7 @@ signals:
     void folderCreated(const QString& path);
     // These files have new contents, so whatever shows them should load them again.
     void filesEdited(const QStringList& paths);
+    void metadataPreviewReady(const QVariantList& rows, int changedCount);
     // An edited image from saveAs was written.
     void editedImageSaved(const QVariant& edited);
 

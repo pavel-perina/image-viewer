@@ -84,6 +84,8 @@ file_operations.h
 file_operations.cpp
 file_job_runner.h
 file_job_runner.cpp
+metadata_jobs.h
+metadata_jobs.cpp
 file_clipboard.h
 file_clipboard.cpp
 strip_builder.h
