@@ -15,6 +15,8 @@ AppDialog {
     property int operation: BrowseContext.ChangeTimeZone
     property var rows: []
     property int changedCount: 0
+    // A check asked for while another file job runs; it starts when that job ends.
+    property bool pending: false
     readonly property bool zoneEdit: operation === BrowseContext.ChangeTimeZone
     readonly property bool driftEdit: operation === BrowseContext.FixTimeDrift
     readonly property bool timeEdit: zoneEdit || driftEdit
@@ -36,11 +38,20 @@ AppDialog {
         dialog.operation = operation
         invalidate()
         open()
-        if (!timeEdit)
-            preview()
+        preview()
+    }
+
+    // A setting changed: the old preview no longer holds, a new one follows shortly.
+    function edited() {
+        invalidate()
+        refresh.restart()
     }
 
     function preview() {
+        refresh.stop()
+        pending = context.busy
+        if (pending)
+            return
         context.previewMetadataEdit(paths, page, operation, {
             setOffset: zoneMode.currentIndex === 1,
             source: sourceZone.text,
@@ -57,6 +68,16 @@ AppDialog {
             dialog.rows = rows
             dialog.changedCount = changedCount
         }
+        function onJobChanged() {
+            if (dialog.pending && dialog.visible && !dialog.context.busy)
+                dialog.preview()
+        }
+    }
+
+    Timer {
+        id: refresh
+        interval: 300
+        onTriggered: dialog.preview()
     }
 
     contentItem: ColumnLayout {
@@ -75,7 +96,7 @@ AppDialog {
                 objectName: "metadataZoneMode"
                 Layout.fillWidth: true
                 model: ["Convert to zone (keep instant)", "Set zone or offset (keep camera time)"]
-                onActivated: dialog.invalidate()
+                onActivated: dialog.edited()
             }
             Label { text: "Source override"; visible: zoneMode.currentIndex === 0 }
             TextField {
@@ -84,7 +105,7 @@ AppDialog {
                 Layout.fillWidth: true
                 visible: zoneMode.currentIndex === 0
                 placeholderText: "Use recorded offset, or enter the camera’s zone"
-                onTextEdited: dialog.invalidate()
+                onTextEdited: dialog.edited()
                 onAccepted: dialog.preview()
             }
             Label { text: "Target" }
@@ -93,7 +114,7 @@ AppDialog {
                 objectName: "metadataTargetZone"
                 Layout.fillWidth: true
                 placeholderText: "Europe/Prague or +01:00"
-                onTextEdited: dialog.invalidate()
+                onTextEdited: dialog.edited()
                 onAccepted: dialog.preview()
             }
         }
@@ -111,7 +132,7 @@ AppDialog {
                 from: -604800
                 to: 604800
                 editable: true
-                onValueModified: dialog.invalidate()
+                onValueModified: dialog.edited()
             }
             CheckBox {
                 id: gradual
@@ -120,7 +141,7 @@ AppDialog {
                 enabled: dialog.paths.length > 1
                 checked: false
                 text: "Interpolate between the earliest and latest selected camera times"
-                onToggled: dialog.invalidate()
+                onToggled: dialog.edited()
             }
             Label { text: "Latest photo (seconds)"; visible: gradual.checked }
             SpinBox {
@@ -130,7 +151,7 @@ AppDialog {
                 to: startCorrection.to
                 editable: true
                 visible: gradual.checked
-                onValueModified: dialog.invalidate()
+                onValueModified: dialog.edited()
             }
         }
 
@@ -144,8 +165,9 @@ AppDialog {
         }
 
         Label {
-            visible: !dialog.timeEdit && dialog.context.busy
-            text: "Checking metadata…"
+            objectName: "metadataChecking"
+            visible: dialog.rows.length === 0 && (dialog.pending || dialog.context.busy)
+            text: dialog.pending ? "Waiting for the current file operation…" : "Checking metadata…"
         }
 
         Label {
@@ -176,7 +198,8 @@ AppDialog {
                     visible: dialog.timeEdit && (parent.modelData.original || parent.modelData.proposed)
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
-                    text: "Original: " + parent.modelData.original + "     Proposed: " + parent.modelData.proposed
+                    text: "Original: " + parent.modelData.original
+                          + (parent.modelData.proposed ? "     Proposed: " + parent.modelData.proposed : "")
                 }
                 Label {
                     Layout.fillWidth: true
@@ -189,14 +212,6 @@ AppDialog {
     }
 
     footer: DialogButtonBox {
-        Button {
-            objectName: "metadataPreviewButton"
-            text: "Preview"
-            visible: dialog.timeEdit
-            enabled: !dialog.context.busy && (!dialog.zoneEdit || targetZone.text.trim() !== "")
-            DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
-            onClicked: dialog.preview()
-        }
         Button {
             objectName: "metadataApplyButton"
             text: "Apply"
@@ -216,5 +231,9 @@ AppDialog {
         onRejected: dialog.reject()
     }
 
-    onClosed: invalidate()
+    onClosed: {
+        refresh.stop()
+        pending = false
+        invalidate()
+    }
 }

@@ -198,6 +198,9 @@ QList<MetadataRow> previewMetadata(const QStringList& paths, int page, const Met
                         row.problem = QString::fromStdString(directory.error());
                     }
                 }
+                if (const auto layout = checkMetadataLayout(*bytes); row.problem.isEmpty() && !layout) {
+                    row.problem = QString::fromStdString(layout.error());
+                }
                 if (row.problem.isEmpty()) {
                     const auto result = readCaptureTime(*bytes, row.directory);
                     if (!result) {
@@ -224,6 +227,9 @@ QList<MetadataRow> previewMetadata(const QStringList& paths, int page, const Met
         progress(static_cast<int>(i));
         if (!row.problem.isEmpty()) {
             continue;
+        }
+        if (options.command == MetadataCommand::ChangeZone && options.targetZone.trimmed().isEmpty()) {
+            continue;  // nothing chosen yet: show the files and their times, change nothing
         }
         if (options.command == MetadataCommand::ChangeZone) {
             const auto proposed = changeZone(row.original, options, source, target);

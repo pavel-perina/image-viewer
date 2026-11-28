@@ -532,6 +532,22 @@ Result<CaptureTime> readCaptureTime(View image, int page) {
     return CaptureTime{};
 }
 
+Result<void> checkMetadataLayout(View image) {
+    auto parts = scan(image);
+    if (!parts) {
+        return std::unexpected(parts.error());
+    }
+    if (parts->protectedData) {
+        return std::unexpected(protectedProblem(parts->format));
+    }
+    if (parts->format != Format::Tiff) {
+        if (const auto unpacked = unpackMetadata(*parts, image, false); !unpacked) {
+            return std::unexpected(unpacked.error());
+        }
+    }
+    return {};
+}
+
 Result<bool> editMetadata(Bytes& bytes, const MetadataEdit& edit, int page) {
     auto parts = scan(bytes);
     if (!parts) {

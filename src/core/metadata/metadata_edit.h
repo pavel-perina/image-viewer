@@ -23,6 +23,9 @@ struct MetadataEdit {
 
 bool supportsMetadataEditing(const std::filesystem::path& path);
 Result<CaptureTime> readCaptureTime(std::span<const std::uint8_t> image, int page = 0);
+// Whether the file's layout allows editing at all, before the edit is known: no attachments
+// or data an edit could break, and no more than one EXIF block. Values are checked by the edit.
+Result<void> checkMetadataLayout(std::span<const std::uint8_t> image);
 // Returns true when the byte buffer changed. A failed edit is never committed by the caller.
 Result<bool> editMetadata(std::vector<std::uint8_t>& image, const MetadataEdit& edit, int page = 0);
 

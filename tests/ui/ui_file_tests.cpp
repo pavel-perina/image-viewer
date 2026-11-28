@@ -499,15 +499,19 @@ TEST(MetadataEdit, MenuPreviewsAndAppliesTimeZoneConversion) {
     EXPECT_GE(dialog->property("width").toDouble(), 880);
     auto* source = f.action(QStringLiteral("metadataSourceZone"));
     auto* target = f.action(QStringLiteral("metadataTargetZone"));
-    auto* preview = f.action(QStringLiteral("metadataPreviewButton"));
     auto* apply = f.action(QStringLiteral("metadataApplyButton"));
     ASSERT_NE(source, nullptr);
     ASSERT_NE(target, nullptr);
-    ASSERT_NE(preview, nullptr);
     ASSERT_NE(apply, nullptr);
+    EXPECT_EQ(f.action(QStringLiteral("metadataPreviewButton")), nullptr) << "the preview follows the settings";
+    // Before a target is typed, the file and its time show, and there is nothing to apply.
+    ASSERT_TRUE(waitUntil([&] { return dialog->property("rows").toList().size() == 1; }));
+    EXPECT_FALSE(apply->property("enabled").toBool());
+    // Typing, as a person would: the preview follows shortly after the last change.
     source->setProperty("text", QStringLiteral("-04:00"));
+    ASSERT_TRUE(QMetaObject::invokeMethod(source, "textEdited"));
     target->setProperty("text", QStringLiteral("Europe/Prague"));
-    ASSERT_TRUE(QMetaObject::invokeMethod(preview, "clicked"));
+    ASSERT_TRUE(QMetaObject::invokeMethod(target, "textEdited"));
     ASSERT_TRUE(waitUntil([&] { return apply->property("enabled").toBool(); }));
     const auto rows = dialog->property("rows").toList();
     ASSERT_EQ(rows.size(), 1);
@@ -521,6 +525,33 @@ TEST(MetadataEdit, MenuPreviewsAndAppliesTimeZoneConversion) {
     const auto date = iv::readCaptureTime(*bytes);
     ASSERT_TRUE(date) << date.error();
     EXPECT_EQ(*date, (iv::CaptureTime{"2024-05-01 18:30:00", "+02:00"}));
+    EXPECT_TRUE(f.warnings.isEmpty()) << f.warnings.join(u'\n').toStdString();
+}
+
+// A file the editor refuses, here one with an image attached after its end, says why as
+// soon as the time dialog opens, not only once a target zone is typed and previewed.
+TEST(MetadataEdit, TheDialogSaysAtOnceWhyAFileCannotBeEdited) {
+    MainFixture f([](const QTemporaryDir& dir) {
+        JpegOptions options;
+        options.exif = iv::test::exampleExifBlock(true);
+        const auto path = dir.filePath(QStringLiteral("attached.jpg"));
+        writeJpeg(path, options);
+        QFile file(path);
+        ASSERT_TRUE(file.open(QIODevice::ReadWrite));
+        const auto image = file.readAll();
+        file.write(image);  // a second image after the first, as a camera's preview would be
+    }, QStringLiteral("attached.jpg"));
+    ASSERT_NE(f.window, nullptr);
+    ASSERT_TRUE(waitUntil([&] { return !f.context->currentPath().isEmpty(); }));
+    auto* actions = f.find(QStringLiteral("fileActions"));
+    ASSERT_NE(actions, nullptr);
+    ASSERT_TRUE(QMetaObject::invokeMethod(actions, "showMetadata", Q_ARG(QVariant, QVariant(BrowseContext::ChangeTimeZone))));
+    auto* dialog = f.action(QStringLiteral("metadataDialog"));
+    ASSERT_NE(dialog, nullptr);
+    ASSERT_TRUE(waitUntil([&] { return dialog->property("rows").toList().size() == 1; }));
+    const auto status = dialog->property("rows").toList().front().toMap().value(QStringLiteral("status")).toString();
+    EXPECT_TRUE(status.contains(QStringLiteral("attached"))) << status.toStdString();
+    EXPECT_FALSE(f.action(QStringLiteral("metadataApplyButton"))->property("enabled").toBool());
     EXPECT_TRUE(f.warnings.isEmpty()) << f.warnings.join(u'\n').toStdString();
 }
 
@@ -539,13 +570,18 @@ TEST(MetadataEdit, RemovesGpsFromExifAndXmpByNamespace) {
     auto* actions = f.find(QStringLiteral("fileActions"));
     ASSERT_NE(actions, nullptr);
     auto* apply = f.action(QStringLiteral("metadataApplyButton"));
-    auto* previewButton = f.action(QStringLiteral("metadataPreviewButton"));
+    auto* checking = f.action(QStringLiteral("metadataChecking"));
     ASSERT_NE(apply, nullptr);
-    ASSERT_NE(previewButton, nullptr);
+    ASSERT_NE(checking, nullptr);
     QSignalSpy edited(f.context, &BrowseContext::filesEdited);
+    // Another file job is running as the dialog opens. Its check waits for that job, and
+    // says so, instead of being dropped and leaving Apply disabled for good.
+    f.context->previewMetadataEdit({path}, 0, BrowseContext::RemoveMetadata, {});
+    ASSERT_TRUE(f.context->busy());
     ASSERT_TRUE(QMetaObject::invokeMethod(actions, "showMetadata", Q_ARG(QVariant, QVariant(BrowseContext::RemoveGeolocation))));
+    EXPECT_TRUE(checking->property("visible").toBool());
+    EXPECT_TRUE(checking->property("text").toString().startsWith(QStringLiteral("Waiting")));
     ASSERT_TRUE(waitUntil([&] { return apply->property("enabled").toBool(); }));
-    EXPECT_FALSE(previewButton->property("visible").toBool());
     ASSERT_TRUE(QMetaObject::invokeMethod(apply, "clicked"));
     ASSERT_TRUE(waitUntil([&] { return edited.count() == 1; }));
     const auto bytes = iv::readFile(QFileInfo(path).filesystemFilePath());
