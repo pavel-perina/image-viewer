@@ -155,11 +155,13 @@ QCursor loupeCursor(qreal devicePixelRatio) {
 }
 
 // "12kB 2021-12-24 12:34:56". Touches the file system, so it runs on the worker.
-QString summarizeFile(const QString& path) {
+// The file's size and modification time, for the preview's line under the image's own,
+// where the time gives way to the EXIF capture time when there is one.
+std::pair<QString, QString> summarizeFile(const QString& path) {
     const QFileInfo info(path);
     QString size = QString::fromStdString(shortDataSize(static_cast<std::uint64_t>(info.size())));
     size.remove(QLatin1Char(' '));
-    return size + QLatin1Char(' ') + info.lastModified().toString(QStringLiteral("yyyy-MM-dd HH:mm:ss"));
+    return {size, info.lastModified().toString(QStringLiteral("yyyy-MM-dd HH:mm:ss"))};
 }
 
 // Touches the file system, so it runs on the worker.
@@ -252,7 +254,8 @@ struct ImageView::Impl {
     QPointF lastDragPosition;
     QVariantList fileDetails;
     QVariantList details;
-    QString fileSummary;
+    QString fileSummary;   // the file's size
+    QString fileModified;  // shown when the image has no capture time
     QString summary;
     QString cameraSummary;
     bool wheelNavigates = false;
@@ -603,7 +606,8 @@ struct ImageView::Impl {
         bool previewIsRough = false;
         DisplayRange autoRange;
         QVariantList fileDetails;  // only when a file was opened, not for another page
-        QString fileSummary;
+        QString fileSummary;   // the file's size
+        QString fileModified;  // shown when the image has no capture time
         enum class Kind { File, Page, Edit } kind = Kind::File;
     };
 
@@ -666,7 +670,7 @@ struct ImageView::Impl {
                 loaded = source ? loadPreview(*source, 0, stop) : Result<Loaded>(std::unexpected(source.error()));
                 if (loaded) {
                     loaded->fileDetails = describeFile(newPath);
-                    loaded->fileSummary = summarizeFile(newPath);
+                    std::tie(loaded->fileSummary, loaded->fileModified) = summarizeFile(newPath);
                 }
             } catch (const std::bad_alloc&) {
                 loaded = std::unexpected("not enough memory to open image");
@@ -773,6 +777,7 @@ struct ImageView::Impl {
         if (!loaded->fileDetails.isEmpty()) {
             fileDetails = loaded->fileDetails;
             fileSummary = loaded->fileSummary;
+            fileModified = loaded->fileModified;
         }
         updateDetails();
         histogramValid = false;
@@ -791,7 +796,10 @@ struct ImageView::Impl {
         if (source) {
             // Keep the file date on its own metadata line rather than burying it after
             // the dimensions, format and bit depth in the compact preview footer.
-            summary = QString::fromStdString(imageSummary(subimage())) + QLatin1Char('\n') + fileSummary;
+            // When it was taken says more than when the file was last copied or edited.
+            const auto& taken = subimage().exif.dateTaken;
+            summary = QString::fromStdString(imageSummary(subimage())) + QLatin1Char('\n') + fileSummary +
+                      QLatin1Char(' ') + (taken.empty() ? fileModified : QString::fromStdString(taken));
             cameraSummary = QString::fromStdString(iv::cameraSummary(subimage().exif));
             const auto pages = std::ssize(fileSource->subimages());
             if (pages > 1) {
@@ -912,6 +920,7 @@ struct ImageView::Impl {
         fileDetails.clear();
         details.clear();
         fileSummary.clear();
+        fileModified.clear();
         summary.clear();
         cameraSummary.clear();
         updateCursor();
