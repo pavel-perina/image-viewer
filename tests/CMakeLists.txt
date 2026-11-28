@@ -21,6 +21,7 @@ add_executable(iv_core_tests
     core/info_tests.cpp
     core/jpeg_transform_tests.cpp
     core/writer_tests.cpp
+    core/gps_track_tests.cpp
     core/xmp_tests.cpp
     core/save_tests.cpp
     core/shape_tests.cpp
@@ -82,6 +83,7 @@ add_executable(iv_ui_tests
     ui/ui_controls_tests.cpp
     ui/ui_edit_tests.cpp
     ui/ui_file_tests.cpp
+    ui/ui_gpx_tests.cpp
     ui/ui_window_tests.cpp
     ui/ui_strip_tests.cpp
     ui/ui_color_tests.cpp

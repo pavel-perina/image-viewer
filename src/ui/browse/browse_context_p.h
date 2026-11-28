@@ -54,6 +54,9 @@ struct BrowseContext::Impl {
     MetadataCommand metadataCommand = MetadataCommand::ChangeZone;
     MetadataOptions metadataOptions{MetadataCommand::ChangeZone};
     std::uint64_t metadataPreviewRevision = 0;
+    std::vector<TrackPoint> trackPoints;  // of every GPX file added, for AddLocation
+    QStringList trackFiles;
+    QStringList trackProblems;
     FileJobRunner jobs;  // goes on when moving to another directory; last, so it stops first
 
     std::size_t rowCount() const { return files.selected().size(); }

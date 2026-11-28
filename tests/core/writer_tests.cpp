@@ -550,6 +550,121 @@ TEST_F(Writer, MetadataRefusesJpegsWithAttachedImagesOrVideo) {
     }
 }
 
+// Geotagging writes a GPS directory that readers, ours and others, take as the position: in
+// both byte orders, south and west, below sea level, and into a file with no EXIF at all.
+// The picture is not touched, and a debug trailer stays, as nothing is hidden by this edit.
+TEST_F(Writer, MetadataSetsALocation) {
+    const GpsPosition sydney{-33.856784, 151.215297, -12.5};
+    const GpsPosition boston{42.360081, -71.058884, {}};
+    const auto expectAt = [](const std::vector<std::uint8_t>& bytes, const GpsPosition& at) {
+        const auto exif = parseExif(test::decodeJpeg(bytes).exif);
+        ASSERT_TRUE(exif.latitude && exif.longitude);
+        EXPECT_NEAR(*exif.latitude, at.latitude, 1e-7);
+        EXPECT_NEAR(*exif.longitude, at.longitude, 1e-7);
+        EXPECT_EQ(exif.altitude.has_value(), at.altitude.has_value());
+        if (exif.altitude && at.altitude) {
+            EXPECT_NEAR(*exif.altitude, *at.altitude, 0.01);
+        }
+    };
+    constexpr std::array<std::uint8_t, 2> sos{0xff, 0xda};
+    const auto picture = [&](const std::vector<std::uint8_t>& bytes) {
+        return std::vector<std::uint8_t>(std::ranges::search(bytes, sos).begin(), bytes.end());
+    };
+
+    for (const bool little : {true, false}) {
+        test::JpegOptions options;
+        options.exif = test::exampleExifBlock(little);
+        auto bytes = test::encodeJpeg(options);
+        constexpr std::string_view trailer = "aecDebug-record";
+        bytes.insert(bytes.end(), trailer.begin(), trailer.end());
+        const auto before = picture(bytes);
+        ASSERT_EQ(editMetadata(bytes, {MetadataOperation::SetLocation, {}, {}, sydney}), true);
+        expectAt(bytes, sydney);
+        EXPECT_EQ(parseExif(test::decodeJpeg(bytes).exif).orientation, Orientation::Rotate90CW);
+        EXPECT_EQ(picture(bytes), before);
+        EXPECT_TRUE(std::equal(trailer.begin(), trailer.end(), bytes.end() - trailer.size()));
+        // A second position replaces the first, and the altitude goes with it.
+        ASSERT_EQ(editMetadata(bytes, {MetadataOperation::SetLocation, {}, {}, boston}), true);
+        expectAt(bytes, boston);
+    }
+
+    auto bare = test::encodeJpeg({});
+    ASSERT_EQ(editMetadata(bare, {MetadataOperation::SetLocation, {}, {}, boston}), true);
+    expectAt(bare, boston);
+
+    for (const GpsPosition wrong : {GpsPosition{91, 0, {}}, GpsPosition{0, -181, {}}, GpsPosition{std::nan(""), 0, {}}}) {
+        auto unchanged = test::encodeJpeg({});
+        const auto original = unchanged;
+        EXPECT_FALSE(editMetadata(unchanged, {MetadataOperation::SetLocation, {}, {}, wrong}));
+        EXPECT_EQ(unchanged, original);
+    }
+}
+
+// The geotagging dialog leaves photos with a position alone unless told otherwise, so it
+// must know which have one: from the start of a JPEG alone, as it reads no more. A GPS
+// directory with no fix in it, as some cameras write, is no position.
+TEST_F(Writer, MetadataTellsWhetherAPhotoHasALocation) {
+    test::JpegOptions options;
+    options.exif = test::exampleExifBlock(true);
+    auto located = test::encodeJpeg(options);
+    ASSERT_TRUE(parseExif(test::decodeJpeg(located).exif).latitude) << "the sample has a position";
+    const auto head = [](const std::vector<std::uint8_t>& bytes) {
+        // The segments before the image data, and the scan's marker that ends them.
+        return std::span(bytes).first(*jpegMetadataLength(bytes) + 4);
+    };
+    EXPECT_EQ(readLocated(head(located)), true);
+    ASSERT_EQ(editMetadata(located, {MetadataOperation::RemoveLocation, {}, {}}), true);
+    EXPECT_EQ(readLocated(head(located)), false);
+
+    const auto bare = test::encodeJpeg({});
+    EXPECT_EQ(readLocated(head(bare)), false);
+    EXPECT_EQ(readCaptureTime(head(bare)), CaptureTime{}) << "no EXIF is no time, not an error";
+
+    auto placed = bare;
+    ASSERT_EQ(editMetadata(placed, {MetadataOperation::SetLocation, {}, {}, {1, 2, {}}}), true);
+    EXPECT_EQ(readLocated(head(placed)), true);
+}
+
+// The old position must not survive a new one as unused bytes: whoever has the file could
+// read where it was first said to be taken. Each value of the sample's GPS directory, a
+// rational like 49/1 or 11/1, is looked for in the file afterwards.
+TEST_F(Writer, MetadataLeavesNoTraceOfAReplacedLocation) {
+    test::JpegOptions options;
+    options.exif = test::exampleExifBlock(false);
+    auto bytes = test::encodeJpeg(options);
+    const auto oldExif = test::decodeJpeg(bytes).exif;
+    ASSERT_TRUE(parseExif(oldExif).latitude);
+    // The sample's latitude in degrees, minutes and tenths of seconds, big-endian.
+    const auto latitude = *parseExif(oldExif).latitude;
+    const auto degrees = static_cast<std::uint32_t>(latitude);
+    const auto minutes = static_cast<std::uint32_t>((latitude - degrees) * 60);
+    const std::array<std::uint8_t, 16> oldDegreesAndMinutes{0, 0, 0, static_cast<std::uint8_t>(degrees), 0, 0, 0, 1,
+                                                            0, 0, 0, static_cast<std::uint8_t>(minutes), 0, 0, 0, 1};
+    ASSERT_FALSE(std::ranges::search(bytes, oldDegreesAndMinutes).empty()) << "the sample changed";
+    ASSERT_EQ(editMetadata(bytes, {MetadataOperation::SetLocation, {}, {}, {10.5, 20.25, {}}}), true);
+    EXPECT_TRUE(std::ranges::search(bytes, oldDegreesAndMinutes).empty());
+}
+
+// A TIFF's own page carries the position, the strips untouched.
+TEST_F(Writer, MetadataSetsALocationInATiff) {
+    const auto path = m_folder / "page.tif";
+    test::writeTiff(path, {test::TiffImage{.width = 32, .height = 32}});
+    auto bytes = readFile(path);
+    ASSERT_TRUE(bytes) << bytes.error();
+    const auto original = *bytes;
+    ASSERT_EQ(editMetadata(*bytes, {MetadataOperation::SetLocation, {}, {}, {-1.5, -2.25, 300}}, 0), true);
+    const auto exif = parseExif(*bytes);
+    ASSERT_TRUE(exif.latitude && exif.longitude && exif.altitude);
+    EXPECT_NEAR(*exif.latitude, -1.5, 1e-7);
+    EXPECT_NEAR(*exif.longitude, -2.25, 1e-7);
+    EXPECT_NEAR(*exif.altitude, 300, 0.01);
+    ASSERT_TRUE(writeFileSafely(path, *bytes, true));
+    const auto source = openImageSource(path);
+    ASSERT_TRUE(source) << source.error();
+    const auto tile = (*source)->readTile({0, 0, 0, 0}, {});
+    EXPECT_TRUE(tile) << (tile ? "" : tile.error());
+}
+
 // A bare JPEG XL codestream and a simple WebP must gain metadata without encoding their pixels.
 TEST_F(Writer, MetadataCanPromoteBareJpegXlAndSimpleWebp) {
     const ImageBuffer image = makeImage({64, 48}, PixelFormat::Bgrx8, smooth);

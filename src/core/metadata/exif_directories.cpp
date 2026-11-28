@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <limits>
 #include <set>
 
@@ -159,7 +160,23 @@ Result<std::span<const std::uint8_t>> ExifDirectories::value(std::size_t entry) 
     return m_bytes.subspan(static_cast<std::size_t>(at), static_cast<std::size_t>(length));
 }
 
+bool ExifDirectories::located(int page) const {
+    const auto root = pageDirectory(page);
+    if (!root) {
+        return false;
+    }
+    const auto link = find(*root, kGpsIfd);
+    if (!link) {
+        return false;
+    }
+    const auto gps = directory(link + 4 + m_pointerSize);
+    return gps && find(*gps, 2) && find(*gps, 4);
+}
+
 Result<CaptureTime> ExifDirectories::capture(int page) const {
+    if (m_bytes.empty()) {
+        return CaptureTime{};  // no EXIF, so no time
+    }
     const auto root = pageDirectory(page);
     if (!root) {
         return std::unexpected(root.error());
@@ -195,13 +212,38 @@ Result<CaptureTime> ExifDirectories::capture(int page) const {
 }
 
 Result<bool> ExifDirectories::edit(std::vector<std::uint8_t>& bytes, const MetadataEdit& edit, int page, bool standalone) const {
-    if (m_bytes.empty() && edit.operation == MetadataOperation::CaptureTime) {
+    const bool adds = edit.operation == MetadataOperation::CaptureTime || edit.operation == MetadataOperation::SetLocation;
+    if (m_bytes.empty() && adds) {
         const ExifDirectories blank(kEmptyExif);
         return blank.edit(bytes, edit, 0, false);
     }
     const auto root = pageDirectory(page);
     if (!root) {
         return std::unexpected(root.error());
+    }
+    if (edit.operation == MetadataOperation::SetLocation) {
+        const auto& at = edit.location;
+        if (!std::isfinite(at.latitude) || !std::isfinite(at.longitude) || std::abs(at.latitude) > 90 ||
+            std::abs(at.longitude) > 180 || (at.altitude && (!std::isfinite(*at.altitude) || std::abs(*at.altitude) > 1e6))) {
+            return std::unexpected("invalid position");
+        }
+        if (find(*root, kGpsIfd)) {
+            // Clear the old position first, so that it does not stay behind as unused bytes.
+            std::vector<std::uint8_t> cleared;
+            const auto removed = this->edit(cleared, {MetadataOperation::RemoveLocation, {}, edit.removeXmpLocation}, page, standalone);
+            if (!removed) {
+                return std::unexpected(removed.error());
+            }
+            if (!*removed) {
+                cleared.assign(m_bytes.begin(), m_bytes.end());
+            }
+            const auto added = ExifDirectories(cleared).edit(bytes, edit, page, standalone);
+            if (added && !*added) {
+                bytes = std::move(cleared);
+                return true;
+            }
+            return added;
+        }
     }
 
     auto output = std::vector<std::uint8_t>(m_bytes.begin(), m_bytes.end());
@@ -299,6 +341,59 @@ Result<bool> ExifDirectories::edit(std::vector<std::uint8_t>& bytes, const Metad
         }
         auto rootEntries = originalEntries(*root);
         setEntry(rootEntries, kExifIfd, m_pointerSize == 8 ? 18 : 4, 1, *newExif);
+        const auto newRoot = appendDirectory(rootEntries, number(root->end, m_pointerSize));
+        if (!newRoot) {
+            return std::unexpected(newRoot.error());
+        }
+        put(output, root->link, m_pointerSize, *newRoot);
+    } else if (edit.operation == MetadataOperation::SetLocation) {
+        // Degrees, minutes and seconds as rationals, the form every reader takes; seconds to a
+        // ten-thousandth, a few millimetres on the ground.
+        const auto rationals = [&](std::initializer_list<std::pair<std::uint32_t, std::uint32_t>> values) {
+            std::vector<std::uint8_t> data(values.size() * 8);
+            std::size_t at = 0;
+            for (const auto& [numerator, denominator] : values) {
+                put(data, at, 4, numerator);
+                put(data, at + 4, 4, denominator);
+                at += 8;
+            }
+            return data;
+        };
+        const auto angle = [&](double degrees) {
+            const auto tenThousandths = static_cast<std::uint64_t>(std::llround(std::abs(degrees) * 3600 * 10000));
+            const auto seconds = tenThousandths % (60 * 10000);
+            const auto minutes = tenThousandths / (60 * 10000);
+            return rationals({{static_cast<std::uint32_t>(minutes / 60), 1}, {static_cast<std::uint32_t>(minutes % 60), 1},
+                              {static_cast<std::uint32_t>(seconds), 10000}});
+        };
+        const auto setData = [&](std::vector<Entry>& entries, unsigned tag, unsigned type, std::size_t count,
+                                 const std::vector<std::uint8_t>& data) {
+            if (data.size() <= m_pointerSize) {
+                auto* raw = setEntry(entries, tag, type, count, 0);
+                std::ranges::copy(data, raw->begin() + slot);
+            } else {
+                align();
+                setEntry(entries, tag, type, count, output.size());
+                output.insert(output.end(), data.begin(), data.end());
+            }
+        };
+        const auto& at = edit.location;
+        std::vector<Entry> gps;
+        setData(gps, 0, 1, 4, {2, 3, 0, 0});  // the version, 2.3
+        setText(gps, 1, at.latitude < 0 ? "S" : "N");
+        setData(gps, 2, 5, 3, angle(at.latitude));
+        setText(gps, 3, at.longitude < 0 ? "W" : "E");
+        setData(gps, 4, 5, 3, angle(at.longitude));
+        if (at.altitude) {
+            setData(gps, 5, 1, 1, {static_cast<std::uint8_t>(*at.altitude < 0 ? 1 : 0)});
+            setData(gps, 6, 5, 1, rationals({{static_cast<std::uint32_t>(std::llround(std::abs(*at.altitude) * 100)), 100}}));
+        }
+        const auto newGps = appendDirectory(gps, 0);
+        if (!newGps) {
+            return std::unexpected(newGps.error());
+        }
+        auto rootEntries = originalEntries(*root);
+        setEntry(rootEntries, kGpsIfd, m_pointerSize == 8 ? 18 : 4, 1, *newGps);
         const auto newRoot = appendDirectory(rootEntries, number(root->end, m_pointerSize));
         if (!newRoot) {
             return std::unexpected(newRoot.error());

@@ -11,6 +11,9 @@ public:
     explicit ExifDirectories(std::span<const std::uint8_t> bytes);
 
     Result<CaptureTime> capture(int page) const;
+    // Whether the page has a GPS directory with a latitude and a longitude; some cameras
+    // write one with only a version when they had no fix.
+    bool located(int page) const;
     Result<bool> edit(std::vector<std::uint8_t>& bytes, const MetadataEdit& edit, int page, bool standalone) const;
 
 private:

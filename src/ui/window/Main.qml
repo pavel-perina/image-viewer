@@ -548,6 +548,7 @@ ApplicationWindow {
                 enabled: fileActions.idle && fileActions.metadataTargets
                 AppMenuItem { text: "Change Time &Zone..."; onTriggered: fileActions.showMetadata(BrowseContext.ChangeTimeZone) }
                 AppMenuItem { text: "Fix Time &Drift..."; onTriggered: fileActions.showMetadata(BrowseContext.FixTimeDrift) }
+                AppMenuItem { text: "Add &Location from GPX..."; onTriggered: fileActions.showMetadata(BrowseContext.AddLocation) }
                 AppMenuItem { text: "Remove &Geolocation..."; onTriggered: fileActions.showMetadata(BrowseContext.RemoveGeolocation) }
                 AppMenuItem { text: "&Remove Metadata..."; onTriggered: fileActions.showMetadata(BrowseContext.RemoveMetadata) }
             }

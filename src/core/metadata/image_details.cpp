@@ -131,6 +131,11 @@ std::string chromaSubsamplingName(int lumaH, int lumaV, int chromaH, int chromaV
     return std::format("{}x{}", lumaH, lumaV);
 }
 
+std::string coordinatesText(double latitude, double longitude) {
+    return std::format("{:.5f}\xC2\xB0 {}, {:.5f}\xC2\xB0 {}", std::abs(latitude), latitude < 0 ? 'S' : 'N',
+                       std::abs(longitude), longitude < 0 ? 'W' : 'E');
+}
+
 std::vector<DetailRow> describeImage(const SubimageInfo& subimage) {
     std::vector<DetailRow> rows;
     const auto add = [&](const char* section, const char* label, std::string value, std::string link = {}) {
@@ -198,10 +203,7 @@ std::vector<DetailRow> describeImage(const SubimageInfo& subimage) {
     add(camera, "White balance", balance);
     if (exif.latitude && exif.longitude) {
         const char* const location = "Location";
-        // Five decimals are about a metre, finer than a camera's GPS.
-        add(location, "Coordinates",
-            std::format("{:.5f}\xC2\xB0 {}, {:.5f}\xC2\xB0 {}", std::abs(*exif.latitude), *exif.latitude < 0 ? 'S' : 'N',
-                        std::abs(*exif.longitude), *exif.longitude < 0 ? 'W' : 'E'),
+        add(location, "Coordinates", coordinatesText(*exif.latitude, *exif.longitude),
             mapLink(*exif.latitude, *exif.longitude));
         if (exif.altitude) {
             add(location, "Altitude", std::format("{} m", std::lround(*exif.altitude)));

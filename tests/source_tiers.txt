@@ -84,6 +84,10 @@ file_operations.h
 file_operations.cpp
 file_job_runner.h
 file_job_runner.cpp
+gpx_reader.h
+gpx_reader.cpp
+track_view.h
+track_view.cpp
 metadata_jobs.h
 metadata_jobs.cpp
 file_clipboard.h

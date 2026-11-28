@@ -1961,3 +1961,40 @@ The About dialog shows `git describe --tags --dirty --always` and the time of th
   proposed times on separate lines, in a column of their own so that they line up.
 * A file job completes each replacement atomically and checks its size and modification
   time against the preview before committing.
+* Setting a location writes a GPS directory of its own: version 2.3, latitude and longitude
+  as degrees, minutes and seconds to a ten-thousandth (a few millimetres), and the altitude
+  when known, in centimetres. It inserts an EXIF block where there is none. A position the
+  file had is removed first by the same code as Remove Geolocation, in EXIF and in XMP, so
+  the old one does not stay behind as unused bytes; the old fix's other GPS fields (its
+  time, accuracy, direction) go with it, as they described that fix.
+* Geotagging places a photo's moment, in UTC, on the track: one or more recordings merged
+  and sorted by time. Between two fixes up to a minute apart, the position is interpolated.
+  Between two further apart, a pause or a lost signal, it is only when both ends lie within
+  200 metres; otherwise the path is unknown and the photo is left without a position,
+  rather than given one along a line nobody walked. Real tracks showed why so far: pauses
+  stayed within 30 metres, but sparse logging while walking slowly left steps of a few
+  minutes over 60 to 120 metres, where a photo is at worst half a step off, better than
+  the drift common in geotagged photos. Nothing is
+  extrapolated beyond the first or last fix. Both limits are constants until real tracks
+  show they need to be settings.
+* GPX is read with Qt's XML stream reader, so no new library. Only track points count:
+  routes and waypoints are plans, not where someone was and when. A point without a time
+  cannot be matched; a file with none, as a map site exports a planned route, is reported
+  as such rather than matching nothing in silence. A time without a zone is UTC, as GPX
+  prescribes. Extensions (heart rate, cadence) are skipped.
+* Add Location from GPX is a metadata dialog like the time edits: it reads each photo's
+  capture time and whether it has a position, from the start of a JPEG, and matches again
+  at once on every change of setting. A photo's moment is its camera time in the zone typed,
+  or else its EXIF offset, plus the seconds the clock was off; with neither zone, it is not
+  guessed. A photo with a position keeps it unless Replace is ticked, off by default, as one
+  set by the phone or by hand is likely better than a track's. Several GPX files make one
+  track. A photo off the track says how far before or after it lies, which shows a wrong
+  zone or clock at a glance. Whether a photo has a position is read from EXIF only; one in
+  XMP alone is replaced, as the edit removes XMP's position with EXIF's.
+* The geotagging dialog draws the track beside the photos, with no map: a map needs tiles
+  from a service, with its terms and a network connection, while the shape alone shows what
+  matters, whether the photos fall along the walk or bunch at one end, as a wrong zone or
+  clock makes them. The track is flattened around its start (equirectangular), true within
+  a fraction of a percent over a day's walk or drive; north is up, the scale the same both
+  ways, with a scale bar of a round distance. The steps where photos are not placed are
+  dashed, by the same rule as the matching.
