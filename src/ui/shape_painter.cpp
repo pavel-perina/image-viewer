@@ -1,6 +1,6 @@
 #include "ui/shape_painter.h"
 
-#include "core/coverage.h"
+#include "core/edit/coverage.h"
 #include "ui/overlay_style.h"
 
 #include <QFontMetricsF>

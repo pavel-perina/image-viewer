@@ -3,7 +3,7 @@
 #include <QPainter>
 #include <QSGTextureProvider>
 
-#include "core/palette.h"
+#include "core/util/palette.h"
 #include "kit/color/color_choice_model.h"
 #include "kit/controls/color_ramp.h"
 

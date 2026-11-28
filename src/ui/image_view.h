@@ -18,9 +18,9 @@
 #include <array>
 #include <memory>
 
-#include "core/geometry.h"
-#include "core/perspective.h"
-#include "core/shapes.h"
+#include "core/model/geometry.h"
+#include "core/edit/perspective.h"
+#include "core/edit/shapes.h"
 
 namespace iv {
 

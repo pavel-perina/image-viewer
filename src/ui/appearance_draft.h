@@ -4,7 +4,7 @@
 #include <QPointer>
 #include <QtQml/qqmlregistration.h>
 
-#include "core/palette.h"
+#include "core/util/palette.h"
 
 namespace iv {
 class Preferences;

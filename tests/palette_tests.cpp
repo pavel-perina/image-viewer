@@ -9,8 +9,8 @@
 #include <numbers>
 #include <string>
 
-#include "core/oklab.h"
-#include "core/palette.h"
+#include "core/color/oklab.h"
+#include "core/util/palette.h"
 
 using namespace iv;
 

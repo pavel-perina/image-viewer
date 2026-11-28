@@ -5,10 +5,10 @@
 
 #include <gtest/gtest.h>
 
-#include "core/color.h"
-#include "core/color_edit.h"
-#include "core/oklab.h"
-#include "core/white_balance.h"
+#include "core/color/color.h"
+#include "core/color/color_edit.h"
+#include "core/color/oklab.h"
+#include "core/color/white_balance.h"
 
 using namespace iv;
 

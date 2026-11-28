@@ -8,7 +8,7 @@
 
 #include <vector>
 
-#include "core/shapes.h"
+#include "core/edit/shapes.h"
 #include "ui/image_overlay.h"
 
 namespace iv {

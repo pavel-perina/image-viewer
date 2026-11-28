@@ -13,9 +13,9 @@
 #include <memory>
 #include <mutex>
 
-#include "core/image_buffer.h"
-#include "core/thumbnail_cache.h"
-#include "core/work_queue.h"
+#include "core/model/image_buffer.h"
+#include "core/background/thumbnail_cache.h"
+#include "core/background/work_queue.h"
 #include "ui/color_settings.h"
 #include "ui/qimage_bridge.h"
 

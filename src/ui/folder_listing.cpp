@@ -13,8 +13,8 @@
 #include <stop_token>
 #include <vector>
 
-#include "core/image_details.h"
-#include "core/work_queue.h"
+#include "core/metadata/image_details.h"
+#include "core/background/work_queue.h"
 #include "kit/search/fuzzy_marks.h"
 #include "ui/hidden_folders.h"
 

@@ -5,7 +5,7 @@
 #include <QQuickPaintedItem>
 #include <QtQml/qqmlregistration.h>
 
-#include "core/geometry.h"
+#include "core/model/geometry.h"
 #include "ui/image_view.h"
 #include "ui/overlay_style.h"
 

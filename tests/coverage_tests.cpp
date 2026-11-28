@@ -6,7 +6,7 @@
 
 #include <gtest/gtest.h>
 
-#include "core/coverage.h"
+#include "core/edit/coverage.h"
 
 using namespace iv;
 

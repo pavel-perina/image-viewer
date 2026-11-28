@@ -7,7 +7,7 @@
 #include <cstdint>
 #include <stop_token>
 
-#include "core/work_queue.h"
+#include "core/background/work_queue.h"
 #include "ui/hidden_folders.h"
 
 namespace iv {

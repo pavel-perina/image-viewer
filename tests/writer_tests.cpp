@@ -9,10 +9,10 @@
 #include <gtest/gtest.h>
 #include <lcms2.h>
 
-#include "core/image_source.h"
-#include "core/exif.h"
-#include "core/image_writer.h"
-#include "core/save_image.h"
+#include "core/model/image_source.h"
+#include "core/metadata/exif.h"
+#include "core/save/image_writer.h"
+#include "core/save/save_image.h"
 #include "test_exif.h"
 
 namespace iv {

@@ -3,7 +3,7 @@
 #include <QMetaObject>
 #include <array>
 #include <algorithm>
-#include "core/work_queue.h"
+#include "core/background/work_queue.h"
 #include "ui/appearance_draft.h"
 #include "ui/color_settings.h"
 #include "ui/preferences.h"

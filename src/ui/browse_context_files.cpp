@@ -15,8 +15,8 @@
 #include <memory>
 #include <utility>
 
-#include "core/image_source.h"
-#include "core/jpeg_transform.h"
+#include "core/model/image_source.h"
+#include "core/save/jpeg_transform.h"
 #include "ui/edited_image.h"
 #include "ui/file_operations.h"
 

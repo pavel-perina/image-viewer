@@ -5,8 +5,8 @@
 #include <QPainter>
 #include <QRect>
 
-#include "core/document.h"
-#include "core/shapes.h"
+#include "core/edit/document.h"
+#include "core/edit/shapes.h"
 
 namespace iv {
 

@@ -7,94 +7,94 @@ find_package(PkgConfig REQUIRED)
 pkg_check_modules(LCMS2 REQUIRED IMPORTED_TARGET GLOBAL lcms2)
 
 add_library(iv_core STATIC
-    bands.h
-    bmp_source.cpp
-    bmp_source.h
-    canvas.cpp
-    canvas.h
-    color.cpp
-    color.h
-    color_choice.cpp
-    color_choice.h
-    color_edit.cpp
-    white_balance.cpp
-    color_edit.h
-    crop.cpp
-    crop.h
-    decompress.cpp
-    decompress.h
-    byte_reader.h
-    disk_gate.cpp
-    disk_gate.h
-    document.cpp
-    document.h
-    exif.cpp
-    exif.h
-    file_io.cpp
-    file_io.h
-    font_families.cpp
-    font_families.h
-    fuzzy_match.cpp
-    fuzzy_match.h
-    geometry.cpp
-    geometry.h
-    gif_source.cpp
-    gif_source.h
-    histogram.cpp
-    histogram.h
-    image_buffer.cpp
-    image_buffer.h
-    image_details.cpp
-    image_details.h
-    coverage.cpp
-    image_layer.cpp
-    image_layer.h
-    image_ops.cpp
-    image_ops.h
-    image_source.cpp
-    image_source.h
-    image_writer.cpp
-    image_writer.h
-    jpeg_source.cpp
-    jpeg_source.h
-    jpeg_transform.cpp
-    jpeg_transform.h
-    libraries.cpp
-    libraries.h
-    netpbm_source.cpp
-    netpbm_source.h
-    tga_source.cpp
-    tga_source.h
-    xmp.cpp
-    xmp.h
-    overview_source.cpp
-    overview_source.h
-    palette.cpp
-    palette.h
-    oklab.h
-    perspective.cpp
-    perspective.h
-    pixel_probe.cpp
-    pixel_probe.h
-    save_image.cpp
-    rgba.h
-    shapes.cpp
-    shapes.h
-    save_image.h
-    strip_layout.cpp
-    strip_layout.h
-    thumbnail.cpp
-    thumbnail.h
-    thumbnail_cache.cpp
-    thumbnail_cache.h
-    tiff_source.cpp
-    tiff_source.h
-    viewport.cpp
-    viewport.h
-    whole_image_source.cpp
-    whole_image_source.h
-    work_queue.cpp
-    work_queue.h
+    model/bands.h
+    formats/legacy/bmp_source.cpp
+    formats/legacy/bmp_source.h
+    model/canvas.cpp
+    model/canvas.h
+    color/color.cpp
+    color/color.h
+    util/color_choice.cpp
+    util/color_choice.h
+    color/color_edit.cpp
+    color/white_balance.cpp
+    color/color_edit.h
+    edit/crop.cpp
+    edit/crop.h
+    formats/legacy/decompress.cpp
+    formats/legacy/decompress.h
+    formats/legacy/byte_reader.h
+    background/disk_gate.cpp
+    background/disk_gate.h
+    edit/document.cpp
+    edit/document.h
+    metadata/exif.cpp
+    metadata/exif.h
+    save/file_io.cpp
+    save/file_io.h
+    util/font_families.cpp
+    util/font_families.h
+    util/fuzzy_match.cpp
+    util/fuzzy_match.h
+    model/geometry.cpp
+    model/geometry.h
+    formats/legacy/gif_source.cpp
+    formats/legacy/gif_source.h
+    color/histogram.cpp
+    color/histogram.h
+    model/image_buffer.cpp
+    model/image_buffer.h
+    metadata/image_details.cpp
+    metadata/image_details.h
+    edit/coverage.cpp
+    edit/image_layer.cpp
+    edit/image_layer.h
+    edit/image_ops.cpp
+    edit/image_ops.h
+    model/image_source.cpp
+    model/image_source.h
+    save/image_writer.cpp
+    save/image_writer.h
+    formats/jpeg_source.cpp
+    formats/jpeg_source.h
+    save/jpeg_transform.cpp
+    save/jpeg_transform.h
+    formats/libraries.cpp
+    formats/libraries.h
+    formats/legacy/netpbm_source.cpp
+    formats/legacy/netpbm_source.h
+    formats/legacy/tga_source.cpp
+    formats/legacy/tga_source.h
+    metadata/xmp.cpp
+    metadata/xmp.h
+    model/overview_source.cpp
+    model/overview_source.h
+    util/palette.cpp
+    util/palette.h
+    color/oklab.h
+    edit/perspective.cpp
+    edit/perspective.h
+    color/pixel_probe.cpp
+    color/pixel_probe.h
+    save/save_image.cpp
+    color/rgba.h
+    edit/shapes.cpp
+    edit/shapes.h
+    save/save_image.h
+    model/strip_layout.cpp
+    model/strip_layout.h
+    background/thumbnail.cpp
+    background/thumbnail.h
+    background/thumbnail_cache.cpp
+    background/thumbnail_cache.h
+    formats/tiff_source.cpp
+    formats/tiff_source.h
+    model/viewport.cpp
+    model/viewport.h
+    model/whole_image_source.cpp
+    model/whole_image_source.h
+    background/work_queue.cpp
+    background/work_queue.h
 )
 
 target_include_directories(iv_core PUBLIC ${CMAKE_SOURCE_DIR}/src)
@@ -103,25 +103,25 @@ target_link_libraries(iv_core PRIVATE JPEG::JPEG TIFF::TIFF SQLite::SQLite3 PkgC
 # Optional formats: the viewer builds without them and simply does not list them.
 find_package(PNG)
 if(PNG_FOUND)
-    target_sources(iv_core PRIVATE png_source.cpp png_source.h)
+    target_sources(iv_core PRIVATE formats/png_source.cpp formats/png_source.h)
     target_link_libraries(iv_core PRIVATE PNG::PNG)
     target_compile_definitions(iv_core PUBLIC IV_HAVE_PNG)
 endif()
 pkg_check_modules(WEBP IMPORTED_TARGET GLOBAL libwebp libwebpdemux libwebpmux)
 if(WEBP_FOUND)
-    target_sources(iv_core PRIVATE webp_source.cpp webp_source.h)
+    target_sources(iv_core PRIVATE formats/webp_source.cpp formats/webp_source.h)
     target_link_libraries(iv_core PRIVATE PkgConfig::WEBP)
     target_compile_definitions(iv_core PUBLIC IV_HAVE_WEBP)
 endif()
 pkg_check_modules(AVIF IMPORTED_TARGET GLOBAL libavif)
 if(AVIF_FOUND)
-    target_sources(iv_core PRIVATE avif_source.cpp avif_source.h)
+    target_sources(iv_core PRIVATE formats/avif_source.cpp formats/avif_source.h)
     target_link_libraries(iv_core PRIVATE PkgConfig::AVIF)
     target_compile_definitions(iv_core PUBLIC IV_HAVE_AVIF)
 endif()
 pkg_check_modules(JXL IMPORTED_TARGET GLOBAL libjxl libjxl_threads)
 if(JXL_FOUND)
-    target_sources(iv_core PRIVATE jxl_source.cpp jxl_source.h jxl_transcode.cpp jxl_transcode.h)
+    target_sources(iv_core PRIVATE formats/jxl_source.cpp formats/jxl_source.h save/jxl_transcode.cpp save/jxl_transcode.h)
     target_link_libraries(iv_core PRIVATE PkgConfig::JXL)
     target_compile_definitions(iv_core PUBLIC IV_HAVE_JXL)
 endif()

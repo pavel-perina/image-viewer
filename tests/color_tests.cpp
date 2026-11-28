@@ -12,12 +12,12 @@
 #include <thread>
 #include <vector>
 
-#include "core/color.h"
-#include "core/exif.h"
-#include "core/image_details.h"
-#include "core/image_ops.h"
-#include "core/image_source.h"
-#include "core/thumbnail.h"
+#include "core/color/color.h"
+#include "core/metadata/exif.h"
+#include "core/metadata/image_details.h"
+#include "core/edit/image_ops.h"
+#include "core/model/image_source.h"
+#include "core/background/thumbnail.h"
 #include "test_jpeg.h"
 #include "test_tiff.h"
 

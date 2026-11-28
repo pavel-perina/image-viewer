@@ -5,7 +5,7 @@
 #include <QVariantMap>
 #include <QtQml/qqmlregistration.h>
 #include <optional>
-#include "core/palette.h"
+#include "core/util/palette.h"
 
 class QQmlEngine;
 class QJSEngine;

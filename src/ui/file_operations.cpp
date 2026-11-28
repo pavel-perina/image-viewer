@@ -15,11 +15,11 @@
 #include <type_traits>
 #include <variant>
 
-#include "core/image_writer.h"
-#include "core/jpeg_transform.h"
-#include "core/save_image.h"
+#include "core/save/image_writer.h"
+#include "core/save/jpeg_transform.h"
+#include "core/save/save_image.h"
 #ifdef IV_HAVE_JXL
-#include "core/jxl_transcode.h"
+#include "core/save/jxl_transcode.h"
 #endif
 
 namespace iv {

@@ -7,7 +7,7 @@
 
 #include <gtest/gtest.h>
 
-#include "core/shapes.h"
+#include "core/edit/shapes.h"
 
 using namespace iv;
 

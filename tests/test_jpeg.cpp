@@ -10,7 +10,7 @@
 
 #include <jpeglib.h>
 
-#include "core/xmp.h"
+#include "core/metadata/xmp.h"
 
 namespace iv::test {
 

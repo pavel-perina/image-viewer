@@ -5,8 +5,8 @@
 #include <utility>
 #include <vector>
 
-#include "core/byte_reader.h"
-#include "core/decompress.h"
+#include "core/formats/legacy/byte_reader.h"
+#include "core/formats/legacy/decompress.h"
 #include "test_lzw.h"
 
 using namespace iv;

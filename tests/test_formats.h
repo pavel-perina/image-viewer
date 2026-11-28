@@ -15,9 +15,9 @@
 #include <string>
 #include <vector>
 
-#include "core/image_details.h"
-#include "core/image_ops.h"
-#include "core/image_source.h"
+#include "core/metadata/image_details.h"
+#include "core/edit/image_ops.h"
+#include "core/model/image_source.h"
 #include "test_jpeg.h"
 
 namespace iv::test::formats {

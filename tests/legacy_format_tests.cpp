@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-#include "core/image_source.h"
+#include "core/model/image_source.h"
 #include "test_formats.h"
 #include "test_lzw.h"
 

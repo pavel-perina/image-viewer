@@ -4,7 +4,7 @@
 #include <QRect>
 #include <QtQml/qqmlregistration.h>
 
-#include "core/crop.h"
+#include "core/edit/crop.h"
 #include "ui/image_overlay.h"
 
 namespace iv {

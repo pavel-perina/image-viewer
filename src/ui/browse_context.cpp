@@ -16,8 +16,8 @@
 #include <string_view>
 #include <vector>
 
-#include "core/image_details.h"
-#include "core/thumbnail.h"
+#include "core/metadata/image_details.h"
+#include "core/background/thumbnail.h"
 #include "ui/color_settings.h"
 #include "kit/search/fuzzy_marks.h"
 #include "ui/hidden_folders.h"

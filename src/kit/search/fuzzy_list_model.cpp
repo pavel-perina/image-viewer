@@ -4,7 +4,7 @@
 #include <string_view>
 #include <vector>
 
-#include "core/fuzzy_match.h"
+#include "core/util/fuzzy_match.h"
 #include "kit/search/fuzzy_marks.h"
 
 namespace iv {

@@ -5,8 +5,8 @@
 
 #include <gtest/gtest.h>
 
-#include "core/image_ops.h"
-#include "core/perspective.h"
+#include "core/edit/image_ops.h"
+#include "core/edit/perspective.h"
 
 using namespace iv;
 

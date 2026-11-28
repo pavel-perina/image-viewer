@@ -5,7 +5,7 @@
 #include <QUrl>
 #include <QtQml/qqmlregistration.h>
 
-#include "core/color.h"
+#include "core/color/color.h"
 
 class QJSEngine;
 class QQmlEngine;

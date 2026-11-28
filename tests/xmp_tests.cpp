@@ -4,7 +4,7 @@
 
 #include <gtest/gtest.h>
 
-#include "core/xmp.h"
+#include "core/metadata/xmp.h"
 
 namespace iv {
 namespace {

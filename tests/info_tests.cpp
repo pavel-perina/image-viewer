@@ -13,10 +13,10 @@
 #include <string>
 #include <vector>
 
-#include "core/exif.h"
-#include "core/histogram.h"
-#include "core/image_details.h"
-#include "core/image_source.h"
+#include "core/metadata/exif.h"
+#include "core/color/histogram.h"
+#include "core/metadata/image_details.h"
+#include "core/model/image_source.h"
 #include "test_exif.h"
 #include "test_jpeg.h"
 #include "test_tiff.h"

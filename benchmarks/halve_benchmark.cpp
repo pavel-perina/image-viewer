@@ -12,8 +12,8 @@
 
 #include <benchmark/benchmark.h>
 
-#include "core/image_ops.h"
-#include "core/image_source.h"
+#include "core/edit/image_ops.h"
+#include "core/model/image_source.h"
 
 namespace iv {
 namespace {

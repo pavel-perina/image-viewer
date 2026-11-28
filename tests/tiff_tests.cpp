@@ -23,10 +23,10 @@
 #include <thread>
 #include <vector>
 
-#include "core/image_ops.h"
-#include "core/image_source.h"
-#include "core/thumbnail.h"
-#include "core/thumbnail_cache.h"
+#include "core/edit/image_ops.h"
+#include "core/model/image_source.h"
+#include "core/background/thumbnail.h"
+#include "core/background/thumbnail_cache.h"
 #include "test_jpeg.h"
 #include "test_tiff.h"
 

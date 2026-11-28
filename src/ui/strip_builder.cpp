@@ -8,14 +8,14 @@
 #include <optional>
 #include <vector>
 
-#include "core/canvas.h"
-#include "core/geometry.h"
-#include "core/image_source.h"
-#include "core/save_image.h"
-#include "core/strip_layout.h"
-#include "core/thumbnail.h"
-#include "core/whole_image_source.h"
-#include "core/work_queue.h"
+#include "core/model/canvas.h"
+#include "core/model/geometry.h"
+#include "core/model/image_source.h"
+#include "core/save/save_image.h"
+#include "core/model/strip_layout.h"
+#include "core/background/thumbnail.h"
+#include "core/model/whole_image_source.h"
+#include "core/background/work_queue.h"
 #include "ui/edited_image.h"
 #include "ui/file_operations.h"
 #include "ui/thumbnail_provider.h"

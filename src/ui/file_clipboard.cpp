@@ -13,7 +13,7 @@
 
 #include <cstring>
 
-#include "core/thumbnail.h"
+#include "core/background/thumbnail.h"
 #include "ui/qimage_bridge.h"
 
 namespace iv {

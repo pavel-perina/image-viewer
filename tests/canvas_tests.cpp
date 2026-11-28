@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <cstring>
 
-#include "core/canvas.h"
+#include "core/model/canvas.h"
 
 using namespace iv;
 

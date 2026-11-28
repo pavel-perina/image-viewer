@@ -1,6 +1,6 @@
 #include "ui_test_support.h"
 
-#include "core/image_source.h"
+#include "core/model/image_source.h"
 #include "ui/edited_image.h"
 #include "ui/strip_builder.h"
 

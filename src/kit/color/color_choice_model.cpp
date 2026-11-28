@@ -5,8 +5,8 @@
 #include <algorithm>
 #include <cmath>
 
-#include "core/color_choice.h"
-#include "core/palette.h"
+#include "core/util/color_choice.h"
+#include "core/util/palette.h"
 
 namespace iv {
 

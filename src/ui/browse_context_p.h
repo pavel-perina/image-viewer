@@ -13,7 +13,7 @@
 #include <functional>
 #include <vector>
 
-#include "core/work_queue.h"
+#include "core/background/work_queue.h"
 #include "ui/browse_context.h"
 #include "ui/file_job_runner.h"
 #include "ui/file_list_model.h"

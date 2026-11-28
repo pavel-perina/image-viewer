@@ -12,16 +12,16 @@
 #include <thread>
 #include <vector>
 
-#include "core/exif.h"
-#include "core/geometry.h"
-#include "core/image_buffer.h"
-#include "core/image_source.h"
-#include "core/jpeg_source.h"
-#include "core/libraries.h"
-#include "core/overview_source.h"
-#include "core/thumbnail.h"
-#include "core/viewport.h"
-#include "core/work_queue.h"
+#include "core/metadata/exif.h"
+#include "core/model/geometry.h"
+#include "core/model/image_buffer.h"
+#include "core/model/image_source.h"
+#include "core/formats/jpeg_source.h"
+#include "core/formats/libraries.h"
+#include "core/model/overview_source.h"
+#include "core/background/thumbnail.h"
+#include "core/model/viewport.h"
+#include "core/background/work_queue.h"
 #include "test_jpeg.h"
 
 using namespace iv;

@@ -6,11 +6,11 @@
 
 #include <gtest/gtest.h>
 
-#include "core/document.h"
-#include "core/image_writer.h"
-#include "core/jpeg_source.h"
-#include "core/save_image.h"
-#include "core/whole_image_source.h"
+#include "core/edit/document.h"
+#include "core/save/image_writer.h"
+#include "core/formats/jpeg_source.h"
+#include "core/save/save_image.h"
+#include "core/model/whole_image_source.h"
 #include "test_jpeg.h"
 
 using namespace iv;

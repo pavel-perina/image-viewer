@@ -6,7 +6,7 @@
 #include <functional>
 #include <stop_token>
 
-#include "core/work_queue.h"
+#include "core/background/work_queue.h"
 #include "ui/file_operations.h"
 
 namespace iv {

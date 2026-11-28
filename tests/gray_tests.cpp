@@ -11,11 +11,11 @@
 
 #include <gtest/gtest.h>
 
-#include "core/histogram.h"
-#include "core/image_ops.h"
-#include "core/image_source.h"
-#include "core/image_writer.h"
-#include "core/pixel_probe.h"
+#include "core/color/histogram.h"
+#include "core/edit/image_ops.h"
+#include "core/model/image_source.h"
+#include "core/save/image_writer.h"
+#include "core/color/pixel_probe.h"
 
 using namespace iv;
 

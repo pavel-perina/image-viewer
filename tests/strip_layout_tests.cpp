@@ -2,7 +2,7 @@
 
 #include <array>
 
-#include "core/strip_layout.h"
+#include "core/model/strip_layout.h"
 
 using namespace iv;
 

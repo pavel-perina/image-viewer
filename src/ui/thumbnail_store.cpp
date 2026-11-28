@@ -8,8 +8,8 @@
 #include <stop_token>
 #include <utility>
 
-#include "core/thumbnail_cache.h"
-#include "core/work_queue.h"
+#include "core/background/thumbnail_cache.h"
+#include "core/background/work_queue.h"
 #include "ui/thumbnail_provider.h"
 
 namespace iv {

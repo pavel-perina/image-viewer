@@ -7,7 +7,7 @@
 
 #include <gtest/gtest.h>
 
-#include "core/image_layer.h"
+#include "core/edit/image_layer.h"
 
 using namespace iv;
 

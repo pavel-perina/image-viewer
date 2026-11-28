@@ -7,12 +7,12 @@
 #include <gtest/gtest.h>
 #include <lcms2.h>
 
-#include "core/exif.h"
-#include "core/file_io.h"
-#include "core/geometry.h"
-#include "core/jpeg_transform.h"
+#include "core/metadata/exif.h"
+#include "core/save/file_io.h"
+#include "core/model/geometry.h"
+#include "core/save/jpeg_transform.h"
 #ifdef IV_HAVE_JXL
-#include "core/jxl_transcode.h"
+#include "core/save/jxl_transcode.h"
 #endif
 #include "test_exif.h"
 #include "test_jpeg.h"

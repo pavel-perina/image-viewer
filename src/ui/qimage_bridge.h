@@ -2,7 +2,7 @@
 
 #include <QImage>
 
-#include "core/image_buffer.h"
+#include "core/model/image_buffer.h"
 
 namespace iv {
 

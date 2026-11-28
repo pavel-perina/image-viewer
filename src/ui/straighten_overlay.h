@@ -6,7 +6,7 @@
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
 
-#include "core/perspective.h"
+#include "core/edit/perspective.h"
 #include "ui/image_overlay.h"
 
 namespace iv {

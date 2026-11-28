@@ -4,7 +4,7 @@
 #include <QGuiApplication>
 #include <QJSEngine>
 
-#include "core/palette.h"
+#include "core/util/palette.h"
 
 namespace iv {
 

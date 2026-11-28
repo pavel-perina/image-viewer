@@ -6,7 +6,7 @@
 #include <QStringList>
 #include <QtQml/qqmlregistration.h>
 
-#include "core/work_queue.h"
+#include "core/background/work_queue.h"
 
 namespace iv {
 

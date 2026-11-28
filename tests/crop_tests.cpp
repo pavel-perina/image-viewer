@@ -3,7 +3,7 @@
 
 #include <gtest/gtest.h>
 
-#include "core/crop.h"
+#include "core/edit/crop.h"
 
 using namespace iv;
 

@@ -8,11 +8,11 @@
 #include <gtest/gtest.h>
 #include <tiffio.h>
 
-#include "core/color.h"
-#include "core/image_source.h"
-#include "core/oklab.h"
-#include "core/pixel_probe.h"
-#include "core/whole_image_source.h"
+#include "core/color/color.h"
+#include "core/model/image_source.h"
+#include "core/color/oklab.h"
+#include "core/color/pixel_probe.h"
+#include "core/model/whole_image_source.h"
 #include "test_tiff.h"
 
 using namespace iv;

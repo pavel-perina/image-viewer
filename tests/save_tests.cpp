@@ -10,11 +10,11 @@
 
 #include <gtest/gtest.h>
 
-#include "core/color.h"
-#include "core/exif.h"
-#include "core/image_ops.h"
-#include "core/image_source.h"
-#include "core/save_image.h"
+#include "core/color/color.h"
+#include "core/metadata/exif.h"
+#include "core/edit/image_ops.h"
+#include "core/model/image_source.h"
+#include "core/save/save_image.h"
 #include "test_exif.h"
 #include "test_jpeg.h"
 #include "test_tiff.h"

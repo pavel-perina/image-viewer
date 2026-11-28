@@ -1,7 +1,7 @@
 #include "ui_test_support.h"
 
-#include "core/oklab.h"
-#include "core/white_balance.h"
+#include "core/color/oklab.h"
+#include "core/color/white_balance.h"
 #include "ui/color_table_list.h"
 #include "ui/preferences.h"
 #include "kit/controls/slider_scale.h"

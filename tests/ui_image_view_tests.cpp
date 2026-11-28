@@ -1,6 +1,6 @@
 #include "ui_test_support.h"
 
-#include "core/viewport.h"
+#include "core/model/viewport.h"
 
 TEST(ImageView, RendersTheImageFittedAndCentred) {
     QTemporaryDir dir;

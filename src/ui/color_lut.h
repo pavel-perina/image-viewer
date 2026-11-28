@@ -5,7 +5,7 @@
 #include <QSGTextureProvider>
 #include <QtQml/qqmlregistration.h>
 
-#include "core/color_edit.h"
+#include "core/color/color_edit.h"
 
 namespace iv {
 

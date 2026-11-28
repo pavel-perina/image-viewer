@@ -11,7 +11,7 @@
 #include "ui/preference_bindings.h"
 #include "ui/settings_draft.h"
 #include "ui/thumbnail_store.h"
-#include "core/thumbnail_cache.h"
+#include "core/background/thumbnail_cache.h"
 
 namespace {
 struct AppearanceFixture : testing::Test {

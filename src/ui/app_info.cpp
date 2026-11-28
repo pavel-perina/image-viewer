@@ -10,7 +10,7 @@
 #include <QSvgRenderer>
 #include <QVariantMap>
 
-#include "core/libraries.h"
+#include "core/formats/libraries.h"
 
 namespace iv {
 

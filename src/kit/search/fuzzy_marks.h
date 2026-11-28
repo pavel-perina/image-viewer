@@ -5,7 +5,7 @@
 
 #include <vector>
 
-#include "core/fuzzy_match.h"
+#include "core/util/fuzzy_match.h"
 
 namespace iv {
 
