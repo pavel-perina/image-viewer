@@ -520,6 +520,55 @@ TEST_F(SettingsWindowFixture, ViewingAndThumbnailsRetainEditsAcrossPagesAndApply
 
 // Cancelling the profile chooser must not select an empty custom profile or write
 // preferences. A chosen valid profile is staged, then installed only after Apply.
+// Why: the preview of the thumbnail size was a fixed box whatever the size, and so told
+// nothing. Input: the Thumbnails page at 200 and then 400, in a window too narrow for the
+// larger. Truth: each cell is the browser's own size for that thumbnail size (the grid's
+// cellWidth and cellHeight, as in ThumbnailSizeReflowsTheBrowser...), a wide and a tall picture
+// fill their box along one side, and cells that do not fit are made smaller and say so. Set
+// IV_SETTINGS_PREVIEW_PNG to a file name to look at it.
+TEST_F(SettingsWindowFixture, ThePreviewShowsThumbnailsAtTheChosenSize) {
+    start();
+    ASSERT_TRUE(window);
+    window->resize(760, 560);
+    section(2);
+    auto* model = root->findChild<iv::SettingsDraft*>("settingsDraft");
+    ASSERT_TRUE(model);
+    auto* preview = item("thumbnailPreview");
+    auto* cells = item("thumbnailPreviewCells");
+    auto* note = item("thumbnailPreviewNote");
+    ASSERT_TRUE(preview && cells && note);
+    const auto check = [&](QSize size) {
+        SCOPED_TRACE(testing::Message() << size.width() << "x" << size.height());
+        model->setThumbnailSize(size);
+        ASSERT_TRUE(waitUntil([&] { return !grabIfShown(*window).isNull(); }));
+        // Made by a Repeater, so found in the item tree rather than among the objects' children.
+        QList<QQuickItem*> pictures;
+        for (QQuickItem* cell : cells->childItems()) {
+            for (QQuickItem* inside : cell->childItems()) {
+                if (inside->objectName() == QLatin1String("previewPicture")) pictures.append(inside);
+            }
+        }
+        ASSERT_EQ(pictures.size(), 2);
+        for (QQuickItem* picture : pictures) {
+            QQuickItem* cell = picture->parentItem();
+            EXPECT_EQ(cell->width(), size.width() + 16);
+            EXPECT_EQ(cell->height(), size.height() + 36);
+            const bool wide = picture->width() > picture->height();
+            EXPECT_EQ(wide ? picture->width() : picture->height(), wide ? size.width() : size.height());
+            EXPECT_NEAR(wide ? picture->width() / picture->height() : picture->height() / picture->width(), 1.5, 0.02);
+        }
+        const qreal scale = cells->scale();
+        EXPECT_LE(cells->width() * scale, preview->width());
+        const QString text = note->property("text").toString();
+        EXPECT_EQ(text.contains(QLatin1Char('%')), scale < 1) << text.toStdString();
+    };
+    check(QSize(200, 200));
+    EXPECT_EQ(cells->scale(), 1.0) << "two 200 cells fit a 760 window's page";
+    check(QSize(400, 400));
+    EXPECT_LT(cells->scale(), 1.0) << "two 400 cells do not";
+    capture("IV_SETTINGS_PREVIEW_PNG");
+}
+
 TEST_F(SettingsWindowFixture, ProfileChooserIsOwnedBySettingsAndCancelPreservesTheChoice) {
     start();
     ASSERT_TRUE(window);

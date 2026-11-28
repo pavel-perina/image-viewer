@@ -54,6 +54,10 @@ Choices made while implementing `architecture.md` and `main-window.md`.
   left; 160 is near it, and round.) Sizes saved before stay valid and are shown as they are.
   Images keep their aspect ratio. The browser adds padding/caption space and preserves selection, current image
   and pane focus when its grid reflows. The strip builder keeps its own compact layout.
+* Settings previews the size with two cells as the browser draws them, a wide and a tall
+  stand-in picture, so that the size can be judged. Cells too wide for the page are scaled down
+  and the page says by how much. The cell's padding and the room for the name are in `Theme`
+  (`thumbnailPadding`, `thumbnailNameHeight`), so the grid and the preview cannot drift apart.
 * Keep disk thumbnails keyed by longest edge; fit returned images into both requested
   bounds on the worker, without upscaling. Rectangles with the same longest edge can
   share cached source pixels; neither a size change nor a theme change clears the cache.

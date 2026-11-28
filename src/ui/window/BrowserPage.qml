@@ -181,8 +181,8 @@ SplitView {
                 anchors.fill: parent
                 anchors.margins: Theme.paneInset
                 clip: true
-                cellWidth: Preferences.thumbnailSize.width + 16
-                cellHeight: Preferences.thumbnailSize.height + 36
+                cellWidth: Preferences.thumbnailSize.width + 2 * Theme.thumbnailPadding
+                cellHeight: Preferences.thumbnailSize.height + Theme.thumbnailPadding + Theme.thumbnailNameHeight
                 function keepCurrentVisible() {
                     Qt.callLater(() => positionViewAtIndex(currentIndex, GridView.Contain))
                 }

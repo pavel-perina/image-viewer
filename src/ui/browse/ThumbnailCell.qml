@@ -4,6 +4,8 @@ import ImageViewer
 
 // What one picture looks like in a grid or list of thumbnails: the thumbnail, its name under
 // it, and the highlight when it is chosen. Whoever uses it adds taps and drags as children.
+// For a thumbnail size w × h, the cell is w + 2 × Theme.thumbnailPadding wide and
+// h + Theme.thumbnailPadding + Theme.thumbnailNameHeight high.
 Item {
     id: cell
 
@@ -15,6 +17,8 @@ Item {
     property bool keysHere: true  // the list has the keys; paler highlight while not
     // The thumbnail, for whoever wants a picture of it, such as a drag.
     readonly property alias thumbnailImage: thumbnailImage
+    // Where the thumbnail is fitted, centred.
+    readonly property alias pictureArea: thumbnailArea
 
     SelectionBackground {
         anchors.fill: parent
@@ -38,8 +42,8 @@ Item {
     Item {
         id: thumbnailArea
         anchors.fill: parent
-        anchors.margins: 8
-        anchors.bottomMargin: 28
+        anchors.margins: Theme.thumbnailPadding
+        anchors.bottomMargin: Theme.thumbnailNameHeight
 
         // Made at the size it is shown, one pixel for one, so nothing filters it again.
         // Centring rounds to whole pixels, which keeps that exact.
@@ -49,7 +53,8 @@ Item {
             anchors.centerIn: parent
             asynchronous: true
             // From the cell, as the area has no size yet when this starts loading.
-            sourceSize: Qt.size(Math.max(1, cell.width - 16), Math.max(1, cell.height - 36))
+            sourceSize: Qt.size(Math.max(1, cell.width - 2 * Theme.thumbnailPadding),
+                                Math.max(1, cell.height - Theme.thumbnailPadding - Theme.thumbnailNameHeight))
             source: cell.thumbnail
         }
     }

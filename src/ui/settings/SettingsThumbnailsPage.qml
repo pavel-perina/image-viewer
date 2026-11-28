@@ -51,34 +51,67 @@ SettingsPage {
             font.pointSize: Theme.smallSize
             wrapMode: Text.WordWrap
         }
+        // Two cells as the browser draws them at the chosen size, a wide and a tall picture,
+        // made smaller only when they do not fit the page, and then said so.
         ListFrame {
+            id: preview
+            objectName: "thumbnailPreview"
             Layout.fillWidth: true
-            implicitHeight: 112
-            RowLayout {
-                anchors.fill: parent
-                anchors.margins: Theme.panelMargin
-                spacing: Theme.panelSpacing * 2
-                Rectangle {
-                    Layout.preferredWidth: 104
-                    Layout.preferredHeight: 80
-                    radius: Theme.controlRadius
-                    color: Theme.thumbnailSelection
-                    border.color: Theme.selectionEdge
-                    ThemedIcon {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        y: Theme.panelSpacing
-                        width: 56; height: 40
-                        name: "view-image"
-                        ink: Theme.textMuted
+            implicitHeight: cells.height * cells.scale + note.implicitHeight + 3 * Theme.panelMargin
+
+            readonly property size picture: page.draft.thumbnailSize
+            readonly property real fit: Math.min(1, (width - 2 * Theme.panelMargin) / cells.width)
+
+            Row {
+                id: cells
+                objectName: "thumbnailPreviewCells"
+                x: Theme.panelMargin
+                y: Theme.panelMargin
+                spacing: Theme.panelSpacing
+                scale: preview.fit
+                transformOrigin: Item.TopLeft
+
+                Repeater {
+                    model: [{name: "landscape.jpg", aspect: 3 / 2}, {name: "portrait.jpg", aspect: 2 / 3}]
+                    ThumbnailCell {
+                        id: cell
+                        required property var modelData
+                        width: preview.picture.width + 2 * Theme.thumbnailPadding
+                        height: preview.picture.height + Theme.thumbnailPadding + Theme.thumbnailNameHeight
+                        name: modelData.name
+                        // A stand-in picture, fitted as a thumbnail is.
+                        Rectangle {
+                            objectName: "previewPicture"
+                            readonly property real boxWidth: cell.pictureArea.width
+                            readonly property real boxHeight: cell.pictureArea.height
+                            readonly property bool wide: cell.modelData.aspect > boxWidth / boxHeight
+                            width: Math.round(wide ? boxWidth : boxHeight * cell.modelData.aspect)
+                            height: Math.round(wide ? boxWidth / cell.modelData.aspect : boxHeight)
+                            x: cell.pictureArea.x + Math.round((boxWidth - width) / 2)
+                            y: cell.pictureArea.y + Math.round((boxHeight - height) / 2)
+                            color: Theme.raised
+                            border.color: Theme.paneFrame
+                            ThemedIcon {
+                                anchors.centerIn: parent
+                                width: Theme.toolIconSize; height: Theme.toolIconSize
+                                name: "view-image"
+                                ink: Theme.textMuted
+                            }
+                        }
                     }
-                    Label { anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: Theme.panelSpacing; text: "sample.jpg" }
                 }
-                Label {
-                    Layout.fillWidth: true
-                    text: "Aspect ratio is preserved.\nLarger sizes also suit high-DPI displays."
-                    color: Theme.textMuted
-                    wrapMode: Text.WordWrap
-                }
+            }
+            Label {
+                id: note
+                objectName: "thumbnailPreviewNote"
+                x: Theme.panelMargin
+                y: cells.y + cells.height * cells.scale + Theme.panelMargin
+                width: preview.width - 2 * Theme.panelMargin
+                text: preview.fit < 1 ? "Shown at " + Math.round(preview.fit * 100) + " %; the browser draws them at full size."
+                                      : "Shown at the size the browser draws them."
+                color: Theme.textMuted
+                font.pointSize: Theme.smallSize
+                wrapMode: Text.WordWrap
             }
         }
         RowLayout {
