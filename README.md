@@ -88,17 +88,23 @@ Every edit can be undone and redone, and leaving an edited picture asks first.
 * Repack a JPEG as JPEG XL, typically a fifth smaller, with a byte-for-byte check that the original JPEG
   can be restored from it.
 
-### Capture time
+### Capture time and location
 
-Fixes the time photos were taken, for many files at once, without touching the picture: JPEG,
-PNG, TIFF, WebP and JPEG XL. Each file shows its time before and after, and the files that could
-not be changed are reported and left selected.
+Fixes the time photos were taken and adds where, for many files at once, without touching the
+picture: JPEG, PNG, TIFF, WebP and JPEG XL. Each file shows its thumbnail and its time or place
+before and after, and the files that could not be changed are reported and left selected.
 
 * **Set the zone, keep the camera's time:** the clock was right but its zone missing or wrong.
 * **Convert to a zone, keep the moment:** the clock showed home time on a trip.
 * **Fix drift:** the clock was off; add or take away seconds, the same for every photo.
-* **Add the location from GPX tracks:** each photo is placed on the recording by its time;
-  photos off the track, or with a position already, are left as they are.
+* **Add the location from GPX tracks:** each photo is placed on one or more recordings by its
+  time, in the camera's zone and corrected by the seconds its clock was off. The track's
+  shape beside the list shows whether the photos fall along the walk; a photo off the track
+  says how far before or after it lies, which gives away a wrong zone. Photos with a
+  position keep it unless told otherwise, and each new one opens in a choice of maps.
+* **Remove the location, or all metadata,** before a photo is shared.
+
+![Add Location from GPX: photos with their times and places beside the shape of the walk](doc/images/geotagging.webp)
 
 ### Saving
 
