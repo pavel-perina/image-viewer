@@ -487,8 +487,14 @@ ApplicationWindow {
         visible: window.visibility !== Window.FullScreen
 
         AppMenu {
+            objectName: "mainFileMenu"
             title: "&File"
             AppMenuItem { action: openAction }
+            AppMenuItem {
+                objectName: "openWithFileItem"
+                action: fileActions.openWithAction
+                visible: fileActions.openWithAvailable
+            }
             AppMenuItem { action: fileActions.saveAction }
             AppMenuItem { action: fileActions.saveAsAction }
             MenuSeparator {}

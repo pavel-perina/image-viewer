@@ -32,6 +32,7 @@ qt_add_library(iv_ui STATIC
     browse/file_list_model.h
     files/file_operations.cpp
     files/file_operations.h
+    files/open_with.h
     browse/folder_listing.cpp
     browse/folder_listing.h
     browse/folder_lists.cpp
@@ -173,3 +174,11 @@ target_link_libraries(iv_ui
     PUBLIC Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick iv_kit
     PRIVATE iv_core Qt6::Svg  # Svg for the program's own icon, in AppInfo
 )
+
+if(WIN32)
+    target_sources(iv_ui PRIVATE files/open_with_windows.cpp)
+    target_link_libraries(iv_ui PRIVATE shell32)
+else()
+    target_sources(iv_ui PRIVATE files/open_with_linux_xdg.cpp)
+    target_link_libraries(iv_ui PRIVATE Qt6::DBus)
+endif()

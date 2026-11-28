@@ -20,6 +20,12 @@ int main(int argc, char** argv) {
     qputenv("XDG_CONFIG_HOME", (settingsFolder.path() + QStringLiteral("/config")).toLocal8Bit());
     qputenv("XDG_CACHE_HOME", (settingsFolder.path() + QStringLiteral("/cache")).toLocal8Bit());
     QDir().mkpath(settingsFolder.path() + QStringLiteral("/share"));  // Trash is left for Qt to make
+#ifdef Q_OS_LINUX
+    // Only the portal integration test gets a bus, and it runs inside dbus-run-session.
+    if (!qEnvironmentVariableIsSet("IV_TEST_PRIVATE_PORTAL_BUS")) {
+        qputenv("DBUS_SESSION_BUS_ADDRESS", "disabled:");
+    }
+#endif
     QGuiApplication app(argc, argv);
     // The program's own style, whatever QT_QUICK_CONTROLS_STYLE says, so that the tests see
     // the controls as people do.

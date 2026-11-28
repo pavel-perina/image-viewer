@@ -90,7 +90,8 @@ reused is kept so by a list and a test" in `doc/design/decisions.md`.
   (what the file menus do), `AboutDialog`, `JpegMenu`, `Screens`, `ViewSettings`; `app_info`,
   `display_output` (the window's bits per channel, 10 when asked for, and whether the last
   pass dithers), `program_font`, `key_hold`.
-* **`files`:** `file_operations`, `file_job_runner`, `file_clipboard`, `strip_builder`; QML
+* **`files`:** `file_operations`, `file_job_runner`, `file_clipboard`, `strip_builder`,
+  `open_with` (system application chooser, with Windows Shell and Linux XDG portal implementations); QML
   `SaveOptionsDialog`, `ResizeDialog`, `FrameDialog`, `ThumbnailCacheDialogs`,
   `StripBuilderDialog`.
 * **`settings`:** `preferences` (typed, application-wide user choices and their persistence;

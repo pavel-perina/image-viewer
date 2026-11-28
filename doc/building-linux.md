@@ -3,9 +3,12 @@
 ## With the system's libraries
 
 Day-to-day builds use the distribution's `-devel` packages. It needs a C++23 compiler, CMake
-3.28+, Qt 6.8+ (Quick, QuickControls2, ShaderTools, Svg), libjpeg-turbo, libtiff, libpng,
+3.28+, Qt 6.8+ (Quick, QuickControls2, ShaderTools, Svg, D-Bus), libjpeg-turbo, libtiff, libpng,
 SQLite, LittleCMS 2 and, for the tests, GoogleTest. libwebp, libavif and libjxl are optional,
 and each adds its format.
+
+Open With uses the host's XDG Desktop Portal and its AppChooser backend. The integration test
+uses a private bus and is available when CMake finds `dbus-run-session`.
 
 openSUSE:
 

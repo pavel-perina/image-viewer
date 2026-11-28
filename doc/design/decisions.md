@@ -1891,3 +1891,15 @@ The About dialog shows `git describe --tags --dirty --always` and the time of th
 * QML files in subfolders of one module keep their type names, and nothing loads QML by path.
   Qt's generated type registrations include each header by its name alone, so each library
   lists every folder holding a QML type as a private include folder.
+
+## Open With uses the system application chooser
+
+* File and the image context menu share one action for a single image. The existing unsaved
+  changes prompt runs before passing the on-disk file to an app that may edit it.
+* Windows uses the Shell chooser. Linux calls the OpenURI portal through Qt D-Bus. The
+  desktop supplies the choices and launches the selected app. Separate source files keep the
+  Shell and D-Bus dependencies in their respective builds.
+* On Linux the action starts hidden. The app checks for OpenURI version 3 or newer, which
+  supports requesting the chooser, and checks again when the portal service changes owners.
+  The host supplies the AppChooser backend for both native and AppImage builds. The request
+  uses an X11 parent window ID when available. Wayland uses the permitted empty parent.

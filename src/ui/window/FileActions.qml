@@ -44,6 +44,8 @@ Item {
     readonly property alias moveToAction: moveToAction
     readonly property alias newFolderAction: newFolderAction
     readonly property alias openFolderAction: openFolderAction
+    readonly property alias openWithAction: openWithAction
+    readonly property bool openWithAvailable: openWith.available
     readonly property alias copyAction: copyAction
     readonly property alias cutAction: cutAction
     readonly property alias pasteAction: pasteAction
@@ -306,6 +308,22 @@ Item {
         enabled: root.context.directory !== ""
         onTriggered: Qt.openUrlExternally(root.context.urlFromPath(root.context.directory))
     }
+    OpenWith {
+        id: openWith
+        onFailed: (message) => {
+            openWithProblem.text = message
+            openWithProblem.open()
+        }
+    }
+    Action {
+        id: openWithAction
+        text: "Open &With..."
+        enabled: openWith.available && !openWith.busy && root.idle && root.targetPaths.length === 1
+        onTriggered: {
+            const path = root.targetPaths[0]
+            root.guard(() => openWith.choose(path, root.Window.window))
+        }
+    }
     Action {
         id: copyAction
         text: "&Copy"
@@ -430,6 +448,7 @@ Item {
 
     AppMenu {
         id: fileMenu
+        objectName: "imageContextMenu"
         parent: Overlay.overlay
         AppMenuItem { action: cutAction }
         AppMenuItem { action: copyAction }
@@ -442,6 +461,11 @@ Item {
         MenuSeparator {}
         AppMenuItem { action: saveAction }
         AppMenuItem { action: saveAsAction }
+        AppMenuItem {
+            objectName: "openWithContextItem"
+            action: openWithAction
+            visible: root.openWithAvailable
+        }
         JpegMenu { actions: root; enabled: root.idle && root.jpegTargets }
         MenuSeparator {}
         AppMenu {
@@ -681,6 +705,14 @@ Item {
             }
         ]
         onAccepted: root.context.convertToJxl(paths, Preferences.trashAfterJxl)
+    }
+
+    MessageBox {
+        id: openWithProblem
+        objectName: "openWithProblem"
+        kind: "error"
+        title: "Open With"
+        standardButtons: Dialog.Ok
     }
 
     MessageBox {

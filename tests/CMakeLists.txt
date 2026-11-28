@@ -92,12 +92,24 @@ target_link_libraries(iv_ui_tests PRIVATE iv_ui iv_uiplugin iv_kit iv_kitplugin 
 # Every UI test file includes the same Qt Quick and GoogleTest headers, which take most of the time.
 target_include_directories(iv_ui_tests PRIVATE support)
 target_precompile_headers(iv_ui_tests PRIVATE support/ui_test_support.h)
+if(NOT WIN32)
+    find_program(IV_DBUS_RUN_SESSION dbus-run-session)
+    if(IV_DBUS_RUN_SESSION)
+        target_sources(iv_ui_tests PRIVATE ui/ui_open_with_tests.cpp)
+        target_link_libraries(iv_ui_tests PRIVATE Qt6::DBus)
+        add_test(NAME OpenWith.UsesThePickerOnlyWhenTheSessionSupportsIt
+            COMMAND ${IV_DBUS_RUN_SESSION} -- $<TARGET_FILE:iv_ui_tests>
+                    --gtest_filter=OpenWith.UsesThePickerOnlyWhenTheSessionSupportsIt)
+        set_tests_properties(OpenWith.UsesThePickerOnlyWhenTheSessionSupportsIt PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;IV_TEST_PRIVATE_PORTAL_BUS=1")
+    endif()
+endif()
 # The directory tree shows the system's temporary folder, where tests running at the same time make
 # their own, which moves the rows between finding one and clicking or dropping on it. So these run
 # alone, also as a drop on the wrong row would put files in another test's folder.
 set(IV_TREE_TESTS "BrowserPage.Tree*:BrowserPage.ClickingAFolder*:BrowserPage.DoubleClickingAFolder*:Drop.FilesOnAFolderOfTheTree*:Drop.NotOnTheFolder*")
 gtest_discover_tests(iv_ui_tests
-    TEST_FILTER "-${IV_TREE_TESTS}"
+    TEST_FILTER "-${IV_TREE_TESTS}:OpenWith.*"
     PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_QUICK_CONTROLS_STYLE=Fusion"
     DISCOVERY_MODE PRE_TEST
 )

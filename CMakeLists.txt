@@ -33,6 +33,9 @@ if(benchmark_FOUND)
 endif()
 
 find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2 ShaderTools Svg)
+if(NOT WIN32)
+    find_package(Qt6 6.8 REQUIRED COMPONENTS DBus)
+endif()
 qt_standard_project_setup(REQUIRES 6.8)
 
 add_subdirectory(src/kit)
