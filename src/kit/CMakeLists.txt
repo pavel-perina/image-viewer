@@ -1,6 +1,6 @@
 # The kit: controls, the palette and searching, for any Qt program. Library iv_kit, QML module
 # ImageViewerKit. It uses Qt, core's small helpers (util) and nothing of iv_ui, which the
-# build enforces, as this library does not link it; tests/source_tier_tests.cpp checks the rest.
+# build enforces, as this library does not link it; tests/core/source_tier_tests.cpp checks the rest.
 qt_add_library(iv_kit STATIC
     color/color_choice_model.cpp
     color/color_choice_model.h

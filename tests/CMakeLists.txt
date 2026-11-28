@@ -5,43 +5,45 @@ include(GoogleTest)
 
 # Links no Qt, so a Qt dependency creeping into core breaks this build.
 add_executable(iv_core_tests
-    color_tests.cpp
-    crop_tests.cpp
-    disk_gate_tests.cpp
-    document_tests.cpp
-    probe_tests.cpp
-    perspective_tests.cpp
-    gray_tests.cpp
-    color_edit_tests.cpp
-    white_balance_tests.cpp
-    core_tests.cpp
-    decompress_tests.cpp
-    format_tests.cpp
-    legacy_format_tests.cpp
-    info_tests.cpp
-    jpeg_transform_tests.cpp
-    writer_tests.cpp
-    xmp_tests.cpp
-    save_tests.cpp
-    shape_tests.cpp
-    layer_tests.cpp
-    coverage_tests.cpp
-    fuzzy_match_tests.cpp
-    palette_tests.cpp
-    font_families_tests.cpp
-    strip_layout_tests.cpp
-    canvas_tests.cpp
-    color_choice_tests.cpp
-    source_tier_tests.cpp
-    test_exif.cpp
-    test_exif.h
-    test_jpeg.cpp
-    test_jpeg.h
-    test_tiff.cpp
-    test_tiff.h
-    tiff_tests.cpp
+    core/color_tests.cpp
+    core/crop_tests.cpp
+    core/disk_gate_tests.cpp
+    core/document_tests.cpp
+    core/probe_tests.cpp
+    core/perspective_tests.cpp
+    core/gray_tests.cpp
+    core/color_edit_tests.cpp
+    core/white_balance_tests.cpp
+    core/core_tests.cpp
+    core/decompress_tests.cpp
+    core/format_tests.cpp
+    core/legacy_format_tests.cpp
+    core/info_tests.cpp
+    core/jpeg_transform_tests.cpp
+    core/writer_tests.cpp
+    core/xmp_tests.cpp
+    core/save_tests.cpp
+    core/shape_tests.cpp
+    core/layer_tests.cpp
+    core/coverage_tests.cpp
+    core/fuzzy_match_tests.cpp
+    core/palette_tests.cpp
+    core/font_families_tests.cpp
+    core/strip_layout_tests.cpp
+    core/canvas_tests.cpp
+    core/color_choice_tests.cpp
+    core/source_tier_tests.cpp
+    support/test_exif.cpp
+    support/test_exif.h
+    support/test_jpeg.cpp
+    support/test_jpeg.h
+    support/test_tiff.cpp
+    support/test_tiff.h
+    core/tiff_tests.cpp
 )
 set_target_properties(iv_core_tests PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+# The helpers that make test files, shared by both test programs, are included by their names.
+target_include_directories(iv_core_tests PRIVATE support)
 # For tests that compare the program with files of the repository, such as the installer's script.
 target_compile_definitions(iv_core_tests PRIVATE IV_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 find_package(SQLite3 REQUIRED)
@@ -67,31 +69,32 @@ gtest_discover_tests(iv_core_tests)
 
 find_package(Qt6 REQUIRED COMPONENTS Test)
 add_executable(iv_ui_tests
-    test_exif.cpp
-    test_exif.h
-    test_jpeg.cpp
-    test_jpeg.h
-    test_tiff.cpp
-    test_tiff.h
-    ui_test_support.h
-    ui_test_main.cpp
-    ui_browse_tests.cpp
-    ui_browser_page_tests.cpp
-    ui_image_view_tests.cpp
-    ui_annotate_tests.cpp
-    ui_search_combo_tests.cpp
-    ui_controls_tests.cpp
-    ui_edit_tests.cpp
-    ui_file_tests.cpp
-    ui_window_tests.cpp
-    ui_strip_tests.cpp
-    ui_color_tests.cpp
-    ui_preferences_tests.cpp
-    ui_settings_tests.cpp
+    support/test_exif.cpp
+    support/test_exif.h
+    support/test_jpeg.cpp
+    support/test_jpeg.h
+    support/test_tiff.cpp
+    support/test_tiff.h
+    support/ui_test_support.h
+    ui/ui_test_main.cpp
+    ui/ui_browse_tests.cpp
+    ui/ui_browser_page_tests.cpp
+    ui/ui_image_view_tests.cpp
+    ui/ui_annotate_tests.cpp
+    ui/ui_search_combo_tests.cpp
+    ui/ui_controls_tests.cpp
+    ui/ui_edit_tests.cpp
+    ui/ui_file_tests.cpp
+    ui/ui_window_tests.cpp
+    ui/ui_strip_tests.cpp
+    ui/ui_color_tests.cpp
+    ui/ui_preferences_tests.cpp
+    ui/ui_settings_tests.cpp
 )
 target_link_libraries(iv_ui_tests PRIVATE iv_ui iv_uiplugin iv_kit iv_kitplugin iv_style iv_styleplugin Qt6::QuickControls2 iv_core JPEG::JPEG TIFF::TIFF GTest::gtest Qt6::Gui Qt6::Quick Qt6::Test)
 # Every UI test file includes the same Qt Quick and GoogleTest headers, which take most of the time.
-target_precompile_headers(iv_ui_tests PRIVATE ui_test_support.h)
+target_include_directories(iv_ui_tests PRIVATE support)
+target_precompile_headers(iv_ui_tests PRIVATE support/ui_test_support.h)
 # The directory tree shows the system's temporary folder, where tests running at the same time make
 # their own, which moves the rows between finding one and clicking or dropping on it. So these run
 # alone, also as a drop on the wrong row would put files in another test's folder.
@@ -109,7 +112,7 @@ gtest_discover_tests(iv_ui_tests
 
 # The kit alone, as another program would use it: it links iv_kit and not iv_ui, so a part of
 # the kit that still needs the program shows here, where the program's tests would hide it.
-add_executable(iv_kit_tests kit_tests.cpp)
+add_executable(iv_kit_tests kit/kit_tests.cpp)
 target_link_libraries(iv_kit_tests PRIVATE iv_kit iv_kitplugin GTest::gtest Qt6::Gui Qt6::Quick)
 gtest_discover_tests(iv_kit_tests
     PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software"
