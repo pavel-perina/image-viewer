@@ -1903,3 +1903,6 @@ The About dialog shows `git describe --tags --dirty --always` and the time of th
   supports requesting the chooser, and checks again when the portal service changes owners.
   The host supplies the AppChooser backend for both native and AppImage builds. The request
   uses an X11 parent window ID when available. Wayland uses the permitted empty parent.
+* Both portal calls, the version check and OpenFile, wait 300 ms, not D-Bus's 25 seconds.
+  The portal answers them at once; the chooser itself comes later as a signal, which has no
+  limit. A portal that hangs would otherwise hold the item busy, or hidden, for 25 seconds.

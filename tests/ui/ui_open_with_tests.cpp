@@ -23,6 +23,7 @@ public:
     mutable int probes = 0;
     uint result = 1;
     bool asked = false;
+    bool silent = false;
     QByteArray openedBytes;
 
     uint version() const {
@@ -33,6 +34,10 @@ public:
 public slots:
     QDBusObjectPath OpenFile(const QString&, const QDBusUnixFileDescriptor& fd, const QVariantMap& options) {
         asked = options.value(QStringLiteral("ask")).toBool();
+        if (silent) {
+            setDelayedReply(true);  // and never reply: a portal that hangs
+            return {};
+        }
         QFile file;
         if (fd.isValid() && file.open(fd.fileDescriptor(), QIODevice::ReadOnly)) {
             openedBytes = file.readAll();
@@ -143,6 +148,21 @@ TEST(OpenWith, UsesThePickerOnlyWhenTheSessionSupportsIt) {
     EXPECT_FALSE(chooser->busy());
     auto* problem = fixture.action(QStringLiteral("openWithProblem"));
     ASSERT_NE(problem, nullptr);
+    ASSERT_TRUE(waitUntil([&] { return problem->property("opened").toBool(); }));
+    ASSERT_TRUE(QMetaObject::invokeMethod(problem, "close"));
+    ASSERT_TRUE(waitUntil([&] { return !problem->property("visible").toBool(); }));
+
+    // A portal that takes the call but never answers fails it within a moment, instead of
+    // leaving the chooser busy for the 25 seconds D-Bus waits by default.
+    portal.silent = true;
+    QElapsedTimer hung;
+    hung.start();
+    chooser->choose(fixture.context->currentPath(), nullptr);
+    ASSERT_TRUE(chooser->busy());
+    ASSERT_TRUE(waitUntil([&] { return failures.count() == 2; }));
+    EXPECT_LT(hung.elapsed(), 5000);
+    EXPECT_FALSE(chooser->busy());
+    EXPECT_TRUE(chooser->available());
     ASSERT_TRUE(waitUntil([&] { return problem->property("opened").toBool(); }));
     ASSERT_TRUE(QMetaObject::invokeMethod(problem, "close"));
     ASSERT_TRUE(waitUntil([&] { return !problem->property("visible").toBool(); }));

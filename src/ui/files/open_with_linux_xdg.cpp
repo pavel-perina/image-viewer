@@ -22,6 +22,10 @@ const auto portalService = QStringLiteral("org.freedesktop.portal.Desktop");
 const auto portalPath = QStringLiteral("/org/freedesktop/portal/desktop");
 const auto openUri = QStringLiteral("org.freedesktop.portal.OpenURI");
 const auto requestInterface = QStringLiteral("org.freedesktop.portal.Request");
+// The portal answers both calls at once; the chooser itself comes later, as a signal. A portal
+// that does not answer in time counts as missing, rather than holding the menu item for the
+// 25 seconds D-Bus waits by default.
+constexpr int portalTimeoutMs = 300;
 
 }  // namespace
 
@@ -99,7 +103,7 @@ private:
                                                    QStringLiteral("org.freedesktop.DBus.Properties"),
                                                    QStringLiteral("Get"));
         call << openUri << QStringLiteral("version");
-        auto* watcher = new QDBusPendingCallWatcher(m_bus.asyncCall(call), this);
+        auto* watcher = new QDBusPendingCallWatcher(m_bus.asyncCall(call, portalTimeoutMs), this);
         connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher, probe = m_probe] {
             const QDBusPendingReply<QDBusVariant> reply = *watcher;
             watcher->deleteLater();
@@ -138,7 +142,7 @@ private:
         auto call = QDBusMessage::createMethodCall(portalService, portalPath, openUri, QStringLiteral("OpenFile"));
         const QVariantMap options{{QStringLiteral("handle_token"), token}, {QStringLiteral("ask"), true}};
         call << parent << QVariant::fromValue(fd) << options;
-        auto* watcher = new QDBusPendingCallWatcher(m_bus.asyncCall(call), this);
+        auto* watcher = new QDBusPendingCallWatcher(m_bus.asyncCall(call, portalTimeoutMs), this);
         connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher, request = m_requestPath] {
             const QDBusPendingReply<QDBusObjectPath> reply = *watcher;
             watcher->deleteLater();
