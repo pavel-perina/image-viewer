@@ -1,5 +1,6 @@
 #include "ui/files/metadata_jobs.h"
 
+#include <QFile>
 #include <QFileInfo>
 #include <QObject>
 #include <QSaveFile>
@@ -165,117 +166,121 @@ bool sameFileVersion(const fs::path& path, const MetadataRow& row) {
 
 }  // namespace
 
-QList<MetadataRow> previewMetadata(const QStringList& paths, int page, const MetadataOptions& options,
-                                    std::stop_token stop, const JobProgress& progress) {
-    QList<MetadataRow> rows;
-    const bool isRemoval = removal(options.command);
-    const auto source = zoneFrom(options.sourceZone);
-    const auto target = zoneFrom(options.targetZone);
-    qint64 earliest = std::numeric_limits<qint64>::max();
-    qint64 latest = std::numeric_limits<qint64>::min();
+// The start of a JPEG, up to its image data, where its EXIF is; other formats whole, as
+// theirs may come anywhere.
+Result<Bytes> readMetadataHead(const fs::path& path) {
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        return std::unexpected(file.errorString().toStdString());
+    }
+    Bytes head;
+    for (qint64 want = 64 * 1024;; want *= 2) {
+        const auto chunk = file.read(want - static_cast<qint64>(head.size()));
+        head.insert(head.end(), chunk.begin(), chunk.end());
+        const auto length = jpegMetadataLength(head);
+        if (!length) {
+            return readFile(path);
+        }
+        if (*length > 0 || file.atEnd() || chunk.isEmpty()) {
+            return head;
+        }
+    }
+}
 
-    for (const auto& name : paths) {
+QList<MetadataRow> readMetadata(const QStringList& paths, int page, MetadataCommand command,
+                                 std::stop_token stop, const JobProgress& progress) {
+    QList<MetadataRow> rows;
+    const bool isRemoval = removal(command);
+    for (qsizetype i = 0; i < paths.size(); ++i) {
         if (stop.stop_requested()) {
             return {};
         }
+        progress(static_cast<int>(i));
         MetadataRow row;
-        row.path = name;
+        row.path = paths[i];
         row.page = isRemoval ? -1 : paths.size() == 1 ? page : 0;
         row.directory = row.page;
-        const auto path = QFileInfo(name).filesystemFilePath();
+        const auto path = QFileInfo(row.path).filesystemFilePath();
+        const auto fail = [&](const QString& problem) {
+            row.fileProblem = problem;
+            rows.push_back(std::move(row));
+        };
         if (!supportsMetadataEditing(path) || !fileVersion(path, row.modified, row.size)) {
-            row.problem = QObject::tr("Unsupported file or file unavailable");
-        } else if (!isRemoval) {
-            const auto bytes = readFile(path);
-            if (!bytes) {
-                row.problem = QString::fromStdString(bytes.error());
-            } else {
-                if (isTiff(*bytes)) {
-                    const auto directory = tiffDirectoryForPage(path, row.page);
-                    if (directory) {
-                        row.directory = *directory;
-                    } else {
-                        row.problem = QString::fromStdString(directory.error());
-                    }
-                }
-                if (const auto layout = checkMetadataLayout(*bytes); row.problem.isEmpty() && !layout) {
-                    row.problem = QString::fromStdString(layout.error());
-                }
-                if (row.problem.isEmpty()) {
-                    const auto result = readCaptureTime(*bytes, row.directory);
-                    if (!result) {
-                        row.problem = QString::fromStdString(result.error());
-                    } else {
-                        row.original = *result;
-                        const auto clock = cameraTime(row.original);
-                        if (!clock.isValid()) {
-                            row.problem = QObject::tr("No valid EXIF capture time found");
-                            row.noApplicableMetadata = true;
-                        } else {
-                            earliest = std::min(earliest, clock.toSecsSinceEpoch());
-                            latest = std::max(latest, clock.toSecsSinceEpoch());
-                        }
-                    }
-                }
+            fail(QObject::tr("Unsupported file or file unavailable"));
+            continue;
+        }
+        if (isRemoval) {
+            // Nothing to show before Apply, which reports the files it could not change.
+            rows.push_back(std::move(row));
+            continue;
+        }
+        try {
+            const auto head = readMetadataHead(path);
+            if (!head) {
+                fail(QString::fromStdString(head.error()));
+                continue;
             }
+            if (isTiff(*head)) {
+                const auto directory = tiffDirectoryForPage(path, row.page);
+                if (!directory) {
+                    fail(QString::fromStdString(directory.error()));
+                    continue;
+                }
+                row.directory = *directory;
+            }
+            const auto original = readCaptureTime(*head, row.directory);
+            if (!original) {
+                fail(QString::fromStdString(original.error()));
+                continue;
+            }
+            row.original = *original;
+            if (!cameraTime(row.original).isValid()) {
+                row.noApplicableMetadata = true;
+                fail(QObject::tr("No valid EXIF capture time found"));
+                continue;
+            }
+        } catch (const std::bad_alloc&) {
+            fail(QObject::tr("Not enough memory to read this file"));
+            continue;
         }
         rows.push_back(std::move(row));
     }
+    return stop.stop_requested() ? QList<MetadataRow>{} : rows;
+}
 
-    for (qsizetype i = 0; i < rows.size() && !stop.stop_requested(); ++i) {
-        auto& row = rows[i];
-        progress(static_cast<int>(i));
+void proposeMetadata(QList<MetadataRow>& rows, const MetadataOptions& options) {
+    if (removal(options.command)) {
+        for (auto& row : rows) {
+            row.problem = row.fileProblem;
+            row.changed = row.problem.isEmpty();
+        }
+        return;
+    }
+    const auto source = zoneFrom(options.sourceZone);
+    const auto target = zoneFrom(options.targetZone);
+    for (auto& row : rows) {
+        row.problem = row.fileProblem;
+        row.proposed = {};
+        row.changed = false;
         if (!row.problem.isEmpty()) {
             continue;
         }
-        if (options.command == MetadataCommand::ChangeZone && options.targetZone.trimmed().isEmpty()) {
-            continue;  // nothing chosen yet: show the files and their times, change nothing
-        }
         if (options.command == MetadataCommand::ChangeZone) {
+            if (options.targetZone.trimmed().isEmpty()) {
+                continue;  // nothing chosen yet: show the files and their times, change nothing
+            }
             const auto proposed = changeZone(row.original, options, source, target);
             if (!proposed) {
                 row.problem = QString::fromStdString(proposed.error());
                 continue;
             }
             row.proposed = *proposed;
-        } else if (options.command == MetadataCommand::FixDrift) {
-            const auto clock = cameraTime(row.original);
-            qint64 correction = options.startSeconds;
-            if (options.gradual && latest > earliest) {
-                const long double fraction = static_cast<long double>(clock.toSecsSinceEpoch() - earliest) / (latest - earliest);
-                correction += std::llround(fraction * (qint64(options.endSeconds) - options.startSeconds));
-            }
-            const auto adjusted = clock.addSecs(correction);
+        } else {
+            const auto adjusted = cameraTime(row.original).addSecs(options.seconds);
             row.proposed = {adjusted.toString(QLatin1String(kCameraDateFormat)).toStdString(), row.original.offset};
         }
-
-        const auto path = QFileInfo(row.path).filesystemFilePath();
-        if (!sameFileVersion(path, row)) {
-            row.problem = QObject::tr("File changed during preview");
-            continue;
-        }
-        auto bytes = readFile(path);
-        if (!bytes) {
-            row.problem = QString::fromStdString(bytes.error());
-            continue;
-        }
-        try {
-            const auto status = editMetadata(*bytes, editFor(options.command, row.proposed), row.directory);
-            if (status) {
-                row.changed = *status;
-                if (isRemoval && !row.changed) {
-                    row.noApplicableMetadata = true;
-                    row.problem = options.command == MetadataCommand::RemoveLocation
-                                      ? QObject::tr("No GPS metadata found") : QObject::tr("No removable metadata found");
-                }
-            } else {
-                row.problem = QString::fromStdString(status.error());
-            }
-        } catch (const std::bad_alloc&) {
-            row.problem = QObject::tr("Not enough memory to preview this file");
-        }
+        row.changed = row.proposed != row.original;
     }
-    return stop.stop_requested() ? QList<MetadataRow>{} : rows;
 }
 
 FileJobResult applyMetadata(const QList<MetadataRow>& rows, MetadataCommand command,
@@ -291,7 +296,10 @@ FileJobResult applyMetadata(const QList<MetadataRow>& rows, MetadataCommand comm
         }
         progress(completed++);
         const auto path = QFileInfo(row.path).filesystemFilePath();
-        const auto report = [&](const QString& problem) { result.problems << QFileInfo(row.path).fileName() + QStringLiteral(": ") + problem; };
+        const auto report = [&](const QString& problem) {
+            result.problems << QFileInfo(row.path).fileName() + QStringLiteral(": ") + problem;
+            result.failed << row.path;
+        };
         if (!sameFileVersion(path, row)) {
             report(QObject::tr("File changed after the preview"));
             continue;
@@ -326,6 +334,9 @@ FileJobResult applyMetadata(const QList<MetadataRow>& rows, MetadataCommand comm
         }
     }
     progress(completed);
+    if (!result.failed.isEmpty()) {
+        result.problems << QString() << QObject::tr("The files that were not changed are selected.");
+    }
     return result;
 }
 

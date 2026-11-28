@@ -5,7 +5,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import ImageViewer
 
-AppDialog {
+DialogWindow {
     id: dialog
 
     required property BrowseContext context
@@ -17,6 +17,7 @@ AppDialog {
     property int changedCount: 0
     // A check asked for while another file job runs; it starts when that job ends.
     property bool pending: false
+    property bool applying: false
     readonly property bool zoneEdit: operation === BrowseContext.ChangeTimeZone
     readonly property bool driftEdit: operation === BrowseContext.FixTimeDrift
     readonly property bool timeEdit: zoneEdit || driftEdit
@@ -25,6 +26,9 @@ AppDialog {
     objectName: "metadataDialog"
     title: zoneEdit ? "Change Time Zone" : driftEdit ? "Fix Time Drift"
            : operation === BrowseContext.RemoveGeolocation ? "Remove Geolocation" : "Remove Metadata"
+    sizeKey: "metadata"
+    initialWidth: 520
+    initialHeight: 360
 
     function invalidate() {
         rows = []
@@ -41,25 +45,26 @@ AppDialog {
         preview()
     }
 
-    // A setting changed: the old preview no longer holds, a new one follows shortly.
+    // A setting changed: the files read stay, only the proposed times are worked out again.
     function edited() {
-        invalidate()
-        refresh.restart()
+        refresh.stop()
+        context.updateMetadataPreview(settings())
     }
 
+    // Reads the files, once, when the dialog opens; waits for another file job to end first.
     function preview() {
-        refresh.stop()
         pending = context.busy
-        if (pending)
-            return
-        context.previewMetadataEdit(paths, page, operation, {
+        if (!pending)
+            context.previewMetadataEdit(paths, page, operation, settings())
+    }
+
+    function settings() {
+        return {
             setOffset: zoneMode.currentIndex === 1,
             source: sourceZone.text,
             target: targetZone.text,
-            startSeconds: startCorrection.value,
-            endSeconds: endCorrection.value,
-            gradual: gradual.checked
-        })
+            seconds: correction.value
+        }
     }
 
     Connections {
@@ -74,19 +79,20 @@ AppDialog {
         }
     }
 
+    // A zone being typed is not complete at every letter; wait for a pause before showing
+    // what it gives, so half a name does not flash an error. Other settings show at once.
     Timer {
         id: refresh
         interval: 300
-        onTriggered: dialog.preview()
+        onTriggered: dialog.edited()
     }
 
-    contentItem: ColumnLayout {
-        implicitWidth: Math.min(900, Math.max(0, dialog.parent ? dialog.parent.width - 4 * Theme.dialogPadding : 900))
+    ColumnLayout {
+        anchors.fill: parent
         spacing: Theme.panelSpacing
 
         GridLayout {
             visible: dialog.zoneEdit
-            enabled: !dialog.context.busy
             columns: 2
             Layout.fillWidth: true
 
@@ -104,9 +110,9 @@ AppDialog {
                 objectName: "metadataSourceZone"
                 Layout.fillWidth: true
                 visible: zoneMode.currentIndex === 0
-                placeholderText: "Use recorded offset, or enter the camera’s zone"
-                onTextEdited: dialog.edited()
-                onAccepted: dialog.preview()
+                placeholderText: "Camera time zone (blank uses EXIF offset)"
+                onTextEdited: refresh.restart()
+                onAccepted: dialog.edited()
             }
             Label { text: "Target" }
             TextField {
@@ -114,43 +120,23 @@ AppDialog {
                 objectName: "metadataTargetZone"
                 Layout.fillWidth: true
                 placeholderText: "Europe/Prague or +01:00"
-                onTextEdited: dialog.edited()
-                onAccepted: dialog.preview()
+                onTextEdited: refresh.restart()
+                onAccepted: dialog.edited()
             }
         }
 
         GridLayout {
             visible: dialog.driftEdit
-            enabled: !dialog.context.busy
             columns: 2
             Layout.fillWidth: true
 
-            Label { text: gradual.checked ? "Earliest photo (seconds)" : "Add seconds" }
+            Label { text: "Add seconds" }
             SpinBox {
-                id: startCorrection
-                objectName: "metadataDriftStart"
+                id: correction
+                objectName: "metadataDriftSeconds"
                 from: -604800
                 to: 604800
                 editable: true
-                onValueModified: dialog.edited()
-            }
-            CheckBox {
-                id: gradual
-                objectName: "metadataGradualDrift"
-                Layout.columnSpan: 2
-                enabled: dialog.paths.length > 1
-                checked: false
-                text: "Interpolate between the earliest and latest selected camera times"
-                onToggled: dialog.edited()
-            }
-            Label { text: "Latest photo (seconds)"; visible: gradual.checked }
-            SpinBox {
-                id: endCorrection
-                objectName: "metadataDriftEnd"
-                from: startCorrection.from
-                to: startCorrection.to
-                editable: true
-                visible: gradual.checked
                 onValueModified: dialog.edited()
             }
         }
@@ -167,6 +153,8 @@ AppDialog {
         Label {
             objectName: "metadataChecking"
             visible: dialog.rows.length === 0 && (dialog.pending || dialog.context.busy)
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
             text: dialog.pending ? "Waiting for the current file operation…" : "Checking metadata…"
         }
 
@@ -181,59 +169,79 @@ AppDialog {
         ListView {
             id: results
             objectName: "metadataPreviewRows"
-            visible: dialog.rows.length > 0
             Layout.fillWidth: true
-            Layout.preferredHeight: Math.min(240, contentHeight)
+            Layout.fillHeight: true
             clip: true
             spacing: Theme.panelSpacing
             model: dialog.rows
-            ScrollBar.vertical: AppScrollBar {}
+            ScrollBar.vertical: AppScrollBar {
+                id: resultScroll
+                autoHide: false
+            }
 
             delegate: ColumnLayout {
                 required property var modelData
-                width: results.width
+                width: results.width - resultScroll.thickness
                 spacing: 0
-                Label { text: parent.modelData.name; font.weight: Font.DemiBold }
                 Label {
-                    visible: dialog.timeEdit && (parent.modelData.original || parent.modelData.proposed)
                     Layout.fillWidth: true
-                    wrapMode: Text.WordWrap
-                    text: "Original: " + parent.modelData.original
-                          + (parent.modelData.proposed ? "     Proposed: " + parent.modelData.proposed : "")
+                    wrapMode: Text.Wrap
+                    text: parent.modelData.name
+                    font.weight: Font.DemiBold
+                }
+                // The labels in a column of their own, so that both times start alike.
+                GridLayout {
+                    id: times
+                    readonly property var row: parent.modelData
+                    visible: dialog.timeEdit && (row.original || row.proposed)
+                    columns: 2
+                    columnSpacing: Theme.panelSpacing
+                    rowSpacing: 0
+                    Label { text: "Original" }
+                    Label { objectName: "metadataOriginalTime"; text: times.row.original }
+                    Label { text: "Proposed"; visible: !!times.row.proposed }
+                    Label { objectName: "metadataProposedTime"; text: times.row.proposed; visible: !!times.row.proposed }
                 }
                 Label {
                     Layout.fillWidth: true
-                    wrapMode: Text.WordWrap
+                    wrapMode: Text.Wrap
                     color: parent.modelData.noApplicableMetadata ? Theme.warning : Theme.text
                     text: parent.modelData.status
                 }
             }
         }
-    }
-
-    footer: DialogButtonBox {
-        Button {
-            objectName: "metadataApplyButton"
-            text: "Apply"
-            enabled: !dialog.context.busy && dialog.changedCount > 0
-            DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
-            onClicked: {
-                dialog.guard(() => {
-                    dialog.context.applyMetadataEdit()
+        DialogButtonBox {
+            Layout.fillWidth: true
+            padding: 0
+            Button {
+                objectName: "metadataApplyButton"
+                text: "Apply"
+                highlighted: true
+                enabled: !dialog.context.busy && dialog.changedCount > 0
+                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+                onClicked: {
+                    // The unsaved-changes prompt belongs to the main window. Make it reachable
+                    // and keep the checked preview for the callback if the user proceeds.
+                    dialog.applying = true
                     dialog.close()
-                })
+                    dialog.applying = false
+                    dialog.guard(() => dialog.context.applyMetadataEdit())
+                }
             }
+            Button {
+                text: "Cancel"
+                DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
+            }
+            onRejected: dialog.close()
         }
-        Button {
-            text: "Cancel"
-            DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
-        }
-        onRejected: dialog.reject()
     }
 
-    onClosed: {
+    onVisibleChanged: {
+        if (visible)
+            return
         refresh.stop()
         pending = false
-        invalidate()
+        if (!applying)
+            invalidate()
     }
 }

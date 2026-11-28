@@ -52,6 +52,7 @@ struct BrowseContext::Impl {
     QString filter;
     QList<MetadataRow> metadataPreview;
     MetadataCommand metadataCommand = MetadataCommand::ChangeZone;
+    MetadataOptions metadataOptions{MetadataCommand::ChangeZone};
     std::uint64_t metadataPreviewRevision = 0;
     FileJobRunner jobs;  // goes on when moving to another directory; last, so it stops first
 

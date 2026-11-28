@@ -528,7 +528,68 @@ bool supportsMetadataEditing(const std::filesystem::path& path) {
            false;
 }
 
+namespace {
+
+// The marker segments before a JPEG's first scan, as code and payload, to the end of what is
+// given. Returns where the scan begins, or 0 when the bytes end first.
+Result<std::size_t> jpegSegments(View bytes, const std::function<void(std::uint8_t, View)>& segment) {
+    if (bytes.size() < 2 || bytes[0] != 0xff || bytes[1] != 0xd8) {
+        return std::unexpected("not a JPEG");
+    }
+    std::size_t pos = 2;
+    while (pos + 4 <= bytes.size()) {
+        if (bytes[pos] != 0xff) {
+            return std::unexpected("invalid JPEG marker");
+        }
+        const auto code = bytes[pos + 1];
+        if (code == 0xff) {
+            ++pos;
+            continue;
+        }
+        if (code == 0xda) {
+            return pos;
+        }
+        if (code == 0x01 || (code >= 0xd0 && code <= 0xd9)) {
+            return std::unexpected("invalid JPEG segment");
+        }
+        const std::size_t length = std::size_t(bytes[pos + 2]) << 8 | bytes[pos + 3];
+        if (length < 2) {
+            return std::unexpected("invalid JPEG segment");
+        }
+        if (pos + 2 + length > bytes.size()) {
+            return 0;
+        }
+        segment(code, bytes.subspan(pos + 4, length - 2));
+        pos += 2 + length;
+    }
+    return 0;
+}
+
+}  // namespace
+
+Result<std::size_t> jpegMetadataLength(View head) {
+    return jpegSegments(head, [](std::uint8_t, View) {});
+}
+
 Result<CaptureTime> readCaptureTime(View image, int page) {
+    if (image.size() >= 2 && image[0] == 0xff && image[1] == 0xd8) {
+        std::vector<View> exif;
+        const auto end = jpegSegments(image, [&](std::uint8_t code, View data) {
+            if (code == 0xe1 && starts(data, kExifId)) {
+                exif.push_back(data.subspan(kExifId.size()));
+            }
+        });
+        if (!end) {
+            return std::unexpected(end.error());
+        }
+        if (*end == 0) {
+            return std::unexpected("incomplete JPEG metadata");
+        }
+        if (exif.size() > 1) {
+            return std::unexpected("multiple EXIF or XMP blocks");
+        }
+        return exif.empty() ? CaptureTime{} : ExifDirectories(exif.front()).capture(0);
+    }
     auto parts = scan(image);
     if (!parts) {
         return std::unexpected(parts.error());
@@ -546,22 +607,6 @@ Result<CaptureTime> readCaptureTime(View image, int page) {
         }
     }
     return CaptureTime{};
-}
-
-Result<void> checkMetadataLayout(View image) {
-    auto parts = scan(image);
-    if (!parts) {
-        return std::unexpected(parts.error());
-    }
-    if (parts->protectedData) {
-        return std::unexpected(protectedProblem(parts->format));
-    }
-    if (parts->format != Format::Tiff) {
-        if (const auto unpacked = unpackMetadata(*parts, image, false); !unpacked) {
-            return std::unexpected(unpacked.error());
-        }
-    }
-    return {};
 }
 
 Result<bool> editMetadata(Bytes& bytes, const MetadataEdit& edit, int page) {

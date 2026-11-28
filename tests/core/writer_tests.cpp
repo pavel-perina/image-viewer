@@ -519,8 +519,7 @@ TEST_F(Writer, MetadataRequiresContiguousExtendedXmpPieces) {
 
 // What follows the image may be an attached image or video that MPF or XMP points to: a
 // motion photo, a depth map, a gain map. Those are refused for every edit, the file
-// untouched, as moving or dropping them would break the link. The layout check, which runs
-// before an edit is chosen, says so already.
+// untouched, as moving or dropping them would break the link.
 TEST_F(Writer, MetadataRefusesJpegsWithAttachedImagesOrVideo) {
     test::JpegOptions options;
     options.exif = test::exampleExifBlock(false);
@@ -540,9 +539,7 @@ TEST_F(Writer, MetadataRefusesJpegsWithAttachedImagesOrVideo) {
     mpf.insert(mpf.begin() + 2, mpfSegment.begin(), mpfSegment.end());
     files.push_back(mpf);
 
-    EXPECT_TRUE(checkMetadataLayout(plain));
     for (std::size_t i = 0; i < files.size(); ++i) {
-        EXPECT_FALSE(checkMetadataLayout(files[i])) << "file " << i;
         for (const auto operation : {MetadataOperation::CaptureTime, MetadataOperation::RemoveLocation,
                                      MetadataOperation::RemoveMetadata}) {
             auto bytes = files[i];

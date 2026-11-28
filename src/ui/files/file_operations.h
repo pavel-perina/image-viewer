@@ -26,6 +26,7 @@ enum class ConflictPolicy {
 struct FileJobResult {
     QStringList created;   // full paths of the new files
     QStringList problems;  // one "name: reason" per file that failed
+    QStringList failed;    // full paths of the files that failed, where the job tells them
 };
 
 // Called with the number of files finished. These functions block, so call them from a worker.
