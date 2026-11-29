@@ -8,7 +8,9 @@ edits a photo needs before it is sent or published.
 
 > **Status:** early development, usable on Linux and Windows.
 > **[Download](https://github.com/pavel-perina/image-viewer/releases/latest)** the Windows
-> installer or the Linux AppImage, or [build it](#building) from source.
+> installer or the Linux AppImage, or [build it](#building) from source. The AppImage adds no
+> menu entry by itself; [adding one](doc/building-linux.md#adding-the-appimage-to-the-menu) takes
+> a minute.
 
 ## Why another viewer / simple editor
 

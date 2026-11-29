@@ -69,3 +69,29 @@ Two named volumes keep the Conan cache (`imageviewer-conan`) and the build tree
 The distributions build their libraries with options of their own. openSUSE's libtiff links
 jbig-kit and its Qt Network links libproxy, both GPL, which an AppImage would bundle. Conan builds
 the same versions with the same options as on Windows, where the licences were already checked.
+
+## Adding the AppImage to the menu
+
+An AppImage adds nothing to the system, so it has no menu entry or file associations until it is
+given one. Once per machine, with the AppImage kept in `~/AppImages`:
+
+    cd ~/AppImages
+    ln -sf ImageViewer-<version>-x86_64.AppImage ImageViewer.AppImage
+
+Then copy [`installer/linux/imageviewer.desktop`](../installer/linux/imageviewer.desktop) to
+`~/.local/share/applications/imageviewer.desktop`, with its `Exec` line changed and a `TryExec`
+line added:
+
+    TryExec=/home/<you>/AppImages/ImageViewer.AppImage
+    Exec=/home/<you>/AppImages/ImageViewer.AppImage %F
+
+and [`installer/linux/imageviewer.svg`](../installer/linux/imageviewer.svg) to
+`~/.local/share/icons/hicolor/scalable/apps/imageviewer.svg`.
+
+* **The link** has a fixed name, so an update is a new download and the link pointed at it; the
+  entry and the file associations go on working.
+* **`TryExec`** hides the entry when its file is gone, so a deleted AppImage leaves no broken
+  launcher, and associations fall back to another program.
+* **The name `imageviewer.desktop`** matters: the program reports itself as `imageviewer` only
+  when an entry of that name is installed, which is how Wayland shows its icon and groups its
+  windows.
