@@ -1,5 +1,5 @@
 // Which UI files may be reused elsewhere, kept so by reading the sources. The lists are in
-// source_tiers.txt; the tiers and why are in doc/design/source-layout-plan.md.
+// source_tiers.txt; the tiers are in src/README.md, and why in doc/design/decisions.md.
 //
 // A text check rather than the compiler's, so that it needs no build of its own: a type named
 // only in a string can fool it, which is accepted.

@@ -1,6 +1,7 @@
 # Decisions
 
-Choices made while implementing `architecture.md` and `main-window.md`.
+What was decided while building the program, and why; the main window's layout is in
+`main-window.md`.
 
 ## Settings: Appearance first (2026-11-17)
 
@@ -1857,13 +1858,16 @@ The About dialog shows `git describe --tags --dirty --always` and the time of th
 
 * The UI is in three tiers by what a file may use: the kit (any Qt program: Qt, other kit
   files, core's small helpers), the reusable parts (any image program: also all of core and
-  other reusable files), and the program itself, which may use anything. The plan and its
-  reasons are in `source-layout-plan.md`.
+  other reusable files), and the program itself, which may use anything. `src/README.md`
+  lists them with the folders.
 * Which files are kit or reusable is a list, `tests/source_tiers.txt`, by file name, and a
   test reads each listed file's includes and the program's QML types it names and fails on
   anything above its tier. The tier is not in the folder names: a file becomes reusable by a
   line in the list, without a move and its rewritten includes, and folders stay named by
   feature, which rarely changes.
+* The map of the source is `src/README.md` rather than a document elsewhere, as it is shown
+  when the folder is browsed. Kit links all of `iv_core`, not a library of core's helpers
+  alone: the tier test, not the build, keeps kit to `core/util/`.
 * The parts read no `Preferences`: the program feeds what they need from it at start and on
   change, in `bindToPreferences` (the colour target, the thumbnail cache's budget, the
   palette), or passes it in as a property (hidden folders, through the browsing context).

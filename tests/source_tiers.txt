@@ -1,5 +1,5 @@
-# Which UI files may be reused elsewhere, checked by source_tier_tests.cpp. See the tiers in
-# doc/design/source-layout-plan.md. A file is named by its file name alone, wherever it is
+# Which UI files may be reused elsewhere, checked by source_tier_tests.cpp. The tiers are in
+# src/README.md, and why in doc/design/decisions.md. A file is named by its file name alone, wherever it is
 # under src, so that moving it does not change this list.
 #
 # [kit]: any Qt program. Uses only Qt, other kit files and core's small helpers.
