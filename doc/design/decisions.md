@@ -1915,8 +1915,10 @@ The About dialog shows `git describe --tags --dirty --always` and the time of th
 
 * Edit > Metadata shows each file's time before applying a change. Converting to a time zone
   preserves the instant. Assigning an offset preserves the camera's clock reading and can
-  insert an offset tag. Conversions with no known source use an explicit override, and
-  ambiguous or skipped local times require a fixed offset. Drift correction adds the same
+  insert an offset tag. A conversion with the camera's zone left blank uses the file's
+  offset, or else the computer's own zone, as an old camera without an offset most likely
+  kept local time; the field's hint says so, and a zone typed overrides both. Ambiguous or
+  skipped local times require a fixed offset. Drift correction adds the same
   number of seconds to every file. Interpolating between the earliest and latest file was
   dropped: a camera's drift is better corrected as one offset, and the second value was a
   setting few would understand. The preview marks files with no capture time and omits
@@ -2002,8 +2004,8 @@ The About dialog shows `git describe --tags --dirty --always` and the time of th
 * Add Location from GPX is a metadata dialog like the time edits: it reads each photo's
   capture time and whether it has a position, from the start of a JPEG, and matches again
   at once on every change of setting. A photo's moment is its camera time in the zone typed,
-  or else its EXIF offset, plus the seconds the clock was off; with neither zone, it is not
-  guessed. A photo with a position keeps it unless Replace is ticked, off by default, as one
+  or else its EXIF offset, or else local time, as for Change Time Zone, plus the seconds the
+  clock was off. A photo with a position keeps it unless Replace is ticked, off by default, as one
   set by the phone or by hand is likely better than a track's. Several GPX files make one
   track. A photo off the track says how far before or after it lies, which shows a wrong
   zone or clock at a glance. Whether a photo has a position is read from EXIF only; one in

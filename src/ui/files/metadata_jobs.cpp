@@ -35,8 +35,12 @@ QDateTime cameraTime(const CaptureTime& capture) {
                      QTime::fromString(text.mid(11), Qt::ISODate), QTimeZone::utc());
 }
 
+// Invalid for blank text: Qt would take an empty name for the system's zone.
 QTimeZone zoneFrom(const QString& text) {
     const auto trimmed = text.trimmed();
+    if (trimmed.isEmpty()) {
+        return {};
+    }
     const auto value = trimmed.toStdString();
     if (validCaptureOffset(value)) {
         const auto hours = trimmed.mid(1, 2).toInt();
@@ -45,6 +49,18 @@ QTimeZone zoneFrom(const QString& text) {
         return QTimeZone::fromSecondsAheadOfUtc(trimmed.startsWith(u'-') ? -seconds : seconds);
     }
     return QTimeZone(trimmed.toUtf8());
+}
+
+// The zone the camera's clock was in: the one typed (`typed`, from options.sourceZone), else the
+// file's offset, else local time, which an old camera without an offset most likely kept.
+QTimeZone cameraZone(const MetadataOptions& options, const QTimeZone& typed, const CaptureTime& capture) {
+    if (!options.sourceZone.trimmed().isEmpty()) {
+        return typed;
+    }
+    if (!capture.offset.empty()) {
+        return zoneFrom(QString::fromStdString(capture.offset));
+    }
+    return QTimeZone::systemTimeZone();
 }
 
 std::string offsetText(int seconds) {
@@ -69,11 +85,11 @@ Result<CaptureTime> changeZone(const CaptureTime& input, const MetadataOptions& 
     if (options.setOffset) {
         resolved = QDateTime(clock.date(), clock.time(), target, QDateTime::TransitionResolution::Reject);
     } else {
-        const auto cameraZone = options.sourceZone.trimmed().isEmpty() ? zoneFrom(QString::fromStdString(input.offset)) : source;
-        if (!cameraZone.isValid()) {
+        const auto camera = cameraZone(options, source, input);
+        if (!camera.isValid()) {
             return std::unexpected("Supply the camera's source time zone or offset");
         }
-        const QDateTime sourceTime(clock.date(), clock.time(), cameraZone, QDateTime::TransitionResolution::Reject);
+        const QDateTime sourceTime(clock.date(), clock.time(), camera, QDateTime::TransitionResolution::Reject);
         if (sourceTime.isValid()) {
             resolved = sourceTime.toTimeZone(target);
         }
@@ -156,18 +172,12 @@ QString spanText(double seconds) {
 }
 
 // Where a photo was by the track, or why it is left without a position.
-void placeOnTrack(MetadataRow& row, const MetadataOptions& options) {
+void placeOnTrack(MetadataRow& row, const MetadataOptions& options, const QTimeZone& typed) {
     if (row.located && !options.replaceLocation) {
         row.problem = QObject::tr("Has a location; kept");
         return;
     }
-    const auto zoneText = options.sourceZone.trimmed().isEmpty() ? QString::fromStdString(row.original.offset)
-                                                                 : options.sourceZone;
-    if (zoneText.trimmed().isEmpty()) {
-        row.problem = QObject::tr("No time zone in EXIF; enter the camera's zone");
-        return;
-    }
-    const auto zone = zoneFrom(zoneText);
+    const auto zone = cameraZone(options, typed, row.original);
     if (!zone.isValid()) {
         row.problem = QObject::tr("Enter a valid camera zone or offset");
         return;
@@ -329,7 +339,7 @@ void proposeMetadata(QList<MetadataRow>& rows, const MetadataOptions& options) {
         }
         if (options.command == MetadataCommand::SetLocation) {
             if (options.track && !options.track->empty()) {
-                placeOnTrack(row, options);
+                placeOnTrack(row, options, source);
             }
             continue;  // without a track: show the files and their times, change nothing
         }

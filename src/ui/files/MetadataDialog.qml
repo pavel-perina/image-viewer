@@ -145,7 +145,7 @@ DialogWindow {
                 objectName: "metadataSourceZone"
                 Layout.fillWidth: true
                 visible: zoneMode.currentIndex === 0
-                placeholderText: "Camera time zone (blank uses EXIF offset)"
+                placeholderText: "Camera time zone (blank: EXIF offset or local time)"
                 names: dialog.zoneLabels
                 values: dialog.zoneNames
                 onTextEdited: refresh.restart()
@@ -213,7 +213,7 @@ DialogWindow {
                 id: cameraZone
                 objectName: "metadataCameraZone"
                 Layout.fillWidth: true
-                placeholderText: "Blank uses the EXIF offset; Europe/Prague or +01:00"
+                placeholderText: "Blank: EXIF offset or local time; Europe/Prague or +01:00"
                 names: dialog.zoneLabels
                 values: dialog.zoneNames
                 onTextEdited: refresh.restart()

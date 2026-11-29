@@ -506,6 +506,47 @@ TEST(MetadataEdit, TheZoneFieldsSuggestQtsZonesWithTheirCountry) {
     EXPECT_EQ(labels.value(QStringLiteral("America/Los_Angeles")), QStringLiteral("America/Los_Angeles — United States"));
 }
 
+// Why: an old camera writes no offset and most likely kept local time, so with the camera's zone
+// left blank a conversion takes the computer's zone, as the field's hint says; a zone typed or
+// an offset in the file comes first. Input: rows read from files, with and without an offset.
+// Truth: the times Qt gives for the same instant, worked out here with the zone expected.
+TEST(MetadataEdit, ABlankCameraZoneUsesTheFilesOffsetOrElseLocalTime) {
+    const QDateTime clock(QDate(2017, 4, 29), QTime(0, 59));
+    const auto expected = [&](const QTimeZone& camera) {
+        return QDateTime(clock.date(), clock.time(), camera).toTimeZone(QTimeZone("America/New_York"))
+            .toString(QStringLiteral("yyyy-MM-dd HH:mm:ss")).toStdString();
+    };
+    QList<iv::MetadataRow> rows(2);
+    rows[0].original = {"2017-04-29 00:59:00", ""};
+    rows[1].original = {"2017-04-29 00:59:00", "+09:00"};
+    iv::MetadataOptions options{iv::MetadataCommand::ChangeZone};
+    options.targetZone = QStringLiteral("America/New_York");
+
+    iv::proposeMetadata(rows, options);
+    EXPECT_TRUE(rows[0].problem.isEmpty()) << rows[0].problem.toStdString();
+    EXPECT_EQ(rows[0].proposed.dateTime, expected(QTimeZone::systemTimeZone())) << "no offset: local time";
+    EXPECT_EQ(rows[1].proposed.dateTime, expected(QTimeZone::fromSecondsAheadOfUtc(9 * 3600))) << "the file's offset";
+    EXPECT_EQ(rows[1].proposed.dateTime, "2017-04-28 11:59:00");
+
+    options.sourceZone = QStringLiteral("Asia/Tokyo");
+    iv::proposeMetadata(rows, options);
+    EXPECT_EQ(rows[0].proposed.dateTime, "2017-04-28 11:59:00") << "a zone typed comes first";
+    EXPECT_EQ(rows[0].proposed.offset, "-04:00");
+
+    // Add Location the same: the photo without an offset falls on a track laid a minute around
+    // its moment in local time.
+    const double local = static_cast<double>(QDateTime(clock.date(), clock.time(), QTimeZone::systemTimeZone()).toSecsSinceEpoch());
+    iv::MetadataOptions location{iv::MetadataCommand::SetLocation};
+    location.track = std::make_shared<const iv::GpsTrack>(std::vector<iv::TrackPoint>{
+        {local - 30, 10, 20}, {local + 30, 10.002, 20}});
+    QList<iv::MetadataRow> photo(1);
+    photo[0].original = {"2017-04-29 00:59:00", ""};
+    iv::proposeMetadata(photo, location);
+    EXPECT_TRUE(photo[0].problem.isEmpty()) << photo[0].problem.toStdString();
+    ASSERT_TRUE(photo[0].position.has_value()) << "placed by local time";
+    EXPECT_NEAR(photo[0].position->latitude, 10.001, 1e-6);
+}
+
 // Why: the dialog's own zone field suggests as it is typed, and Enter puts the zone's name in it,
 // which the preview then uses. Input: Change Time Zone on a photo; "los ang" typed into Target.
 // Truth: the field holds America/Los_Angeles.
@@ -875,8 +916,10 @@ TEST(MetadataEdit, PlacesPhotosOnAGpsTrack) {
 }
 
 // The dialog's own settings reach the matching: the sample photo has a position already and
-// no zone in EXIF, so it is placed only once Replace, off when the dialog opens, is ticked and
-// a zone typed. The track added shows as a line of what it holds.
+// no zone in EXIF, so it is placed only once Replace, off when the dialog opens, is ticked, and
+// by the zone typed: off the track in one, on it in another. (Left blank, it would be local time,
+// which differs by machine; ABlankCameraZoneUsesTheFilesOffsetOrElseLocalTime covers that.) The
+// track added shows as a line of what it holds.
 TEST(MetadataEdit, LocationDialogAsksForTheZoneAndKeepsPositionsByDefault) {
     MainFixture f([](const QTemporaryDir& dir) {
         JpegOptions options;
@@ -908,11 +951,13 @@ TEST(MetadataEdit, LocationDialogAsksForTheZoneAndKeepsPositionsByDefault) {
     const auto status = [&] { return dialog->property("rows").toList().front().toMap().value(QStringLiteral("status")).toString(); };
     f.context->addMetadataTrack(QDir(f.dir.path()).filePath(QStringLiteral("walk.gpx")));
     ASSERT_TRUE(waitUntil([&] { return summary->property("text").toString().startsWith(QStringLiteral("walk.gpx: 2 points")); }));
-    // Kept, it needs no zone; replaced, it does.
+    // Kept, whatever the zone; replaced, by the zone: 12:30 at +05:00 is 07:30 UTC, hours early.
     ASSERT_TRUE(waitUntil([&] { return status() == QStringLiteral("Has a location; kept"); })) << status().toStdString();
+    zone->setProperty("text", QStringLiteral("+05:00"));
+    ASSERT_TRUE(QMetaObject::invokeMethod(zone, "textEdited"));
     replace->setProperty("checked", true);
     ASSERT_TRUE(QMetaObject::invokeMethod(replace, "toggled"));
-    ASSERT_TRUE(waitUntil([&] { return status().contains(QStringLiteral("zone")); })) << status().toStdString();
+    ASSERT_TRUE(waitUntil([&] { return status().endsWith(QStringLiteral("before the track starts")); })) << status().toStdString();
     EXPECT_FALSE(apply->property("enabled").toBool());
     zone->setProperty("text", QStringLiteral("+02:00"));
     ASSERT_TRUE(QMetaObject::invokeMethod(zone, "textEdited"));
