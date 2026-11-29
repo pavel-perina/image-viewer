@@ -33,6 +33,7 @@ const QList<Choice> choices{
     {"askBeforeEditing", "FileOperations/askBeforeEditing", true, false},
     {"trimEdges", "FileOperations/trimEdges", false, true},
     {"trashAfterJxl", "FileOperations/trashAfterJxl", false, true},
+    {"keepOriginals", "FileOperations/keepOriginals", true, false},
     {"panelPinned", "InfoPanel/panelPinned", false, true},
     {"panelAnimated", "InfoPanel/panelAnimated", true, false},
     {"histogramLogScale", "InfoPanel/logScale", false, true},

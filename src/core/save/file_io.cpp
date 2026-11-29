@@ -29,6 +29,34 @@ Result<std::vector<std::uint8_t>> readFile(const fs::path& path) {
     }
 }
 
+fs::path originalPath(const fs::path& path) {
+    auto kept = path;
+    kept += "_original";
+    return kept;
+}
+
+Result<void> keepOriginal(const fs::path& path) {
+    const auto kept = originalPath(path);
+    std::error_code ec;
+    if (fs::exists(fs::symlink_status(kept, ec))) {
+        return {};
+    }
+    fs::create_hard_link(path, kept, ec);
+    if (!ec) {
+        return {};
+    }
+    fs::copy_file(path, kept, fs::copy_options::none, ec);
+    if (ec) {
+        const auto message = ec.message();
+        fs::remove(kept, ec);
+        return std::unexpected("cannot keep the original: " + message);
+    }
+    if (const auto time = fs::last_write_time(path, ec); !ec) {
+        fs::last_write_time(kept, time, ec);
+    }
+    return {};
+}
+
 Result<void> writeFileSafely(const fs::path& path, std::span<const std::uint8_t> bytes, bool replace) {
     std::error_code ec;
     const fs::file_status target = fs::status(path, ec);

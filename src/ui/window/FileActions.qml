@@ -158,7 +158,7 @@ Item {
     function editJpegsNow(action, operation) {
         const paths = targetPaths
         if (!Preferences.askBeforeEditing) {
-            context.editJpegs(paths, operation, Preferences.trimEdges)
+            context.editJpegs(paths, operation, Preferences.trimEdges, Preferences.keepOriginals)
             return
         }
         editDialog.paths = paths
@@ -689,7 +689,7 @@ Item {
         onAccepted: {
             if (dontAskCheck.checked)
                 Preferences.askBeforeEditing = false
-            root.context.editJpegs(paths, operation, Preferences.trimEdges)
+            root.context.editJpegs(paths, operation, Preferences.trimEdges, Preferences.keepOriginals)
         }
     }
 

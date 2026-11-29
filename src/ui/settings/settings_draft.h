@@ -30,6 +30,7 @@ class SettingsDraft : public QObject {
     // Not reset with the rest of Viewing: it is where the user keeps files, not a look.
     Q_PROPERTY(QString colorTablesFolder READ colorTablesFolder NOTIFY changed)
     Q_PROPERTY(QString escapeAction READ escapeAction WRITE setEscapeAction NOTIFY changed)
+    Q_PROPERTY(bool keepOriginals READ keepOriginals WRITE setKeepOriginals NOTIFY changed)
     Q_PROPERTY(bool dirty READ dirty NOTIFY changed)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
     Q_PROPERTY(QString problem READ problem NOTIFY changed)
@@ -53,6 +54,8 @@ public:
     QString colorTablesFolder() const;
     QString escapeAction() const;
     void setEscapeAction(const QString& value);
+    bool keepOriginals() const;
+    void setKeepOriginals(bool value);
     bool dirty() const;
     bool busy() const;
     QString problem() const;
@@ -72,7 +75,7 @@ signals:
     void activationRequested();
 private:
     SettingsDraft(Preferences&, ThemePalette&, ColorSettings*, QObject*);
-    enum Field { Transparency, ColorManaged, Profile, OutputBits, ThumbnailSize, CacheMiB, TablesFolder, EscapeAction };
+    enum Field { Transparency, ColorManaged, Profile, OutputBits, ThumbnailSize, CacheMiB, TablesFolder, EscapeAction, KeepOriginals };
     void refresh();
     void set(Field field, QVariant value);
     void readProfile(const QString& path, bool applying, bool closeAfter);

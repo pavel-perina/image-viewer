@@ -12,7 +12,7 @@
 namespace iv {
 struct SettingsDraft::Impl {
     struct Entry { const char* name; QVariant defaults; QVariant saved; QVariant value; };
-    std::array<Entry, 8> entries{{
+    std::array<Entry, 9> entries{{
         {"transparency", QStringLiteral("dark"), {}, {}},
         {"colorManaged", true, {}, {}},
         {"displayProfile", QString(), {}, {}},
@@ -20,7 +20,8 @@ struct SettingsDraft::Impl {
         {"thumbnailSize", QSize(160, 160), {}, {}},
         {"thumbnailCacheMiB", 512, {}, {}},
         {"colorTablesFolder", QString(), {}, {}},
-        {"escapeAction", QStringLiteral("auto"), {}, {}}
+        {"escapeAction", QStringLiteral("auto"), {}, {}},
+        {"keepOriginals", true, {}, {}}
     }};
     Preferences& preferences;
     AppearanceDraft appearance;
@@ -55,6 +56,7 @@ SettingsDraft::SettingsDraft(Preferences& preferences, ThemePalette& theme, Colo
     connect(&preferences, &Preferences::thumbnailCacheMiBChanged, this, &SettingsDraft::refresh);
     connect(&preferences, &Preferences::colorTablesFolderChanged, this, &SettingsDraft::refresh);
     connect(&preferences, &Preferences::escapeActionChanged, this, &SettingsDraft::refresh);
+    connect(&preferences, &Preferences::keepOriginalsChanged, this, &SettingsDraft::refresh);
     refresh();
 }
 SettingsDraft::~SettingsDraft() {
@@ -138,7 +140,11 @@ void SettingsDraft::resetViewing() {
 void SettingsDraft::resetThumbnails() {
     for (Field field : {ThumbnailSize, CacheMiB}) set(field, m_impl->entries[field].defaults);
 }
-void SettingsDraft::resetBehaviour() { set(EscapeAction, m_impl->entries[EscapeAction].defaults); }
+void SettingsDraft::resetBehaviour() {
+    for (Field field : {EscapeAction, KeepOriginals}) set(field, m_impl->entries[field].defaults);
+}
+bool SettingsDraft::keepOriginals() const { return m_impl->entries[KeepOriginals].value.toBool(); }
+void SettingsDraft::setKeepOriginals(bool value) { set(KeepOriginals, value); }
 
 void SettingsDraft::chooseProfile(const QUrl& file) {
     if (m_impl->active && !busy()) readProfile(file.toLocalFile(), false, false);

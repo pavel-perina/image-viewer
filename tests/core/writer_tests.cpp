@@ -550,6 +550,30 @@ TEST_F(Writer, MetadataRefusesJpegsWithAttachedImagesOrVideo) {
     }
 }
 
+// An edit in place may keep the file as it was, as exiftool does, in case the edit lost
+// something no check noticed. Inputs: a file replaced twice. Truth: the bytes and time of the
+// first version, still beside it under exiftool's name after both replacements, which go
+// through a rename as every in-place writer here does.
+TEST_F(Writer, KeepsTheFirstOriginalBesideAFileReplacedInPlace) {
+    const auto path = m_folder / "photo.jpg";
+    const std::vector<std::uint8_t> first{1, 2, 3};
+    ASSERT_TRUE(writeFileSafely(path, first, false));
+    const auto firstTime = fs::last_write_time(path) - std::chrono::hours(1);
+    fs::last_write_time(path, firstTime);
+    EXPECT_EQ(originalPath(path), m_folder / "photo.jpg_original");
+
+    ASSERT_TRUE(keepOriginal(path));
+    ASSERT_TRUE(writeFileSafely(path, std::vector<std::uint8_t>{4, 5}, true));
+    ASSERT_TRUE(keepOriginal(path));
+    ASSERT_TRUE(writeFileSafely(path, std::vector<std::uint8_t>{6}, true));
+    EXPECT_EQ(readFile(path), (std::vector<std::uint8_t>{6}));
+    EXPECT_EQ(readFile(originalPath(path)), first);
+    EXPECT_EQ(fs::last_write_time(originalPath(path)), firstTime);
+
+    EXPECT_FALSE(keepOriginal(m_folder / "missing.jpg")) << "nothing to keep is an error, so nothing is edited";
+    EXPECT_FALSE(fs::exists(m_folder / "missing.jpg_original"));
+}
+
 // Geotagging writes a GPS directory that readers, ours and others, take as the position: in
 // both byte orders, south and west, below sea level, and into a file with no EXIF at all.
 // The picture is not touched, and a debug trailer stays, as nothing is hidden by this edit.

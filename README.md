@@ -92,7 +92,8 @@ Every edit can be undone and redone, and leaving an edited picture asks first.
 
 Fixes the time photos were taken and adds where, for many files at once, without touching the
 picture: JPEG, PNG, TIFF, WebP and JPEG XL. Each file shows its thumbnail and its time or place
-before and after, and the files that could not be changed are reported and left selected.
+before and after, and the files that could not be changed are reported and left selected. The
+file as it was is kept beside it as `photo.jpg_original`, as exiftool does, unless turned off.
 
 * **Set the zone, keep the camera's time:** the clock was right but its zone missing or wrong.
 * **Convert to a zone, keep the moment:** the clock showed home time on a trip.

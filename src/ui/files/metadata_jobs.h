@@ -51,7 +51,8 @@ QList<MetadataRow> readMetadata(const QStringList& paths, int page, MetadataComm
 // The new times for the rows read, from the settings alone, without touching the disk; so it
 // runs on every change of a setting.
 void proposeMetadata(QList<MetadataRow>& rows, const MetadataOptions& options);
-FileJobResult applyMetadata(const QList<MetadataRow>& rows, MetadataCommand command,
+// With keepOriginals, each file as it was stays beside it; see keepOriginal() in file_io.h.
+FileJobResult applyMetadata(const QList<MetadataRow>& rows, MetadataCommand command, bool keepOriginals,
                             std::stop_token stop, const JobProgress& progress);
 
 }  // namespace iv

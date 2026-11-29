@@ -148,14 +148,16 @@ public:
     // Whether every path names a JPEG file, judging by the extension. False for none.
     Q_INVOKABLE bool allJpeg(const QStringList& paths) const;
     // Changes the files in place; the caller confirms first.
-    Q_INVOKABLE void editJpegs(const QStringList& paths, BrowseContext::JpegOperation operation, bool trimEdges);
+    Q_INVOKABLE void editJpegs(const QStringList& paths, BrowseContext::JpegOperation operation, bool trimEdges,
+                               bool keepOriginals = false);
     Q_INVOKABLE void convertToJxl(const QStringList& paths, bool trashOriginals);
     Q_INVOKABLE bool canEditMetadata(const QStringList& paths) const;
     // Reads the files once, in a file job, and shows the edit the settings give.
     Q_INVOKABLE void previewMetadataEdit(const QStringList& paths, int page, MetadataAction action, const QVariantMap& options);
     // New settings for the files already read: recomputed at once, without reading them again.
     Q_INVOKABLE void updateMetadataPreview(const QVariantMap& options);
-    Q_INVOKABLE void applyMetadataEdit();
+    // With keepOriginals, each file as it was stays beside it, as photo.jpg_original.
+    Q_INVOKABLE void applyMetadataEdit(bool keepOriginals = false);
     // Forgets the files read and the tracks added.
     Q_INVOKABLE void clearMetadataPreview();
     // Adds a GPX file's recording to the track that AddLocation places the photos on, read in a

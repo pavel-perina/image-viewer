@@ -40,6 +40,9 @@ class Preferences : public QObject {
     Q_PROPERTY(bool askBeforeEditing READ askBeforeEditing WRITE setAskBeforeEditing NOTIFY askBeforeEditingChanged)
     Q_PROPERTY(bool trimEdges READ trimEdges WRITE setTrimEdges NOTIFY trimEdgesChanged)
     Q_PROPERTY(bool trashAfterJxl READ trashAfterJxl WRITE setTrashAfterJxl NOTIFY trashAfterJxlChanged)
+    // Keep a file as it was, as photo.jpg_original, before an edit in place: lossless JPEG
+    // rotation and the metadata edits.
+    Q_PROPERTY(bool keepOriginals READ keepOriginals WRITE setKeepOriginals NOTIFY keepOriginalsChanged)
     Q_PROPERTY(bool panelPinned READ panelPinned WRITE setPanelPinned NOTIFY panelPinnedChanged)
     Q_PROPERTY(bool panelAnimated READ panelAnimated WRITE setPanelAnimated NOTIFY panelAnimatedChanged)
     Q_PROPERTY(bool histogramLogScale READ histogramLogScale WRITE setHistogramLogScale NOTIFY histogramLogScaleChanged)
@@ -98,6 +101,8 @@ public:
     void setTrimEdges(bool value);
     bool trashAfterJxl() const;
     void setTrashAfterJxl(bool value);
+    bool keepOriginals() const;
+    void setKeepOriginals(bool value);
     bool panelPinned() const;
     void setPanelPinned(bool value);
     bool panelAnimated() const;
@@ -129,6 +134,7 @@ signals:
     void askBeforeEditingChanged();
     void trimEdgesChanged();
     void trashAfterJxlChanged();
+    void keepOriginalsChanged();
     void panelPinnedChanged();
     void panelAnimatedChanged();
     void histogramLogScaleChanged();

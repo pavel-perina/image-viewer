@@ -384,7 +384,7 @@ Result<std::vector<std::uint8_t>> transformJpeg(std::span<const std::uint8_t> jp
     return transformer.output();
 }
 
-Result<bool> transformJpegFile(const std::filesystem::path& path, JpegEdit edit, bool trimEdges) {
+Result<bool> transformJpegFile(const std::filesystem::path& path, JpegEdit edit, bool trimEdges, bool keepOriginal) {
     auto bytes = readFile(path);
     if (!bytes) {
         return std::unexpected(bytes.error());
@@ -395,6 +395,11 @@ Result<bool> transformJpegFile(const std::filesystem::path& path, JpegEdit edit,
     }
     if (result->empty()) {
         return false;
+    }
+    if (keepOriginal) {
+        if (auto kept = iv::keepOriginal(path); !kept) {
+            return std::unexpected(kept.error());
+        }
     }
     if (auto written = writeFileSafely(path, *result, true); !written) {
         return std::unexpected(written.error());

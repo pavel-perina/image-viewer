@@ -60,7 +60,7 @@ FileJobResult createFolder(const QString& parent, const QString& name);
 
 // Turns or mirrors JPEG files in place without loss, as jpeg_transform.h describes. created
 // lists the files that changed.
-FileJobResult editJpegFiles(const QStringList& paths, JpegEdit edit, bool trimEdges, std::stop_token stop,
+FileJobResult editJpegFiles(const QStringList& paths, JpegEdit edit, bool trimEdges, bool keepOriginals, std::stop_token stop,
                             const JobProgress& progress);
 
 // Whether this build can write JPEG XL.

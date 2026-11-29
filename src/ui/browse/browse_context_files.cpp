@@ -182,7 +182,7 @@ bool BrowseContext::allJpeg(const QStringList& paths) const {
     });
 }
 
-void BrowseContext::editJpegs(const QStringList& paths, JpegOperation operation, bool trimEdges) {
+void BrowseContext::editJpegs(const QStringList& paths, JpegOperation operation, bool trimEdges, bool keepOriginals) {
     if (paths.isEmpty()) {
         return;
     }
@@ -191,8 +191,8 @@ void BrowseContext::editJpegs(const QStringList& paths, JpegOperation operation,
     const JpegEdit edit = kEdits[operation];
     m_impl->startJob(this, operation == ApplyOrientation ? tr("Applying orientation") : tr("Rotating"),
                      static_cast<int>(paths.size()),
-                     [paths, edit, trimEdges](std::stop_token stop, const JobProgress& progress) {
-                         return editJpegFiles(paths, edit, trimEdges, stop, progress);
+                     [paths, edit, trimEdges, keepOriginals](std::stop_token stop, const JobProgress& progress) {
+                         return editJpegFiles(paths, edit, trimEdges, keepOriginals, stop, progress);
                      },
                      [this](const FileJobResult& result) {
                          // Select what failed, so that trying again acts on those files alone:
@@ -393,7 +393,7 @@ void BrowseContext::showMetadataPreview() {
     emit metadataPreviewReady(displayed, changed);
 }
 
-void BrowseContext::applyMetadataEdit() {
+void BrowseContext::applyMetadataEdit(bool keepOriginals) {
     if (m_impl->jobs.busy() || m_impl->metadataPreview.isEmpty()) {
         return;
     }
@@ -405,8 +405,9 @@ void BrowseContext::applyMetadataEdit() {
         return;
     }
     m_impl->startJob(this, tr("Updating metadata"), total,
-                     [rows = std::move(rows), command = m_impl->metadataCommand](std::stop_token stop, const JobProgress& progress) {
-                         return applyMetadata(rows, command, stop, progress);
+                     [rows = std::move(rows), command = m_impl->metadataCommand, keepOriginals](
+                         std::stop_token stop, const JobProgress& progress) {
+                         return applyMetadata(rows, command, keepOriginals, stop, progress);
                      },
                      [this](const FileJobResult& result) {
                          // Select what failed, so that trying again acts on those files alone:

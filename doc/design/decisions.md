@@ -1998,3 +1998,13 @@ The About dialog shows `git describe --tags --dirty --always` and the time of th
   a fraction of a percent over a day's walk or drive; north is up, the scale the same both
   ways, with a scale bar of a round distance. The steps where photos are not placed are
   dashed, by the same rule as the matching.
+* An edit in place, a lossless rotation or a metadata edit, keeps the file as it was beside
+  it, as photo.jpg_original, unless turned off in Settings, Behaviour. The checks refuse what
+  the editors do not understand, but a bug could still write a file that looks whole and
+  lost something, such as a maker note's offsets. The name is exiftool's, so its
+  -restore_original and -delete_original work on it. The first original is kept, so after
+  several edits it is still the file as it came. It is a hard link made before the atomic
+  rename, which copies nothing, or a copy with the same time where the disk has no hard
+  links, as FAT and exFAT; the writers themselves are unchanged. If it cannot be made, the
+  file is not edited. Saving an edited picture and JPEG XL repacking are not covered: one is
+  asked for, the other writes a new file and checks it restores.

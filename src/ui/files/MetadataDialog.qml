@@ -452,7 +452,7 @@ DialogWindow {
                     dialog.applying = true
                     dialog.close()
                     dialog.applying = false
-                    dialog.guard(() => dialog.context.applyMetadataEdit())
+                    dialog.guard(() => dialog.context.applyMetadataEdit(Preferences.keepOriginals))
                 }
             }
             Button {

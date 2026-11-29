@@ -890,6 +890,48 @@ TEST(MetadataEdit, LocationDialogAsksForTheZoneAndKeepsPositionsByDefault) {
     EXPECT_TRUE(f.warnings.isEmpty()) << f.warnings.join(u'\n').toStdString();
 }
 
+// With Keep originals on, an edit in place leaves the file as it was beside it, for both kinds
+// of in-place edit: a metadata edit and a lossless rotation. Off, nothing is left. Truth: the
+// bytes of photo.jpg_original against the file before the edit.
+TEST(MetadataEdit, KeepsTheOriginalOfAFileChangedInPlace) {
+    QTemporaryDir folder;
+    const auto kept = folder.filePath(QStringLiteral("kept.jpg"));
+    const auto plain = folder.filePath(QStringLiteral("plain.jpg"));
+    for (const auto& path : {kept, plain}) {
+        auto bytes = iv::test::encodeJpeg(JpegOptions{.width = 64, .height = 32});
+        ASSERT_EQ(iv::editMetadata(bytes, {iv::MetadataOperation::CaptureTime, {"2026-11-27 10:00:00", "+01:00"}, {}}), true);
+        ASSERT_TRUE(iv::writeFileSafely(QFileInfo(path).filesystemFilePath(), bytes, false));
+    }
+    const auto before = iv::readFile(QFileInfo(kept).filesystemFilePath());
+    ASSERT_TRUE(before);
+    BrowseContext context;
+    QSignalSpy preview(&context, &BrowseContext::metadataPreviewReady);
+    QSignalSpy done(&context, &BrowseContext::operationFinished);
+    const auto edit = [&](const QString& path, bool keep) {
+        const auto jobs = done.count();
+        context.previewMetadataEdit({path}, 0, BrowseContext::FixTimeDrift, {{QStringLiteral("seconds"), 5}});
+        EXPECT_TRUE(waitUntil([&] { return done.count() == jobs + 1 && !preview.isEmpty(); }));
+        context.applyMetadataEdit(keep);
+        EXPECT_TRUE(waitUntil([&] { return done.count() == jobs + 2; }));
+        EXPECT_TRUE(done.back().at(0).toStringList().isEmpty()) << done.back().at(0).toStringList().join(u'\n').toStdString();
+    };
+    edit(kept, true);
+    edit(plain, false);
+    const auto original = [](const QString& path) { return QFileInfo(path).filesystemFilePath().concat("_original"); };
+    EXPECT_EQ(iv::readFile(original(kept)), *before);
+    EXPECT_NE(iv::readFile(QFileInfo(kept).filesystemFilePath()), *before) << "the edit itself was made";
+    EXPECT_FALSE(std::filesystem::exists(original(plain)));
+
+    // A lossless rotation keeps it the same way; the first original stays.
+    const auto rotated = folder.filePath(QStringLiteral("rotated.jpg"));
+    ASSERT_TRUE(iv::writeFileSafely(QFileInfo(rotated).filesystemFilePath(), *before, false));
+    const auto jobs = done.count();
+    context.editJpegs({rotated}, BrowseContext::RotateClockwise, false, true);
+    ASSERT_TRUE(waitUntil([&] { return done.count() == jobs + 1; }));
+    EXPECT_EQ(iv::readFile(original(rotated)), *before);
+    EXPECT_NE(iv::readFile(QFileInfo(rotated).filesystemFilePath()), *before);
+}
+
 // A Prague wall time in the autumn fold is ambiguous. The preview must require a fixed offset
 // rather than choosing which of the two instants the camera meant.
 TEST(MetadataEdit, FlagAmbiguousSourceAndAllowAssigningAnExplicitOffset) {

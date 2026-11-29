@@ -224,7 +224,7 @@ FileJobResult createFolder(const QString& parent, const QString& name) {
     return result;
 }
 
-FileJobResult editJpegFiles(const QStringList& paths, JpegEdit edit, bool trimEdges, std::stop_token stop,
+FileJobResult editJpegFiles(const QStringList& paths, JpegEdit edit, bool trimEdges, bool keepOriginals, std::stop_token stop,
                             const JobProgress& progress) {
     FileJobResult result;
     int done = 0;
@@ -234,7 +234,7 @@ FileJobResult editJpegFiles(const QStringList& paths, JpegEdit edit, bool trimEd
         }
         progress(done++);
         const QFileInfo info(path);
-        const Result<bool> changed = transformJpegFile(info.filesystemFilePath(), edit, trimEdges);
+        const Result<bool> changed = transformJpegFile(info.filesystemFilePath(), edit, trimEdges, keepOriginals);
         if (!changed) {
             result.problems << problem(info.fileName(), QString::fromStdString(changed.error()));
         } else if (*changed) {

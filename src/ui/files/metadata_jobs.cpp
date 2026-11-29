@@ -350,7 +350,7 @@ void proposeMetadata(QList<MetadataRow>& rows, const MetadataOptions& options) {
     }
 }
 
-FileJobResult applyMetadata(const QList<MetadataRow>& rows, MetadataCommand command,
+FileJobResult applyMetadata(const QList<MetadataRow>& rows, MetadataCommand command, bool keepOriginals,
                             std::stop_token stop, const JobProgress& progress) {
     FileJobResult result;
     int completed = 0;
@@ -381,6 +381,12 @@ FileJobResult applyMetadata(const QList<MetadataRow>& rows, MetadataCommand comm
             if (!status) {
                 report(QString::fromStdString(status.error()));
             } else if (*status && !stop.stop_requested()) {
+                if (keepOriginals) {
+                    if (const auto kept = keepOriginal(path); !kept) {
+                        report(QString::fromStdString(kept.error()));
+                        continue;
+                    }
+                }
                 QSaveFile file(row.path);
                 if (!file.open(QIODevice::WriteOnly) ||
                     file.write(reinterpret_cast<const char*>(bytes->data()), bytes->size()) != static_cast<qint64>(bytes->size())) {

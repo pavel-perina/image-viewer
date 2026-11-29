@@ -29,6 +29,7 @@ struct Preferences::Impl {
     bool askBeforeEditing = true;
     bool trimEdges = false;
     bool trashAfterJxl = false;
+    bool keepOriginals = true;
     bool panelPinned = false;
     bool panelAnimated = true;
     bool histogramLogScale = false;
@@ -102,6 +103,10 @@ Preferences::Preferences(std::unique_ptr<QSettings> settings, QObject* parent)
     {
         const bool value = m_impl->settings->value(QStringLiteral("FileOperations/trashAfterJxl"), false).toBool();
         m_impl->trashAfterJxl = value;
+    }
+    {
+        const bool value = m_impl->settings->value(QStringLiteral("FileOperations/keepOriginals"), true).toBool();
+        m_impl->keepOriginals = value;
     }
     {
         const bool value = m_impl->settings->value(QStringLiteral("InfoPanel/panelPinned"), false).toBool();
@@ -310,6 +315,15 @@ void Preferences::setTrashAfterJxl(bool value) {
     m_impl->trashAfterJxl = value;
     m_impl->settings->setValue(QStringLiteral("FileOperations/trashAfterJxl"), value);
     emit trashAfterJxlChanged();
+}
+
+bool Preferences::keepOriginals() const { return m_impl->keepOriginals; }
+
+void Preferences::setKeepOriginals(bool value) {
+    if (m_impl->keepOriginals == value) return;
+    m_impl->keepOriginals = value;
+    m_impl->settings->setValue(QStringLiteral("FileOperations/keepOriginals"), value);
+    emit keepOriginalsChanged();
 }
 
 bool Preferences::panelPinned() const { return m_impl->panelPinned; }

@@ -31,7 +31,9 @@ Result<std::vector<std::uint8_t>> transformJpeg(std::span<const std::uint8_t> jp
 
 // The same on a file, which is replaced only once the new one is complete. Returns whether it
 // changed.
-Result<bool> transformJpegFile(const std::filesystem::path& path, JpegEdit edit, bool trimEdges = false);
+// With keepOriginal, the file as it was stays beside it; see keepOriginal() in file_io.h.
+Result<bool> transformJpegFile(const std::filesystem::path& path, JpegEdit edit, bool trimEdges = false,
+                               bool keepOriginal = false);
 
 // Whether the name ends in an extension used for JPEG files.
 bool hasJpegExtension(const std::filesystem::path& path);

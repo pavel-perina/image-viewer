@@ -43,5 +43,18 @@ SettingsPage {
             color: Theme.textMuted
             wrapMode: Text.WordWrap
         }
+        CheckBox {
+            objectName: "keepOriginalsCheck"
+            text: "Keep the original of a file changed in place"
+            checked: page.draft.keepOriginals
+            onToggled: page.draft.keepOriginals = checked
+        }
+        Label {
+            Layout.fillWidth: true
+            text: "Before a lossless rotation or a metadata edit, the file as it was stays beside it as "
+                  + "photo.jpg_original, the name exiftool uses. The first one is kept, so it remains the file as it came."
+            color: Theme.textMuted
+            wrapMode: Text.WordWrap
+        }
     }
 }

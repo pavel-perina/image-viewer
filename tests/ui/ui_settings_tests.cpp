@@ -183,6 +183,21 @@ TEST_F(SettingsDraftFixture, EscapeActionWaitsForApplyAndResetsWithBehaviour) {
     EXPECT_EQ(preferences.escapeAction(), QStringLiteral("auto"));
 }
 
+// Why: keeping originals is on until the user trusts in-place edits; off is a choice set on the
+// Behaviour page, waits for Apply, and Reset of that page turns it on again. Truth: the
+// preference and the settings file.
+TEST_F(SettingsDraftFixture, KeepOriginalsIsOnAndResetsWithBehaviour) {
+    EXPECT_TRUE(preferences.keepOriginals());
+    ASSERT_TRUE(draft.begin());
+    draft.setKeepOriginals(false);
+    EXPECT_TRUE(preferences.keepOriginals()) << "not before Apply";
+    draft.apply();
+    EXPECT_FALSE(iv::Preferences(dir.filePath("settings.ini")).keepOriginals());
+    draft.resetBehaviour();
+    draft.apply();
+    EXPECT_TRUE(preferences.keepOriginals());
+}
+
 // Why: the rule Esc follows. "auto" closes only a window started on a picture whose browser
 // has not been shown; the other two choices ignore how it started. Input: every choice with
 // every start. Truth: the rule as the Behaviour page describes it.
