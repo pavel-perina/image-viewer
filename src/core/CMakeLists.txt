@@ -3,6 +3,8 @@ find_package(JPEG REQUIRED)
 find_package(TIFF REQUIRED)
 find_package(SQLite3 REQUIRED)
 find_package(PNG REQUIRED)
+# Used directly too, for PNG's compressed metadata chunks, not only through libpng.
+find_package(ZLIB REQUIRED)
 
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(LCMS2 REQUIRED IMPORTED_TARGET GLOBAL lcms2)
@@ -107,7 +109,7 @@ add_library(iv_core STATIC
 )
 
 target_include_directories(iv_core PUBLIC ${CMAKE_SOURCE_DIR}/src)
-target_link_libraries(iv_core PRIVATE JPEG::JPEG TIFF::TIFF PNG::PNG SQLite::SQLite3 PkgConfig::LCMS2)
+target_link_libraries(iv_core PRIVATE JPEG::JPEG TIFF::TIFF PNG::PNG ZLIB::ZLIB SQLite::SQLite3 PkgConfig::LCMS2)
 
 # Optional formats: the viewer builds without them and simply does not list them.
 pkg_check_modules(WEBP IMPORTED_TARGET GLOBAL libwebp libwebpdemux libwebpmux)
