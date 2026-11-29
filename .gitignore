@@ -2,6 +2,9 @@
 /dist/
 CMakeLists.txt.user
 CMakeUserPresets.json
+CMakePresets.json
+.vs/
+.vscode/
 compile_commands.json
 .cache/
 CLAUDE.local.md
