@@ -3,25 +3,57 @@
 Conan is used on Windows and for the Linux AppImage (see `doc/building-linux.md`). Everyday Linux
 builds use the system `-devel` packages (see `building-linux.md`) and never read `conanfile.txt`.
 
-Last built on 2026-11-08 with the versions below. The app builds and starts, but some tests still
-fail: see "Test status".
+Last checked on 2026-11-29, from a clean Windows 11 Enterprise Evaluation in a virtual machine,
+with Visual Studio 2026 and Qt 6.12.1.
 
 ## What you need
 
-| Tool | Version used | Notes |
-| --- | --- | --- |
-| Visual Studio 2026, "Desktop development with C++" | 18.11, MSVC 14.51 | Conan finds and loads the compiler itself, so no Native Tools prompt is needed. |
-| CMake | 4.4.2 | 3.28 or newer. |
-| Ninja | 1.13.2 | On `PATH`. |
-| Conan | 2.24.0 | Must be Conan 2. `uv tool install conan` works if it isn't installed. |
-| Qt | 6.12.0, `msvc2022_64` | 6.8 or newer, from the Qt Online Installer. The MSVC 2022 kit works with VS 2026. |
+About 80 GB of disk for a virtual machine with Windows, or 60 GB free on a Windows 11 machine,
+depending on what is installed already. Most of the time goes on installing: Windows about
+20 minutes, Visual Studio 40, Qt 20, and building the libraries about 30 on a 4-core laptop.
 
-**Qt must include Shader Tools.** Don't take it from Conan, whose Qt has no Shader Tools. The
-installer doesn't always select it: in `C:\Qt\MaintenanceTool.exe`, add Qt 6.12.0 > Additional
-Libraries > Qt Shader Tools. To check, `C:\Qt\6.12.0\msvc2022_64\bin\qsb.exe` must exist.
+* **[Visual Studio 2026 Community](https://visualstudio.microsoft.com/vs/community/)** with
+  *Desktop development with C++*, and under *Individual components* **Git for Windows**: the build
+  takes the commit shown in About from git. Its CMake and Ninja are the ones used; nothing else
+  needs installing for them.
+* **[Qt 6.12](https://www.qt.io/development/download-qt-installer-oss)**, from the Qt Online
+  Installer, which needs a Qt account. Under *Qt for Development* > *Qt 6.12.1*:
+  * **MSVC 2022 64-bit.** It works with Visual Studio 2026.
+  * **Additional Libraries > Qt Shader Tools.** Not always ticked: `C:\Qt\6.12.1\msvc2022_64\bin\qsb.exe`
+    must exist. Don't take Qt from Conan, whose Qt has none.
+  * **Sources**, only for the installer, which ships Qt's licence texts from them.
+  * Qt Creator, and CMake and Ninja under *Build Tools*, are ticked by default and not needed, as Visual Studio ships them.
 
-If Conan has never run on this machine, create a profile with `conan profile detect`. The profile
-used here:
+  ![The components to tick in the Qt installer](images/build_windows_qt6.webp)
+
+* **Python and Conan 2**, below.
+* **[Inno Setup 6](https://jrsoftware.org/inno-setup/downloads#v6)**, only for the installer.
+
+On 2026-11-29 the Qt installer twice stopped with an unknown error while fetching the list of packages; trying again got past it.
+
+### Python and Conan
+
+The [Python install manager](https://www.python.org/downloads/windows/) works too, but
+[uv](https://docs.astral.sh/uv/) does it in a few commands, and brings its own Python. In
+PowerShell:
+
+    winget install astral-sh.uv --source winget
+    uv tool install conan
+    uv tool update-shell
+    uv python install --default
+
+* `uv tool update-shell` puts `%USERPROFILE%\.local\bin` on `PATH`, where `conan` is. Open a new
+  window afterwards.
+* `uv python install --default` puts a `python` command there too. Some libraries build with
+  Meson (dav1d, for AVIF), which runs `python`; Conan's own Python is private to it, so without
+  this the first build fails there.
+
+Then let Conan find the compiler, and set the C++ standard to 23 in the profile it writes:
+
+    conan profile detect
+    edit %USERPROFILE%\.conan2\profiles\default
+
+The profile used here (`compiler.version=195` is Visual Studio 2026):
 
     [settings]
     arch=x86_64
@@ -33,30 +65,48 @@ used here:
     compiler.version=195
     os=Windows
 
+Keep the standard in the profile and don't also pass `-s compiler.cppstd=...` on the command line:
+the installer's script runs Conan with the profile alone, and a different standard there means
+other packages, built again.
+
 ## Building
 
 Run these in **cmd**, not PowerShell, because `conanbuild.bat` has to set the variables in the
 shell that runs CMake. From the repository root:
 
+    :: The libraries, built from source the first time; later runs take seconds.
     conan install . -of build/conan -s build_type=Release -c tools.cmake.cmaketoolchain:generator=Ninja --build=missing
+
+    :: Visual Studio's compiler, CMake and Ninja on PATH, once per cmd window.
     build\conan\conanbuild.bat
-    cmake -S . -B build\release -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=%CD%/build/conan/conan_toolchain.cmake -DCMAKE_PREFIX_PATH=C:/Qt/6.12.0/msvc2022_64
+
+    :: The program.
+    cmake -S . -B build\release -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=%CD%/build/conan/conan_toolchain.cmake -DCMAKE_PREFIX_PATH=C:/Qt/6.12.1/msvc2022_64
     cmake --build build\release
 
-The first `conan install` compiles every library from source, since Conan Center had no binaries
-for this compiler and settings. Later runs reuse them from `~/.conan2`. `build\conan\conanbuild.bat`
-puts the compiler and `pkgconf` on `PATH`, and needs running once per cmd window.
+The first `conan install` compiles every library from source, since Conan Center has no binaries
+for this compiler and these options. Later runs reuse them from `%USERPROFILE%\.conan2`. The
+libraries are linked statically, so only the Qt DLLs are needed at run time.
 
-The libraries are linked statically, so only the Qt DLLs are needed at run time.
+### Troubleshooting
 
-**"Cannot open include file" for standard headers** such as `<string>` or `<vector>` means
-`conanbuild.bat` wasn't run in this cmd window. Without it the compiler starts without the include
-and library paths of Visual Studio and the Windows SDK. It can't be run from PowerShell, as the
-variables it sets end with the cmd it runs in.
+* **"Cannot open include file" for standard headers** such as `<string>` or `<vector>` means
+  `conanbuild.bat` wasn't run in this cmd window. It can't be run from PowerShell, as the
+  variables it sets end with the cmd it runs in.
+* **`cmake` or `ninja` not found:** the same; they come with `conanbuild.bat`.
+* **The build of dav1d fails, or Meson says it can't find Python:** `uv python install --default`,
+  then a new window. `where python` must show a real `python.exe`, not the Microsoft Store stub
+  in `WindowsApps`; *Manage app execution aliases* in Windows Settings turns the stub off.
 
-**Always pass `-of build/conan`** (or another folder) to `conan install`. Without it Conan writes
-its files into the repository root, and without the Ninja setting it writes them for the Visual
-Studio generator, which the steps here don't use.
+  ![Python's aliases turned off in Manage app execution aliases](images/windows_app_aliases.webp)
+
+* **A download fails with 502, 503, or a timeout**, such as libtiff's from `download.osgeo.org`: that
+  site is down. Run the same `conan install` later; what was built stays in the cache.
+* **Always pass `-of build/conan`** (or another folder). Without it Conan writes its files into
+  the repository root, and without the Ninja setting it writes them for the Visual Studio
+  generator, which the steps here don't use.
+* **The installer has the old version:** it is the one in `project()` of the top-level
+  `CMakeLists.txt`, not the git tag. Pull, build, then make the installer.
 
 ### Debugging information
 
@@ -73,7 +123,7 @@ Release libraries without building anything:
 
     conan install . -of build/conan-relwithdebinfo -s build_type=Release -s "&:build_type=RelWithDebInfo" -c tools.cmake.cmaketoolchain:generator=Ninja --build=missing
     build\conan-relwithdebinfo\conanbuild.bat
-    cmake -S . -B build\relwithdebinfo -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_TOOLCHAIN_FILE=%CD%/build/conan-relwithdebinfo/conan_toolchain.cmake -DCMAKE_PREFIX_PATH=C:/Qt/6.12.0/msvc2022_64
+    cmake -S . -B build\relwithdebinfo -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_TOOLCHAIN_FILE=%CD%/build/conan-relwithdebinfo/conan_toolchain.cmake -DCMAKE_PREFIX_PATH=C:/Qt/6.12.1/msvc2022_64
     cmake --build build\relwithdebinfo
 
 Configuring `build\release` with `-DCMAKE_BUILD_TYPE=RelWithDebInfo` doesn't work. The files Conan
@@ -90,7 +140,7 @@ DLLs, plugins and QML modules into `build\release`. So the app starts from there
 
 The tests also need Qt on `PATH`, for Qt Test:
 
-    set PATH=C:\Qt\6.12.0\msvc2022_64\bin;%PATH%
+    set PATH=C:\Qt\6.12.1\msvc2022_64\bin;%PATH%
     ctest --test-dir build\release -j 8 --timeout 120 --output-on-failure
 
 The GPU shader tests are skipped under `ctest`, which uses the software renderer. They pass on
@@ -101,7 +151,7 @@ The GPU shader tests are skipped under `ctest`, which uses the software renderer
 
 ## Making the installer
 
-Needs [Inno Setup 6](https://jrsoftware.org/isinfo.php) (`winget install JRSoftware.InnoSetup`).
+Needs [Inno Setup 6](https://jrsoftware.org/inno-setup/downloads#v6).
 After building as above, from the repository root:
 
     powershell -ExecutionPolicy Bypass -File installer\build-installer.ps1
