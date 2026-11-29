@@ -51,6 +51,17 @@ QList<MetadataRow> readMetadata(const QStringList& paths, int page, MetadataComm
 // The new times for the rows read, from the settings alone, without touching the disk; so it
 // runs on every change of a setting.
 void proposeMetadata(QList<MetadataRow>& rows, const MetadataOptions& options);
+// A zone the time fields suggest: its name, and what is shown and matched for it.
+struct ZoneChoice {
+    QString name;   // "Europe/Berlin"
+    QString label;  // "Europe/Berlin — Germany"
+};
+// The zones Qt knows, which are the names the time fields accept, in Qt's order. An area's city
+// takes its country, so that "germ" finds Europe/Berlin; the old short names (CET, EST) take
+// none, as Qt gives them that of one city only. Etc/GMT+1 and the like are left out: their sign
+// is the opposite of what it looks like, and an offset typed does the same.
+QList<ZoneChoice> timeZoneChoices();
+
 // With keepOriginals, each file as it was stays beside it; see keepOriginal() in file_io.h.
 FileJobResult applyMetadata(const QList<MetadataRow>& rows, MetadataCommand command, bool keepOriginals,
                             std::stop_token stop, const JobProgress& progress);

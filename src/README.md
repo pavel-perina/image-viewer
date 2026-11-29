@@ -68,7 +68,9 @@ reused is kept so by a list and a test" in `doc/design/decisions.md`.
   `slider_scale`, reset), `GradientSlider` (over `color_ramp`), `key_names` (shortcuts as the system writes them,
   for menus).
 * **`search`:** `SearchCombo` (a combo box with fzf-style search, over `fuzzy_list_model`),
-  `FilterField` (a list's fuzzy filter, floating over its corner, over `fuzzy_marks`).
+  `SuggestField` (a text field suggesting names as it is typed, keeping what is typed otherwise),
+  `MatchList` (the marked list of matches both show), `FilterField` (a list's fuzzy filter,
+  floating over its corner, over `fuzzy_marks`).
 * **`color`:** `ColorChooser`, `ColorChooserDialog`, `ColorField`, `ColorSwatches`, over
   `color_choice_model`.
 
@@ -97,7 +99,8 @@ reused is kept so by a list and a test" in `doc/design/decisions.md`.
   `open_with` (system application chooser, with Windows Shell and Linux XDG portal implementations),
   `gpx_reader` (the recorded points of a GPX file, for geotagging),
   `track_view` (the shape of a GPS track with the photos placed on it, north up, no map),
-  `metadata_jobs` (capture-time and location preview, matching photos to a track, and file replacement); QML `MetadataDialog`,
+  `metadata_jobs` (capture-time and location preview, matching photos to a track, the zones the
+  time fields suggest, and file replacement); QML `MetadataDialog`,
   `SaveOptionsDialog`, `ResizeDialog`, `FrameDialog`, `ThumbnailCacheDialogs`,
   `StripBuilderDialog`.
 * **`settings`:** `preferences` (typed, application-wide user choices and their persistence;

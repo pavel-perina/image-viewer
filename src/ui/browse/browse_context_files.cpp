@@ -279,6 +279,32 @@ QVariant BrowseContext::metadataTrack() const {
     return QVariant::fromValue(m_impl->metadataOptions.track);
 }
 
+namespace {
+
+// Read once: the zones Qt knows do not change while the program runs.
+const QList<ZoneChoice>& zoneChoices() {
+    static const QList<ZoneChoice> choices = timeZoneChoices();
+    return choices;
+}
+
+}  // namespace
+
+QStringList BrowseContext::timeZoneNames() const {
+    QStringList names;
+    for (const ZoneChoice& choice : zoneChoices()) {
+        names.append(choice.name);
+    }
+    return names;
+}
+
+QStringList BrowseContext::timeZoneLabels() const {
+    QStringList labels;
+    for (const ZoneChoice& choice : zoneChoices()) {
+        labels.append(choice.label);
+    }
+    return labels;
+}
+
 void BrowseContext::emitMetadataTrack() {
     QString summary;
     if (const auto& track = m_impl->metadataOptions.track; track && !track->empty()) {

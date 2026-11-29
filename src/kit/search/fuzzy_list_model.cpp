@@ -19,6 +19,13 @@ void FuzzyListModel::setItems(const QStringList& items) {
     }
 }
 
+void FuzzyListModel::setValues(const QStringList& values) {
+    if (values != m_values) {
+        m_values = values;  // the rows stay: values are neither shown nor matched
+        emit valuesChanged();
+    }
+}
+
 void FuzzyListModel::setFilter(const QString& filter) {
     if (filter != m_filter) {
         m_filter = filter;
@@ -75,6 +82,14 @@ QHash<int, QByteArray> FuzzyListModel::roleNames() const {
 
 QString FuzzyListModel::textAt(int row) const {
     return row >= 0 && row < m_rows.size() ? m_items[m_rows[row]] : QString();
+}
+
+QString FuzzyListModel::valueAt(int row) const {
+    if (row < 0 || row >= m_rows.size()) {
+        return {};
+    }
+    const int item = m_rows[row];
+    return m_values.size() == m_items.size() ? m_values[item] : m_items[item];
 }
 
 int FuzzyListModel::rowOf(const QString& text) const {

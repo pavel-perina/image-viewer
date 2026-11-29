@@ -165,6 +165,10 @@ public:
     Q_INVOKABLE void addMetadataTrack(const QString& path);
     // The track added so far, for a TrackView; empty before one.
     Q_INVOKABLE QVariant metadataTrack() const;
+    // The zones the time fields suggest (timeZoneChoices in metadata_jobs.h): the names, and
+    // the same with their country, as shown and matched. In the same order.
+    Q_INVOKABLE QStringList timeZoneNames() const;
+    Q_INVOKABLE QStringList timeZoneLabels() const;
     // "jpeg", "png", "tiff", "webp", "avif" or "jxl" for a file name to save as, or empty if
     // its extension names nothing this build can write.
     Q_INVOKABLE QString saveFormat(const QString& path) const;

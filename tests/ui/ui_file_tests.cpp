@@ -1,6 +1,7 @@
 #include "ui_test_support.h"
 
 #include <QScreen>
+#include <QTimeZone>
 #include <QXmlStreamReader>
 
 #include "core/metadata/exif.h"
@@ -8,6 +9,7 @@
 #include "core/metadata/metadata_edit.h"
 #include "core/save/file_io.h"
 #include "test_exif.h"
+#include "ui/files/metadata_jobs.h"
 
 TEST(FileOperations, TrashKeepsTheFileRecoverableAndMovesToTheNextImage) {
     FileOpsFixture f;
@@ -481,6 +483,56 @@ TEST(Clipboard, CutFilesAreMarkedForFileManagersAndMovedWhenPastedHere) {
 
     clipboard.copyFiles({sub + QStringLiteral("/a.jpg")});
     EXPECT_FALSE(clipboard.isCut()) << "a copy is not a cut";
+}
+
+// Why: the zone fields suggest what they accept, which is what Qt knows, found by the country
+// too, as there is no Europe/Germany. Input: Qt's zones on this machine, which differ: Windows
+// lists cities and UTC+01:00, Linux also CET. Truth: every name is a zone Qt reads; a city has
+// its country, a name without an area none; no Etc/GMT+1, whose sign is the opposite of what it
+// looks like.
+TEST(MetadataEdit, TheZoneFieldsSuggestQtsZonesWithTheirCountry) {
+    const QList<iv::ZoneChoice> choices = iv::timeZoneChoices();
+    ASSERT_GT(choices.size(), 300);
+    QHash<QString, QString> labels;
+    for (const iv::ZoneChoice& choice : choices) {
+        EXPECT_FALSE(choice.name.startsWith(QStringLiteral("Etc/"))) << choice.name.toStdString();
+        EXPECT_TRUE(QTimeZone(choice.name.toUtf8()).isValid()) << choice.name.toStdString();
+        if (!choice.name.contains(u'/')) {
+            EXPECT_EQ(choice.label, choice.name) << "CET is not Belgium's alone";
+        }
+        labels.insert(choice.name, choice.label);
+    }
+    EXPECT_EQ(labels.value(QStringLiteral("Europe/Berlin")), QStringLiteral("Europe/Berlin — Germany"));
+    EXPECT_EQ(labels.value(QStringLiteral("America/Los_Angeles")), QStringLiteral("America/Los_Angeles — United States"));
+}
+
+// Why: the dialog's own zone field suggests as it is typed, and Enter puts the zone's name in it,
+// which the preview then uses. Input: Change Time Zone on a photo; "los ang" typed into Target.
+// Truth: the field holds America/Los_Angeles.
+TEST(MetadataEdit, TypingAZoneSuggestsItAndEnterTakesItsName) {
+    MainFixture f([](const QTemporaryDir& dir) {
+        JpegOptions options;
+        options.exif = iv::test::exampleExifBlock(true);
+        writeJpeg(dir.filePath(QStringLiteral("camera.jpg")), options);
+    }, QStringLiteral("camera.jpg"));
+    ASSERT_NE(f.window, nullptr);
+    ASSERT_TRUE(waitUntil([&] { return !f.context->currentPath().isEmpty(); }));
+    auto* actions = f.find(QStringLiteral("fileActions"));
+    ASSERT_NE(actions, nullptr);
+    ASSERT_TRUE(QMetaObject::invokeMethod(actions, "showMetadata", Q_ARG(QVariant, QVariant(BrowseContext::ChangeTimeZone))));
+    auto* dialog = qobject_cast<QQuickWindow*>(f.action(QStringLiteral("metadataDialog")));
+    ASSERT_NE(dialog, nullptr);
+    ASSERT_TRUE(waitUntil([&] { return dialog->isExposed(); }));
+    auto* target = qobject_cast<QQuickItem*>(f.action(QStringLiteral("metadataTargetZone")));
+    ASSERT_NE(target, nullptr);
+    dialog->requestActivate();
+    target->forceActiveFocus();
+    ASSERT_TRUE(waitUntil([&] { return target->hasActiveFocus(); }));
+    for (const char c : std::string_view("los ang")) {
+        QTest::keyClick(dialog, c);
+    }
+    QTest::keyClick(dialog, Qt::Key_Return);
+    EXPECT_EQ(target->property("text").toString(), QStringLiteral("America/Los_Angeles"));
 }
 
 // Resize the actual Edit dialog and check that its file preview grows with it.

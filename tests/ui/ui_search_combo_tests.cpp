@@ -114,6 +114,132 @@ TEST(SearchCombo, ArrowsMoveTheMarkAndEscapeLeavesTheChoice) {
     EXPECT_EQ(f.field()->property("text").toString(), QString()) << "it opens with nothing typed";
 }
 
+// Why: a list may show and match one text and stand for another, as a zone shown with its
+// country. Input: two items with values, a filter. Truth: valueAt gives the value of the row
+// shown, and the text without values.
+TEST(SearchCombo, AnItemStandsForItsValue) {
+    FuzzyListModel model;
+    model.setItems({QStringLiteral("Europe/Berlin — Germany"), QStringLiteral("Europe/Prague — Czechia")});
+    model.setValues({QStringLiteral("Europe/Berlin"), QStringLiteral("Europe/Prague")});
+    model.setFilter(QStringLiteral("czech"));
+    ASSERT_EQ(model.rowCount(), 1);
+    EXPECT_EQ(model.valueAt(0), QStringLiteral("Europe/Prague"));
+    EXPECT_EQ(model.valueAt(1), QString()) << "past the end";
+    model.setValues({});
+    EXPECT_EQ(model.valueAt(0), QStringLiteral("Europe/Prague — Czechia")) << "without values, the text";
+}
+
+namespace {
+
+// SuggestField: a text field that suggests names as it is typed and keeps what is typed
+// otherwise. Input: a window with the field, made-up names with values; keys typed into it.
+// The truth is the list shown, the field's text and the signals.
+struct SuggestFixture {
+    QQmlEngine engine;
+    std::unique_ptr<QObject> root;
+    QQuickWindow* window = nullptr;
+    QQuickItem* field = nullptr;
+    std::unique_ptr<QSignalSpy> picked;
+    std::unique_ptr<QSignalSpy> accepted;
+
+    SuggestFixture() {
+        QObject::connect(&engine, &QQmlEngine::warnings, [](const QList<QQmlError>& warnings) {
+            for (const QQmlError& warning : warnings) {
+                ADD_FAILURE() << warning.toString().toStdString();
+            }
+        });
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import QtQuick.Controls
+            import ImageViewer
+            ApplicationWindow {
+                width: 600; height: 500; visible: true
+                property alias field: field
+                SuggestField {
+                    id: field
+                    x: 20; y: 20; width: 300
+                    names: ["America/Lima — Peru", "America/Los_Angeles — United States",
+                            "Europe/Berlin — Germany", "Europe/Busingen — Germany"]
+                    values: ["America/Lima", "America/Los_Angeles", "Europe/Berlin", "Europe/Busingen"]
+                }
+            }
+        )", QUrl());
+        EXPECT_TRUE(component.isReady()) << component.errorString().toStdString();
+        root.reset(component.create());
+        window = qobject_cast<QQuickWindow*>(root.get());
+        field = root->property("field").value<QQuickItem*>();
+        picked = std::make_unique<QSignalSpy>(field, SIGNAL(picked(QString)));
+        accepted = std::make_unique<QSignalSpy>(field, SIGNAL(accepted()));
+        EXPECT_TRUE(waitUntil([&] { return window->isExposed(); }));
+        window->requestActivate();
+        field->forceActiveFocus();
+        EXPECT_TRUE(waitUntil([&] { return field->hasActiveFocus(); }));
+    }
+
+    QObject* popup() const { return field->findChild<QObject*>(QStringLiteral("suggestFieldPopup")); }
+    bool listShown() const { return popup()->property("visible").toBool(); }
+    FuzzyListModel* matches() const { return field->findChild<FuzzyListModel*>(); }
+    QString marked() const {
+        auto* list = field->findChild<QQuickItem*>(QStringLiteral("suggestFieldList"));
+        return matches()->textAt(list->property("currentIndex").toInt());
+    }
+    QString text() const { return field->property("text").toString(); }
+    void type(const char* text) const {
+        for (const char* c = text; *c; ++c) {
+            QTest::keyClick(window, *c);
+        }
+    }
+};
+
+}  // namespace
+
+// Why: the whole use once, as for America/Los_Angeles, which is long to type. Words typed match
+// anywhere, best first; Enter copies the name the row stands for, without its country.
+TEST(SuggestField, TypingSuggestsBestFirstAndEnterCopiesTheName) {
+    SuggestFixture f;
+    f.type("los ang");
+    ASSERT_TRUE(waitUntil([&] { return f.listShown(); }));
+    EXPECT_EQ(f.marked(), QStringLiteral("America/Los_Angeles — United States"));
+    QTest::keyClick(f.window, Qt::Key_Return);
+    EXPECT_EQ(f.text(), QStringLiteral("America/Los_Angeles"));
+    EXPECT_EQ(f.picked->count(), 1);
+    EXPECT_EQ(f.accepted->count(), 0) << "the Enter went to the list";
+    EXPECT_TRUE(waitUntil([&] { return !f.listShown(); }));
+}
+
+// Why: the country is matched too, as there is no Europe/Germany; Down marks the next fit.
+TEST(SuggestField, TheShownTextIsMatchedAndArrowsMoveTheMark) {
+    SuggestFixture f;
+    f.type("germ");
+    ASSERT_TRUE(waitUntil([&] { return f.listShown(); }));
+    EXPECT_EQ(f.matches()->rowCount(), 2);
+    QTest::keyClick(f.window, Qt::Key_Down);
+    const QString second = f.marked();
+    QTest::keyClick(f.window, Qt::Key_Return);
+    EXPECT_EQ(f.text(), f.matches()->valueAt(f.matches()->rowOf(second)));
+}
+
+// Why: an offset is written by hand; it must not be replaced by a suggestion, and Enter accepts
+// it as the field always did. Escape closes the list and leaves the text.
+TEST(SuggestField, AnOffsetIsKeptAsTypedAndEscapeLeavesTheText) {
+    SuggestFixture f;
+    f.type("+01:00");
+    EXPECT_FALSE(f.listShown()) << "nothing suggested for an offset";
+    QTest::keyClick(f.window, Qt::Key_Return);
+    EXPECT_EQ(f.text(), QStringLiteral("+01:00"));
+    EXPECT_EQ(f.accepted->count(), 1);
+    EXPECT_EQ(f.picked->count(), 0);
+
+    QTest::keyClick(f.window, Qt::Key_A, Qt::ControlModifier);
+    f.type("lim");
+    ASSERT_TRUE(waitUntil([&] { return f.listShown(); }));
+    QTest::keyClick(f.window, Qt::Key_Escape);
+    EXPECT_TRUE(waitUntil([&] { return !f.listShown(); }));
+    EXPECT_EQ(f.text(), QStringLiteral("lim"));
+    EXPECT_EQ(f.picked->count(), 0);
+}
+
 // Why: the letters matched are shown bold and underlined, and a name is escaped, so that one with '&' or
 // '<' shows as written.
 TEST(SearchCombo, TheLettersMatchedAreBold) {

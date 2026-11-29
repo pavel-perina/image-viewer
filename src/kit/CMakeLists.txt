@@ -50,7 +50,9 @@ qt_add_qml_module(iv_kit
         controls/SliderRow.qml
         look/Theme.qml
         search/FilterField.qml
+        search/MatchList.qml
         search/SearchCombo.qml
+        search/SuggestField.qml
 )
 
 # The icons, at qrc:/icons/<name>.svg for ThemedIcon. They are named by meaning, following the

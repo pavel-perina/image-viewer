@@ -27,6 +27,9 @@ DialogWindow {
     property string trackProblems
     property FileChooser trackChooser: null
     readonly property int missingCount: rows.filter(row => row.noApplicableMetadata).length
+    // What the zone fields suggest: shown with the country, put in the field as the name.
+    readonly property var zoneLabels: context.timeZoneLabels()
+    readonly property var zoneNames: context.timeZoneNames()
 
     objectName: "metadataDialog"
     title: zoneEdit ? "Change Time Zone" : driftEdit ? "Fix Time Drift" : locationEdit ? "Add Location from GPX"
@@ -137,22 +140,28 @@ DialogWindow {
                 onActivated: dialog.edited()
             }
             Label { text: "Source override"; visible: zoneMode.currentIndex === 0 }
-            TextField {
+            SuggestField {
                 id: sourceZone
                 objectName: "metadataSourceZone"
                 Layout.fillWidth: true
                 visible: zoneMode.currentIndex === 0
                 placeholderText: "Camera time zone (blank uses EXIF offset)"
+                names: dialog.zoneLabels
+                values: dialog.zoneNames
                 onTextEdited: refresh.restart()
+                onPicked: dialog.edited()
                 onAccepted: dialog.edited()
             }
             Label { text: "Target" }
-            TextField {
+            SuggestField {
                 id: targetZone
                 objectName: "metadataTargetZone"
                 Layout.fillWidth: true
                 placeholderText: "Europe/Prague or +01:00"
+                names: dialog.zoneLabels
+                values: dialog.zoneNames
                 onTextEdited: refresh.restart()
+                onPicked: dialog.edited()
                 onAccepted: dialog.edited()
             }
         }
@@ -200,12 +209,15 @@ DialogWindow {
                 }
             }
             Label { text: "Camera zone" }
-            TextField {
+            SuggestField {
                 id: cameraZone
                 objectName: "metadataCameraZone"
                 Layout.fillWidth: true
                 placeholderText: "Blank uses the EXIF offset; Europe/Prague or +01:00"
+                names: dialog.zoneLabels
+                values: dialog.zoneNames
                 onTextEdited: refresh.restart()
+                onPicked: dialog.edited()
                 onAccepted: dialog.edited()
             }
             Label { text: "Add seconds" }

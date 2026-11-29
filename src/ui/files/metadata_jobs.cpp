@@ -2,6 +2,7 @@
 
 #include <QFile>
 #include <QFileInfo>
+#include <QLocale>
 #include <QObject>
 #include <QSaveFile>
 #include <QTimeZone>
@@ -411,6 +412,25 @@ FileJobResult applyMetadata(const QList<MetadataRow>& rows, MetadataCommand comm
         result.problems << QString() << QObject::tr("The files that were not changed are selected.");
     }
     return result;
+}
+
+QList<ZoneChoice> timeZoneChoices() {
+    QList<ZoneChoice> choices;
+    for (const QByteArray& id : QTimeZone::availableTimeZoneIds()) {
+        const auto name = QString::fromLatin1(id);
+        if (name.startsWith(u"Etc/")) {
+            continue;
+        }
+        auto label = name;
+        if (name.contains(u'/')) {
+            const auto territory = QTimeZone(id).territory();
+            if (territory != QLocale::AnyTerritory) {
+                label += QStringLiteral(" — ") + QLocale::territoryToString(territory);
+            }
+        }
+        choices.append({name, label});
+    }
+    return choices;
 }
 
 }  // namespace iv

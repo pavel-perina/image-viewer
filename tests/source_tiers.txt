@@ -38,6 +38,8 @@ slider_scale.cpp
 key_names.h
 key_names.cpp
 SearchCombo.qml
+SuggestField.qml
+MatchList.qml
 FilterField.qml
 fuzzy_list_model.h
 fuzzy_list_model.cpp

@@ -78,69 +78,22 @@ ComboBox {
 
                 Keys.onUpPressed: list.decrementCurrentIndex()
                 Keys.onDownPressed: list.incrementCurrentIndex()
-                Keys.onPressed: (event) => {
-                    const page = Math.max(1, Math.floor(list.height / 26) - 1)
-                    if (event.key === Qt.Key_PageDown) {
-                        list.currentIndex = Math.min(list.count - 1, list.currentIndex + page)
-                        event.accepted = true
-                    } else if (event.key === Qt.Key_PageUp) {
-                        list.currentIndex = Math.max(0, list.currentIndex - page)
-                        event.accepted = true
-                    }
-                }
+                Keys.onPressed: (event) => event.accepted = list.pageKey(event.key)
                 Keys.onReturnPressed: control.take(list.currentIndex)
                 Keys.onEnterPressed: control.take(list.currentIndex)
                 Keys.onEscapePressed: control.popup.close()
             }
 
-            ListView {
+            MatchList {
                 id: list
                 objectName: "searchComboList"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                implicitHeight: Math.min(count, control.rowsShown) * 26
-                clip: true
                 model: matches
-                boundsBehavior: Flickable.StopAtBounds
-                highlightMoveDuration: 0
-                ScrollBar.vertical: AppScrollBar {}
-
-                Label {
-                    anchors.centerIn: parent
-                    visible: list.count === 0
-                    text: "Nothing fits"
-                    color: Theme.textMuted
-                }
-
-                delegate: Rectangle {
-                    id: row
-                    required property int index
-                    required property string text
-                    required property string marked
-                    readonly property bool current: ListView.isCurrentItem
-
-                    width: ListView.view.width
-                    height: 26
-                    radius: 2
-                    color: current ? Theme.highlight : rowHover.hovered ? Theme.hover : "transparent"
-
-                    Label {
-                        anchors.fill: parent
-                        anchors.leftMargin: 8
-                        anchors.rightMargin: 8
-                        verticalAlignment: Text.AlignVCenter
-                        elide: Text.ElideRight
-                        textFormat: Text.StyledText
-                        text: row.marked
-                        color: row.current ? Theme.highlightedText : Theme.text
-                        font.family: control.namesInTheirFont ? row.text : control.font.family
-                    }
-                    HoverHandler { id: rowHover }
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: control.take(row.index)
-                    }
-                }
+                rowsShown: control.rowsShown
+                namesInTheirFont: control.namesInTheirFont
+                font: control.font
+                onTaken: (row) => control.take(row)
             }
         }
     }

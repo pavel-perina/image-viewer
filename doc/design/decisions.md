@@ -1921,6 +1921,19 @@ The About dialog shows `git describe --tags --dirty --always` and the time of th
   dropped: a camera's drift is better corrected as one offset, and the second value was a
   setting few would understand. The preview marks files with no capture time and omits
   them from the write.
+* The zone fields suggest zones as they are typed (`SuggestField`), best fit first, and Enter
+  or a click puts the name in; anything else typed stays, as an offset must. The list is Qt's
+  own (`QTimeZone::availableTimeZoneIds`), not one written here, as it is exactly what the
+  fields accept on that system. A city's zone is shown and matched with its country, since
+  zones are named by one city: "germ" finds Europe/Berlin, there being no Europe/Germany. A
+  name without an area keeps none, as Qt gives CET Belgium's. The list differs by system: on
+  Windows Qt lists cities and `UTC+01:00` and the like, while CET or US/Pacific, not listed,
+  still work when typed; Linux lists those too. `Etc/GMT+1` and its kind are left out,
+  their sign being POSIX's, the opposite of what it looks like. Text starting with a digit,
+  `+` or `-` suggests nothing, so a typed offset is never replaced. Offsets and summer time are
+  not shown beside the names: a zone's offset depends on the date, which the conversion
+  already handles. Of the abbreviations, CET, EET and WET work and follow summer time; CEST,
+  PST and PDT are not zones; EST is a fixed -05:00 all year, not New York's.
 * Time edits target the viewer's TIFF page for a single viewed file and page one in a
   browser selection. Removal covers the top-level TIFF pages. It removes EXIF and XMP,
   and supported descriptive fields, while preserving the color profile and orientation.
