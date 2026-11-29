@@ -1,9 +1,17 @@
 [Desktop Entry]
 Type=Application
+Version=1.5
 Name=Image Viewer
-Comment=View, browse and edit pictures
-Exec=imageviewer %f
+GenericName=Image Viewer
+Comment=Browse folders of pictures, view them, and make quick edits
+Keywords=picture;photo;image;viewer;browser;thumbnails;crop;rotate;resize;annotate;white balance;levels;
+Exec=imageviewer %F
 Icon=imageviewer
 Terminal=false
-Categories=Graphics;Viewer;RasterGraphics;2DGraphics;
-MimeType=image/jpeg;image/png;image/tiff;image/webp;image/avif;image/jxl;image/bmp;image/gif;image/x-tga;image/x-portable-anymap;image/x-portable-bitmap;image/x-portable-graymap;image/x-portable-pixmap;
+StartupNotify=true
+StartupWMClass=imageviewer
+Categories=Graphics;Viewer;RasterGraphics;2DGraphics;Photography;
+# What it opens: JPEG, PNG, TIFF, WebP, AVIF and JPEG XL, which it also saves; BMP, GIF (its first
+# frame), TGA and the Netpbm family (PBM, PGM, PPM, PNM, PFM), which it reads only. PAM files open
+# too, but the shared MIME database has no type for them.
+MimeType=image/jpeg;image/png;image/tiff;image/webp;image/avif;image/jxl;image/bmp;image/gif;image/x-tga;image/x-portable-anymap;image/x-portable-bitmap;image/x-portable-graymap;image/x-portable-pixmap;image/x-pfm;
