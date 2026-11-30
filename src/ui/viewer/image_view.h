@@ -74,6 +74,8 @@ class ImageView : public QQuickItem {
     Q_PROPERTY(double resampleRatio READ resampleRatio NOTIFY resampleChanged)
     Q_PROPERTY(double resampleSpacing READ resampleSpacing NOTIFY resampleChanged)
     Q_PROPERTY(double resampleDevicePixelRatio READ resampleDevicePixelRatio NOTIFY resampleChanged)
+    // At exactly a soft level's scale: only the kernel's sharpening step.
+    Q_PROPERTY(bool resampleSharpenOnly READ resampleSharpenOnly NOTIFY resampleChanged)
     // Editing the page shown: whether it can be, and the state of its edits.
     Q_PROPERTY(bool editable READ editable NOTIFY editChanged)
     Q_PROPERTY(QString notEditableReason READ notEditableReason NOTIFY editChanged)
@@ -154,6 +156,7 @@ public:
     double resampleRatio() const;
     double resampleSpacing() const;
     double resampleDevicePixelRatio() const;
+    bool resampleSharpenOnly() const;
     bool editable() const;
     QString notEditableReason() const;
     bool modified() const;

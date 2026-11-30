@@ -1,5 +1,5 @@
 #version 440
-// Second pass of Magic Kernel Sharp 2013: from linear light at the view's width to the view,
+// Second pass of Magic Kernel Sharp 2013, or of its sharpening step alone: from linear light at the view's width to the view,
 // back in display encoding.
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
@@ -16,6 +16,7 @@ layout(std140, binding = 0) uniform buf {
     float boundHigh;  // the texel after its last
     vec4 imageRect;   // left, top, right and bottom of the image in the view, from 0 to 1
     float ditherStep; // one step of the output
+    float sharpenOnly; // 1 at exactly a soft level's scale
 };
 layout(binding = 1) uniform sampler2D source;
 
@@ -32,7 +33,16 @@ vec3 dither(vec2 p) {
     return hashed(p) + hashed(p + vec2(57.31, 19.17)) - 1.0;
 }
 
+// At exactly a soft level's scale, Magic Kernel Sharp's sharpening step alone, -1/4, 3/2, -1/4,
+// read between texels as bilinear filtering would, for a view panned by part of a pixel. The
+// level was reduced without it, as the Magic Kernel reduces before Sharp sharpens.
+float tent(float x) {
+    return max(0.0, 1.0 - abs(x));
+}
+
 float kernel(float x) {
+    if (sharpenOnly > 0.5)
+        return 1.5 * tent(x) - 0.25 * (tent(x - 1.0) + tent(x + 1.0));
     x = abs(x);
     if (x <= 0.5)
         return 17.0 / 16.0 - 1.75 * x * x;

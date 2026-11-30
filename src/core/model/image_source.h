@@ -26,6 +26,10 @@ struct LevelInfo {
     Size size;
     Size tileSize;
     bool generated = false;  // computed from a larger level rather than stored in the file
+    // Reduced by a filter without sharpening: halving, or a decoder's own scaling. Shown at its
+    // own scale it still wants the sharpening step that Magic Kernel Sharp adds at any other.
+    // Levels stored in a file are shown as their maker left them.
+    bool soft = false;
 };
 
 enum class SubimageRole {

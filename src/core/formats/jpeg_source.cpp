@@ -292,7 +292,8 @@ Result<std::shared_ptr<ImageSource>> openJpegSource(std::vector<std::uint8_t> by
         }
         // Keep only levels that really shrink, so tiny images do not get duplicate levels.
         if (info.levels.empty() || info.levels.back().size != size) {
-            info.levels.push_back({size, {kTileSize, kTileSize}});
+            // Below full size, libjpeg's scaling keeps each block's low frequencies: soft.
+            info.levels.push_back({size, {kTileSize, kTileSize}, false, !info.levels.empty()});
         }
         const Size full = info.levels.front().size;
         if (static_cast<std::uint64_t>(full.width) * static_cast<std::uint64_t>(full.height) * bytesPerPixel(info.format) <= kMaxDecodedBytes) {

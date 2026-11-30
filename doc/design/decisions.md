@@ -260,8 +260,14 @@ change nothing useful. The first press of a double click does this too, for that
   and a future before and after view stay the same.
 * The kernel stays on while the image moves. Switching to bilinear for movement and back when it
   stopped was tried, and showed as heavy flicker.
-* It stays out at exactly a level's scale, where the kernel would sharpen pixels shown as they
-  are; from 200%, where pixels are meant to be seen; and on the software renderer. Tiles
+* At exactly a level's scale, the image itself and a level stored in the file are shown as they
+  are. A level the program reduced without sharpening (halved with 1 3 3 1, which is the Magic
+  Kernel without its Sharp, or scaled by libjpeg) takes the sharpening step alone, -1/4, 3/2,
+  -1/4 in linear light: without it, 50%, 25% and 12.5%, exactly where the zoom steps land, looked
+  softer than 40% or 60%, which the full kernel sharpens once. The level cannot be sharpened when
+  made, as it is also the source of the next reduction, which would sharpen twice.
+  `LevelInfo::soft` marks such levels, apart from `generated`, which says what a level costs.
+* It stays out from 200%, where pixels are meant to be seen, and on the software renderer. Tiles
   outside the view are read for the kernel's margin, so it costs slightly more decoding.
 * The first pass decodes through a table of 256 values, as its input is 8-bit. The second keeps
   `pow`, because a table for its float input was no faster. On Intel UHD 620 at 1920x1000, in the

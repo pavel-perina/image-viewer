@@ -446,7 +446,8 @@ struct ImageView::Impl {
         resample = {};
         if (resampling && source && gpuAvailable()) {
             const int level = targetLevel();
-            resample = resampleGeometry(viewport, displaySize(fullSize, subimage().orientation), levelScale(level), kResampleSupport);
+            resample = resampleGeometry(viewport, displaySize(fullSize, subimage().orientation), levelScale(level), kResampleSupport,
+                                        levels()[static_cast<std::size_t>(level)].soft);
         }
         emit q->resampleChanged();
     }
@@ -1217,6 +1218,8 @@ QRectF ImageView::resampleImageRect() const {
 double ImageView::resampleRatio() const { return m_impl->resample.ratio; }
 double ImageView::resampleSpacing() const { return m_impl->resample.spacing; }
 double ImageView::resampleDevicePixelRatio() const { return m_impl->devicePixelRatio(); }
+
+bool ImageView::resampleSharpenOnly() const { return m_impl->resample.sharpenOnly; }
 
 bool ImageView::editable() const {
     return m_impl->fileSource && notEditableReason().isEmpty();

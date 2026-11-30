@@ -280,6 +280,7 @@ TEST(Tiff, ReducedImagesInTheMainChainAreLevelsOfTheirPage) {
     const auto& first = source->subimages()[0];
     ASSERT_EQ(first.levels.size(), 3u);
     EXPECT_EQ(first.levels[1].size, (Size{500, 400}));
+    EXPECT_FALSE(first.levels[1].soft) << "a stored level is shown as its maker left it";
     expectColor(shownPixel(*source, 0, 1, 5, 5), {0, 200, 0}, 5);
     expectColor(shownPixel(*source, 0, 2, 5, 5), {0, 0, 200}, 5);
 
@@ -484,6 +485,8 @@ TEST(Overviews, FlatLargeImagesGetGeneratedLevels) {
     ASSERT_GT(levels.size(), 1u);
     EXPECT_FALSE(levels[0].generated);
     EXPECT_TRUE(levels.back().generated);
+    EXPECT_FALSE(levels[0].soft);
+    EXPECT_TRUE(levels.back().soft) << "halved without sharpening";
     EXPECT_LE(std::max(levels.back().size.width, levels.back().size.height), 2048);
 
     const int coarsest = static_cast<int>(levels.size()) - 1;

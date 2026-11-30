@@ -1,5 +1,6 @@
 #include "ui_test_support.h"
 
+#include "core/model/overview_source.h"
 #include "core/model/viewport.h"
 
 TEST(ImageView, RendersTheImageFittedAndCentred) {
@@ -586,37 +587,20 @@ TEST(ResampledView, MatchesTheKernelComputedOnTheCpu) {
     const QString path = dir.filePath(QStringLiteral("a.tif"));
     iv::test::writeTiff(QFileInfo(path).filesystemFilePath(), {image});
 
-    BrowseContext context;
-    QQuickView window;
-    window.engine()->addImageProvider(QLatin1StringView(iv::ThumbnailProvider::kProviderId), new iv::ThumbnailProvider);
-    window.setInitialProperties({{QStringLiteral("context"), QVariant::fromValue(&context)},
-                                 {QStringLiteral("active"), true},
-                                 {QStringLiteral("fullScreen"), true}});
-    window.setResizeMode(QQuickView::SizeRootObjectToView);
-    window.resize(400, 400);
-    window.loadFromModule("ImageViewer", "ViewerPage");
-    window.show();
-    ASSERT_TRUE(waitUntil([&] { return window.isExposed(); }));
-    QCoreApplication::processEvents();
-    if (window.rendererInterface()->graphicsApi() == QSGRendererInterface::Software) {
+    GpuViewerPage page;
+    ASSERT_TRUE(page.window.isExposed());
+    if (!page.gpu()) {
         GTEST_SKIP() << "needs a GPU";
     }
-    auto* view = window.rootObject()->property("view").value<ImageView*>();
+    QQuickView& window = page.window;
+    ImageView* view = page.view;
     ASSERT_NE(view, nullptr);
-    window.rootObject()->setProperty("sharpResampling", true);
-    context.openPath(path);
+    page.context.openPath(path);
     ASSERT_TRUE(waitUntil([&] { return view->status() == ImageView::Status::Ready; }));
     ASSERT_TRUE(waitUntil([&] { return view->resampleActive(); }));
 
     QImage shown;
-    const auto settle = [&] {
-        QElapsedTimer timer;
-        timer.start();
-        while (timer.elapsed() < 500) {
-            QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
-        }
-        shown = grabIfShown(window);
-    };
+    const auto settle = [&] { shown = page.settle(); };
     settle();
 
     const auto expected = [&](int px, int py) {
@@ -669,10 +653,13 @@ TEST(ResampledView, MatchesTheKernelComputedOnTheCpu) {
         EXPECT_LE(worst, tolerance);
     };
     compareAll(2);  // minifying
-    view->zoomIn();
-    view->zoomIn();
-    view->zoomIn();
-    ASSERT_TRUE(view->resampleActive());
+    // Past 100%, by steps rather than a count of them: where the fitted zoom lies decides whether
+    // a given count lands exactly on 100%, where the pixels are shown as they are.
+    for (int step = 0; step < 10 && view->zoom() <= 1.0; ++step) {
+        view->zoomIn();
+    }
+    ASSERT_GT(view->zoom(), 1.0);
+    ASSERT_TRUE(view->resampleActive()) << "zoom " << view->zoom();
     settle();
     compareAll(2);  // stretched less or not at all, panned to wherever the zoom left it
 
@@ -708,6 +695,135 @@ TEST(ResampledView, MatchesTheKernelComputedOnTheCpu) {
     const Rgb inside = pattern(width / 2, height / 2);
     const QColor c = shown.pixelColor(middle.toPoint());
     EXPECT_NEAR(c.green(), inside.g, 40) << "the picture, not the background";
+}
+
+namespace {
+
+// Zooms in by steps until exactly 50%, which the steps reach exactly from below.
+void zoomToHalf(ImageView* view) {
+    for (int step = 0; step < 20 && view->zoom() < 0.5 - 1e-9; ++step) {
+        view->zoomIn();
+    }
+}
+
+}  // namespace
+
+// Why: at 50%, 25% and 12.5% the view showed a halved level's pixels as they were, without the
+// sharpening Magic Kernel Sharp adds at every other zoom, so exactly the zooms the steps land on
+// looked softer than those around them. A level stored in the file stays as its maker left it.
+// Input: a flat 2400 x 2000 TIFF, whose 50% level is halved by the program, and one with a stored
+// 50% level, both shown at exactly 50%. Truth: the first equals its level after the sharpening
+// step alone, -1/4, 3/2, -1/4 in linear light, computed here from the level's own pixels, and
+// differs visibly from the level unsharpened; the second is not resampled at all. Needs a GPU,
+// like the tests above.
+TEST(ResampledView, ASoftLevelAtItsOwnScaleIsSharpenedOnce) {
+    QTemporaryDir dir;
+    const auto pattern = [](int x, int y) {
+        const auto v = static_cast<std::uint8_t>((x / 9 + y / 7) % 2 != 0 ? 220 : 30);
+        return Rgb{v, static_cast<std::uint8_t>((x * 255) / 2400), static_cast<std::uint8_t>(250 - v)};
+    };
+    TiffImage flat;
+    flat.width = 2400;
+    flat.height = 2000;
+    flat.tileSize = 256;
+    flat.pixel = pattern;
+    const QString path = dir.filePath(QStringLiteral("flat.tif"));
+    iv::test::writeTiff(QFileInfo(path).filesystemFilePath(), {flat});
+
+    GpuViewerPage page;
+    ASSERT_TRUE(page.window.isExposed());
+    if (!page.gpu()) {
+        GTEST_SKIP() << "needs a GPU";
+    }
+    ImageView* view = page.view;
+    ASSERT_NE(view, nullptr);
+    page.context.openPath(path);
+    ASSERT_TRUE(waitUntil([&] { return view->status() == ImageView::Status::Ready; }));
+    zoomToHalf(view);
+    ASSERT_DOUBLE_EQ(view->zoom(), 0.5);
+    ASSERT_TRUE(waitUntil([&] { return view->resampleActive(); }));
+    ASSERT_TRUE(view->resampleSharpenOnly());
+    const QImage shown = page.settle();
+    ASSERT_FALSE(shown.isNull()) << "the window was closed";
+
+    // The level the view shows, as the program halved it.
+    const auto opened = iv::openImageSource(QFileInfo(path).filesystemFilePath());
+    ASSERT_TRUE(opened) << opened.error();
+    const auto source = iv::withOverviews(*opened);
+    ASSERT_GT(source->subimages()[0].levels.size(), 1u);
+    ASSERT_TRUE(source->subimages()[0].levels[1].soft);
+    const auto level = iv::readLevel(*source, 0, 1, {});
+    ASSERT_TRUE(level) << level.error();
+    ASSERT_EQ(level->format(), iv::PixelFormat::Bgrx8);
+    const auto texel = [&](int i, int j) {
+        const auto* p = reinterpret_cast<const std::uint8_t*>(level->row(std::clamp(j, 0, level->height() - 1))) +
+                        std::clamp(i, 0, level->width() - 1) * 4;
+        return std::array<double, 3>{srgbToLinear(p[2] / 255.0), srgbToLinear(p[1] / 255.0), srgbToLinear(p[0] / 255.0)};
+    };
+
+    const QRectF bounds = view->resampleBounds();
+    const QRectF rect = view->resampleImageRect();
+    int worst = 0;
+    int unsharpened = 0;
+    int checked = 0;
+    for (int y = 0; y < shown.height(); ++y) {
+        for (int x = 0; x < shown.width(); ++x) {
+            const double u = (x + 0.5) / shown.width();
+            const double v = (y + 0.5) / shown.height();
+            if (u < rect.left() || v < rect.top() || u >= rect.right() || v >= rect.bottom()) {
+                continue;
+            }
+            const double cx = view->resamplePhase().x() + x + 0.5 - bounds.x();
+            const double cy = view->resamplePhase().y() + y + 0.5 - bounds.y();
+            std::array<double, 3> sum{};
+            double weights = 0;
+            for (int j = static_cast<int>(std::floor(cy)) - 2; j <= static_cast<int>(std::floor(cy)) + 2; ++j) {
+                const double wy = mksSharpenStep(j + 0.5 - cy);
+                for (int i = static_cast<int>(std::floor(cx)) - 2; i <= static_cast<int>(std::floor(cx)) + 2; ++i) {
+                    const double w = wy * mksSharpenStep(i + 0.5 - cx);
+                    const auto c = texel(i, j);
+                    for (int k = 0; k < 3; ++k) {
+                        sum[k] += w * c[k];
+                    }
+                    weights += w;
+                }
+            }
+            const QColor c = shown.pixelColor(x, y);
+            const int got[3] = {c.red(), c.green(), c.blue()};
+            const auto plain = texel(static_cast<int>(std::floor(cx)), static_cast<int>(std::floor(cy)));
+            for (int k = 0; k < 3; ++k) {
+                const int expected = static_cast<int>(std::lround(255 * linearToSrgb(sum[k] / weights)));
+                worst = std::max(worst, std::abs(got[k] - expected));
+                unsharpened = std::max(unsharpened, std::abs(got[k] - static_cast<int>(std::lround(255 * linearToSrgb(plain[k])))));
+            }
+            ++checked;
+        }
+    }
+    EXPECT_GT(checked, 10000);
+    EXPECT_LE(worst, 2);
+    EXPECT_GT(unsharpened, 10) << "the sharpening shows";
+
+    // A stored 50% level is shown as it is.
+    TiffImage full;
+    full.width = 1000;
+    full.height = 800;
+    full.tileSize = 256;
+    full.pixel = pattern;
+    TiffImage half = full;
+    half.width = 500;
+    half.height = 400;
+    half.reduced = true;
+    const QString stored = dir.filePath(QStringLiteral("stored.tif"));
+    iv::test::writeTiff(QFileInfo(stored).filesystemFilePath(), {full, half});
+    page.context.openPath(stored);
+    ASSERT_TRUE(waitUntil([&] { return view->status() == ImageView::Status::Ready && view->source().endsWith(QStringLiteral("stored.tif")); }));
+    view->zoomOut();
+    view->zoomOut();
+    view->zoomOut();
+    zoomToHalf(view);
+    ASSERT_DOUBLE_EQ(view->zoom(), 0.5);
+    page.settle();
+    EXPECT_FALSE(view->resampleActive());
 }
 
 // Needs a GPU, like the test above:

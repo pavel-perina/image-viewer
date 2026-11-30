@@ -147,6 +147,24 @@ TEST(Resample, OnlyWhereItChangesWhatIsShown) {
     EXPECT_FALSE(resampleGeometry(Viewport{}, {1000, 1000}, 1.0, 2.5).active);
 }
 
+// Why: a level reduced without sharpening (halved, or scaled by a decoder) shown at its own
+// scale looked softer than the zooms around it, which Magic Kernel Sharp sharpens. Input: zooms
+// at and near a level's scale, soft or not. Truth: at the scale a soft level takes the
+// sharpening step alone, one texel to one pixel; the image itself and stored levels stay as
+// they are; elsewhere the kernel runs as before.
+TEST(Resample, ASoftLevelAtItsOwnScaleTakesOnlyTheSharpening) {
+    const auto soft = resampleGeometry(viewAt(0.5), {1000, 1000}, 0.5, 2.5, true);
+    EXPECT_TRUE(soft.active);
+    EXPECT_TRUE(soft.sharpenOnly);
+    EXPECT_DOUBLE_EQ(soft.ratio, 1.0);
+    EXPECT_DOUBLE_EQ(soft.spacing, 1.0);
+    EXPECT_FALSE(resampleGeometry(viewAt(0.5), {1000, 1000}, 0.5, 2.5, false).active);  // stored
+    const auto near = resampleGeometry(viewAt(0.45), {1000, 1000}, 0.5, 2.5, true);
+    EXPECT_TRUE(near.active);
+    EXPECT_FALSE(near.sharpenOnly);
+    EXPECT_FALSE(resampleGeometry(viewAt(2.0), {1000, 1000}, 1.0, 2.5, true).active);  // nearest
+}
+
 TEST(Resample, KernelStretchesOnlyWhenMinifying) {
     const auto down = resampleGeometry(viewAt(0.5), {1000, 1000}, 1.0, 2.5);
     EXPECT_DOUBLE_EQ(down.ratio, 2.0);
@@ -581,6 +599,10 @@ TEST(Jpeg, ExposesOnlyTheFullSizeAndLeavesTheLevelsToHalving) {
     EXPECT_EQ(levels[1].size, (Size{2000, 1500}));
     EXPECT_EQ(levels[2].size, (Size{1000, 750}));
     EXPECT_TRUE(levels[2].generated);
+    // Halved without sharpening, so the view sharpens them at their own scale.
+    EXPECT_FALSE(levels[0].soft);
+    EXPECT_TRUE(levels[1].soft);
+    EXPECT_TRUE(levels[2].soft);
 }
 
 TEST(Jpeg, GivesARoughLevelOfAnySizeTheLevelsHave) {

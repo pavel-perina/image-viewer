@@ -298,6 +298,15 @@ struct BrowserPageFixture {
     }
 };
 
+// What the window shows, or a null image once it has been closed: grabbing a closed window
+// crashes in Qt's render thread, and someone may close it while the test runs on a desktop.
+inline QImage grabIfShown(QQuickWindow& window) {
+    if (!window.isVisible() || !window.isExposed()) {
+        return {};
+    }
+    return window.grabWindow().convertToFormat(QImage::Format_RGB32);
+}
+
 inline double srgbToLinear(double c) { return c <= 0.04045 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4); }
 
 inline double linearToSrgb(double c) {
@@ -316,14 +325,50 @@ inline double mks2013(double x) {
     return x <= 2.5 ? -0.125 * (x - 2.5) * (x - 2.5) : 0.0;
 }
 
-// What the window shows, or a null image once it has been closed: grabbing a closed window
-// crashes in Qt's render thread, and someone may close it while the test runs on a desktop.
-inline QImage grabIfShown(QQuickWindow& window) {
-    if (!window.isVisible() || !window.isExposed()) {
-        return {};
-    }
-    return window.grabWindow().convertToFormat(QImage::Format_RGB32);
+// Magic Kernel Sharp's sharpening step alone, -1/4, 3/2, -1/4, read between texels linearly: what
+// the view applies at exactly a soft level's scale.
+inline double mksSharpenStep(double x) {
+    const auto tent = [](double t) { return std::max(0.0, 1.0 - std::abs(t)); };
+    return 1.5 * tent(x) - 0.25 * (tent(x - 1) + tent(x + 1));
 }
+
+// The large view's page in a 400 x 400 window with sharp resampling, for the GPU tests, which
+// skip themselves when only the software renderer is there.
+struct GpuViewerPage {
+    iv::BrowseContext context;
+    QQuickView window;
+    iv::ImageView* view = nullptr;
+
+    GpuViewerPage() {
+        window.engine()->addImageProvider(QLatin1StringView(iv::ThumbnailProvider::kProviderId), new iv::ThumbnailProvider);
+        window.setInitialProperties({{QStringLiteral("context"), QVariant::fromValue(&context)},
+                                     {QStringLiteral("active"), true},
+                                     {QStringLiteral("fullScreen"), true}});
+        window.setResizeMode(QQuickView::SizeRootObjectToView);
+        window.resize(400, 400);
+        window.loadFromModule("ImageViewer", "ViewerPage");
+        window.show();
+        waitUntil([&] { return window.isExposed(); });
+        QCoreApplication::processEvents();
+        if (window.rootObject()) {
+            view = window.rootObject()->property("view").value<iv::ImageView*>();
+            window.rootObject()->setProperty("sharpResampling", true);
+        }
+    }
+
+    bool gpu() const { return window.rendererInterface()->graphicsApi() != QSGRendererInterface::Software; }
+
+    // What the window shows after half a second of events, for frames and tiles to arrive.
+    QImage settle() {
+        QElapsedTimer timer;
+        timer.start();
+        while (timer.elapsed() < 500) {
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+        }
+        return grabIfShown(window);
+    }
+};
+
 
 struct TreeFixture : BrowserPageFixture {
     QQuickItem* tree = find("QQuickTreeView");

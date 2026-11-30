@@ -29,6 +29,7 @@ ShaderEffect {
     property real ratio: view.resampleRatio
     property real phase: phasePoint.y
     property real spacing: view.resampleSpacing
+    property real sharpenOnly: view.resampleSharpenOnly ? 1 : 0
     property real ditherStep: ViewSettings.ditherStep
     property real boundLow: bounds.y
     property real boundHigh: bounds.y + bounds.height
@@ -67,6 +68,7 @@ ShaderEffect {
         property real ratio: vertical.ratio
         property real phase: vertical.phasePoint.x
         property real spacing: vertical.spacing
+        property real sharpenOnly: vertical.sharpenOnly
         property real boundLow: vertical.bounds.x
         property real boundHigh: vertical.bounds.x + vertical.bounds.width
     }

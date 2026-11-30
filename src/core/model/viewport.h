@@ -104,6 +104,8 @@ RectD tileRect(const LevelInfo& level, Size fullSize, int col, int row);
 // "texel" position below is in that texture, where a texel's centre is at +0.5.
 struct ResampleGeometry {
     bool active = false;
+    // At exactly the level's scale: only the sharpening step, one texel to one pixel.
+    bool sharpenOnly = false;
     double ratio = 1;    // texels per device pixel
     double spacing = 1;  // how far the kernel is stretched, in texels; only when minifying
     int textureWidth = 0;
@@ -117,9 +119,12 @@ struct ResampleGeometry {
     double marginPixels = 0;  // how far beyond the view the kernel reads, in image pixels
 };
 
-// Inactive at exactly the level's scale, where the kernel would sharpen pixels that are shown
-// as they are; from 200%, where individual pixels are shown; and if the texture would be
-// unreasonably large for the GPU. The kernel reaches supportRadius of its own units.
-ResampleGeometry resampleGeometry(const Viewport& viewport, Size imageSize, double levelScale, double supportRadius);
+// Inactive from 200%, where individual pixels are shown, and if the texture would be
+// unreasonably large for the GPU. At exactly the level's scale, a soft level takes only the
+// sharpening step, so that it looks as Magic Kernel Sharp makes every other zoom look, while any
+// other level (the image itself, or one stored in the file) is shown as it is. The kernel
+// reaches supportRadius of its own units.
+ResampleGeometry resampleGeometry(const Viewport& viewport, Size imageSize, double levelScale, double supportRadius,
+                                  bool softLevel = false);
 
 }  // namespace iv

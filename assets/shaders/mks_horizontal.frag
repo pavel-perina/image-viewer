@@ -1,5 +1,5 @@
 #version 440
-// First pass of Magic Kernel Sharp 2013: the tiles, in display encoding at one texel per pixel
+// First pass of Magic Kernel Sharp 2013, or of its sharpening step alone: the tiles, in display encoding at one texel per pixel
 // of the level, become linear light at the view's width. Later than this nothing is encoded,
 // and the result can be negative, so it needs a float target.
 layout(location = 0) in vec2 qt_TexCoord0;
@@ -15,10 +15,20 @@ layout(std140, binding = 0) uniform buf {
     float spacing;    // how far the kernel is stretched, in source texels
     float boundLow;   // the first texel of the image in the source
     float boundHigh;  // the texel after its last
+    float sharpenOnly; // 1 at exactly a soft level's scale
 };
 layout(binding = 1) uniform sampler2D source;
 
+// At exactly a soft level's scale, Magic Kernel Sharp's sharpening step alone, -1/4, 3/2, -1/4,
+// read between texels as bilinear filtering would, for a view panned by part of a pixel. The
+// level was reduced without it, as the Magic Kernel reduces before Sharp sharpens.
+float tent(float x) {
+    return max(0.0, 1.0 - abs(x));
+}
+
 float kernel(float x) {
+    if (sharpenOnly > 0.5)
+        return 1.5 * tent(x) - 0.25 * (tent(x - 1.0) + tent(x + 1.0));
     x = abs(x);
     if (x <= 0.5)
         return 17.0 / 16.0 - 1.75 * x * x;

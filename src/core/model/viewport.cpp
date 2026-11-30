@@ -197,14 +197,17 @@ RectD tileRect(const LevelInfo& level, Size fullSize, int col, int row) {
     return {left * scaleX, top * scaleY, (right - left) * scaleX, (bottom - top) * scaleY};
 }
 
-ResampleGeometry resampleGeometry(const Viewport& viewport, Size imageSize, double levelScale, double supportRadius) {
+ResampleGeometry resampleGeometry(const Viewport& viewport, Size imageSize, double levelScale, double supportRadius,
+                                  bool softLevel) {
     ResampleGeometry g;
     const double zoom = viewport.zoom();
-    if (zoom >= kMaxResampleZoom || std::abs(zoom / levelScale - 1.0) < 1e-6 || imageSize.width <= 0 || imageSize.height <= 0 ||
+    const bool atScale = std::abs(zoom / levelScale - 1.0) < 1e-6;
+    if (zoom >= kMaxResampleZoom || (atScale && !softLevel) || imageSize.width <= 0 || imageSize.height <= 0 ||
         viewport.viewWidth() <= 0 || viewport.viewHeight() <= 0) {
         return g;
     }
-    g.ratio = levelScale / zoom;
+    g.sharpenOnly = atScale;
+    g.ratio = atScale ? 1.0 : levelScale / zoom;
     g.spacing = std::max(g.ratio, 1.0);
     g.scale = levelScale;
     const double margin = std::ceil(supportRadius * g.spacing) + 1;

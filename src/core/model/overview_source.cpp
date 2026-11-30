@@ -67,7 +67,7 @@ public:
             if (needsOverviews(subimage)) {
                 m_overviews[i] = std::make_unique<Overviews>();
                 for (const Size size : planOverviews(subimage.levels.back().size, subimage.format)) {
-                    subimage.levels.push_back({size, {kTileSize, kTileSize}, true});
+                    subimage.levels.push_back({size, {kTileSize, kTileSize}, true, true});
                 }
             }
         }
