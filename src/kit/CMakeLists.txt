@@ -14,6 +14,8 @@ qt_add_library(iv_kit STATIC
     look/theme_palette.h
     look/themed_icon.cpp
     look/themed_icon.h
+    search/command_list.cpp
+    search/command_list.h
     search/fuzzy_list_model.cpp
     search/fuzzy_list_model.h
     search/fuzzy_marks.cpp
