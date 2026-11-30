@@ -65,6 +65,11 @@ Item {
     readonly property alias trimEdgesAction: trimEdgesAction
     readonly property alias saveAction: saveAction
     readonly property alias saveAsAction: saveAsAction
+    readonly property alias changeTimeZoneAction: changeTimeZoneAction
+    readonly property alias fixTimeDriftAction: fixTimeDriftAction
+    readonly property alias addLocationAction: addLocationAction
+    readonly property alias removeGeolocationAction: removeGeolocationAction
+    readonly property alias removeMetadataAction: removeMetadataAction
 
     function showFolderMenu(path) {
         folderMenu.popup(path)
@@ -256,6 +261,38 @@ Item {
         id: settings
         category: "FileOperations"
         property var recentFolders: []
+    }
+
+    // The metadata dialog, for each thing it does.
+    Action {
+        id: changeTimeZoneAction
+        text: "Change Time &Zone..."
+        enabled: root.idle && root.metadataTargets
+        onTriggered: root.showMetadata(BrowseContext.ChangeTimeZone)
+    }
+    Action {
+        id: fixTimeDriftAction
+        text: "Fix Time &Drift..."
+        enabled: root.idle && root.metadataTargets
+        onTriggered: root.showMetadata(BrowseContext.FixTimeDrift)
+    }
+    Action {
+        id: addLocationAction
+        text: "Add &Location from GPX..."
+        enabled: root.idle && root.metadataTargets
+        onTriggered: root.showMetadata(BrowseContext.AddLocation)
+    }
+    Action {
+        id: removeGeolocationAction
+        text: "Remove &Geolocation..."
+        enabled: root.idle && root.metadataTargets
+        onTriggered: root.showMetadata(BrowseContext.RemoveGeolocation)
+    }
+    Action {
+        id: removeMetadataAction
+        text: "&Remove Metadata..."
+        enabled: root.idle && root.metadataTargets
+        onTriggered: root.showMetadata(BrowseContext.RemoveMetadata)
     }
 
     Action {

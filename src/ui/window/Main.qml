@@ -280,6 +280,8 @@ ApplicationWindow {
     Action { id: openAction; text: "&Open..."; shortcut: StandardKey.Open; onTriggered: openDialog.start(context.directory, "") }
     // Ctrl+Q written out: StandardKey.Quit has no keys on Windows, which counts on Alt+F4.
     Action { id: quitAction; text: "&Quit"; shortcut: "Ctrl+Q"; onTriggered: window.close() }
+    Action { id: settingsAction; objectName: "settingsAction"; text: "&Settings..."; shortcut: StandardKey.Preferences; onTriggered: settingsDialog.start() }
+    Action { id: aboutAction; text: "&About"; onTriggered: aboutDialog.open() }
     Action {
         id: modeAction
         text: window.viewing ? "Browser" : "View"
@@ -583,11 +585,11 @@ ApplicationWindow {
             AppMenu {
                 title: "&Metadata"
                 enabled: fileActions.idle && fileActions.metadataTargets
-                AppMenuItem { text: "Change Time &Zone..."; onTriggered: fileActions.showMetadata(BrowseContext.ChangeTimeZone) }
-                AppMenuItem { text: "Fix Time &Drift..."; onTriggered: fileActions.showMetadata(BrowseContext.FixTimeDrift) }
-                AppMenuItem { text: "Add &Location from GPX..."; onTriggered: fileActions.showMetadata(BrowseContext.AddLocation) }
-                AppMenuItem { text: "Remove &Geolocation..."; onTriggered: fileActions.showMetadata(BrowseContext.RemoveGeolocation) }
-                AppMenuItem { text: "&Remove Metadata..."; onTriggered: fileActions.showMetadata(BrowseContext.RemoveMetadata) }
+                AppMenuItem { action: fileActions.changeTimeZoneAction }
+                AppMenuItem { action: fileActions.fixTimeDriftAction }
+                AppMenuItem { action: fileActions.addLocationAction }
+                AppMenuItem { action: fileActions.removeGeolocationAction }
+                AppMenuItem { action: fileActions.removeMetadataAction }
             }
             JpegMenu { actions: fileActions; enabled: fileActions.idle && fileActions.jpegTargets }
         }
@@ -646,18 +648,11 @@ ApplicationWindow {
             title: "&Tools"
             AppMenuItem { action: fileActions.stripAction }
             MenuSeparator {}
-            AppMenuItem {
-                text: "&Settings..."
-                action: Action {
-                    objectName: "settingsAction"
-                    shortcut: StandardKey.Preferences
-                    onTriggered: settingsDialog.start()
-                }
-            }
+            AppMenuItem { action: settingsAction }
         }
         AppMenu {
             title: "&Help"
-            AppMenuItem { text: "&About"; onTriggered: aboutDialog.open() }
+            AppMenuItem { action: aboutAction }
         }
     }
 
