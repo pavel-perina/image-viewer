@@ -105,9 +105,10 @@ public:
     Q_INVOKABLE void openUrl(const QUrl& url);
     // Moving to another image selects only that image.
     Q_INVOKABLE void setCurrentIndex(int index);
-    // A click on a file. Plain selects only it, ctrl toggles it, and shift selects the range
-    // from the anchor, the file last clicked without shift. Ctrl and shift adds that range.
-    Q_INVOKABLE void clickFile(int index, bool ctrl, bool shift);
+    // A click on a file. Plain selects only it, Ctrl toggles it, and Shift selects the range
+    // from the anchor, the file last clicked without Shift. Ctrl and Shift adds that range.
+    // Other modifiers are ignored.
+    Q_INVOKABLE void clickFile(int index, Qt::KeyboardModifiers modifiers = Qt::NoModifier);
     // Moves the current image and selects from the anchor to it, as shift and an arrow key do.
     Q_INVOKABLE void extendSelectionTo(int index);
     Q_INVOKABLE void selectAll();

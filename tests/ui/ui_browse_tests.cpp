@@ -301,59 +301,59 @@ TEST(Selection, PlainClickSelectsOnlyThatFile) {
     SelectionFixture f;
     f.context.selectAll();
     EXPECT_EQ(f.context.selectedCount(), 6);
-    f.context.clickFile(2, false, false);
+    f.context.clickFile(2);
     EXPECT_EQ(f.names(), QStringLiteral("c"));
     EXPECT_EQ(f.context.currentIndex(), 2);
     // Also when it is the current one already, where only the selection changes.
     f.context.selectAll();
-    f.context.clickFile(2, false, false);
+    f.context.clickFile(2);
     EXPECT_EQ(f.names(), QStringLiteral("c"));
 }
 
 TEST(Selection, CtrlTogglesAndMovesTheCurrentFile) {
     SelectionFixture f;
-    f.context.clickFile(2, true, false);
+    f.context.clickFile(2, Qt::ControlModifier);
     EXPECT_EQ(f.names(), QStringLiteral("ac"));
     EXPECT_EQ(f.context.currentIndex(), 2);
-    f.context.clickFile(4, true, false);
+    f.context.clickFile(4, Qt::ControlModifier);
     EXPECT_EQ(f.names(), QStringLiteral("ace"));
-    f.context.clickFile(2, true, false);
+    f.context.clickFile(2, Qt::ControlModifier);
     EXPECT_EQ(f.names(), QStringLiteral("ae"));
     EXPECT_EQ(f.context.currentIndex(), 2);  // current without being selected
 }
 
 TEST(Selection, ShiftSelectsARangeFromTheAnchorInBothDirections) {
     SelectionFixture f;
-    f.context.clickFile(2, false, false);
-    f.context.clickFile(4, false, true);
+    f.context.clickFile(2);
+    f.context.clickFile(4, Qt::ShiftModifier);
     EXPECT_EQ(f.names(), QStringLiteral("cde"));
     EXPECT_EQ(f.context.currentIndex(), 4);
     // The anchor stays, so the range turns around it instead of growing.
-    f.context.clickFile(0, false, true);
+    f.context.clickFile(0, Qt::ShiftModifier);
     EXPECT_EQ(f.names(), QStringLiteral("abc"));
-    f.context.clickFile(2, false, true);
+    f.context.clickFile(2, Qt::ShiftModifier);
     EXPECT_EQ(f.names(), QStringLiteral("c"));
 }
 
 TEST(Selection, ShiftRangeStartsAtTheLastCtrlClick) {
     SelectionFixture f;
-    f.context.clickFile(3, true, false);
+    f.context.clickFile(3, Qt::ControlModifier);
     EXPECT_EQ(f.names(), QStringLiteral("ad"));
-    f.context.clickFile(5, false, true);  // replaces, as plain shift does
+    f.context.clickFile(5, Qt::ShiftModifier);  // replaces, as plain shift does
     EXPECT_EQ(f.names(), QStringLiteral("def"));
 }
 
 TEST(Selection, CtrlShiftAddsARange) {
     SelectionFixture f;
-    f.context.clickFile(4, true, false);
+    f.context.clickFile(4, Qt::ControlModifier);
     EXPECT_EQ(f.names(), QStringLiteral("ae"));
-    f.context.clickFile(5, true, true);
+    f.context.clickFile(5, Qt::ControlModifier | Qt::ShiftModifier);
     EXPECT_EQ(f.names(), QStringLiteral("aef"));
 }
 
 TEST(Selection, KeyboardExtendsFromTheAnchor) {
     SelectionFixture f;
-    f.context.clickFile(2, false, false);
+    f.context.clickFile(2);
     f.context.extendSelectionTo(3);
     f.context.extendSelectionTo(4);
     EXPECT_EQ(f.names(), QStringLiteral("cde"));
@@ -384,7 +384,7 @@ TEST(Selection, MovingToAnotherImageSelectsOnlyIt) {
 
 TEST(Selection, ClearingKeepsTheCurrentImage) {
     SelectionFixture f;
-    f.context.clickFile(3, false, false);
+    f.context.clickFile(3);
     f.context.clearSelection();
     EXPECT_EQ(f.context.selectedCount(), 0);
     EXPECT_EQ(f.context.currentIndex(), 3);
@@ -405,7 +405,7 @@ TEST(Selection, ReachesTheModelAndNotifiesOnlyOnChange) {
         }
     });
 
-    f.context.clickFile(1, true, false);
+    f.context.clickFile(1, Qt::ControlModifier);
     EXPECT_EQ(changes, 1);
     EXPECT_EQ(changedRows, QList<int>{1});
     EXPECT_TRUE(model->data(model->index(1, 0), role).toBool());
@@ -430,8 +430,8 @@ TEST(Selection, DoesNotSurviveAnotherFolder) {
 
 TEST(Selection, IgnoresFilesThatDoNotExistAndEmptyFolders) {
     SelectionFixture f;
-    f.context.clickFile(-1, false, false);
-    f.context.clickFile(99, true, true);
+    f.context.clickFile(-1);
+    f.context.clickFile(99, Qt::ControlModifier | Qt::ShiftModifier);
     EXPECT_EQ(f.names(), QStringLiteral("a"));
 
     QTemporaryDir empty;
@@ -441,7 +441,7 @@ TEST(Selection, IgnoresFilesThatDoNotExistAndEmptyFolders) {
     context.selectAll();
     context.clearSelection();
     context.extendSelectionTo(0);
-    context.clickFile(0, false, false);
+    context.clickFile(0);
     EXPECT_EQ(context.selectedCount(), 0);
     EXPECT_TRUE(context.selectedPaths().isEmpty());
 }
@@ -461,7 +461,7 @@ TEST(History, GoesBackAndForwardAndRemembersTheImage) {
     const QString first = f.dir.path();
     const QString second = f.other.path();
     writeJpeg(f.otherPath(QStringLiteral("x.jpg")));
-    f.context.clickFile(2, false, false);
+    f.context.clickFile(2);
     EXPECT_FALSE(f.context.canGoBack());
 
     f.context.openPath(second);

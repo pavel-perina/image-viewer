@@ -179,7 +179,7 @@ TEST(StripBuilder, TheDialogTakesTheChosenPicturesToSaveAs) {
     ASSERT_NE(action, nullptr);
     ASSERT_NE(dialog, nullptr);
     ASSERT_NE(chooser, nullptr);
-    f.context->clickFile(0, false, false);
+    f.context->clickFile(0);
     ASSERT_TRUE(waitUntil([&] { return f.context->selectedCount() == 1; }));
     EXPECT_FALSE(action->property("enabled").toBool());
     f.context->selectAll();

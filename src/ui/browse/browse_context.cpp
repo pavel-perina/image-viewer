@@ -453,10 +453,12 @@ void BrowseContext::setCurrentIndex(int index) {
     m_impl->selectOnly(this, index);
 }
 
-void BrowseContext::clickFile(int index, bool ctrl, bool shift) {
+void BrowseContext::clickFile(int index, Qt::KeyboardModifiers modifiers) {
     if (index < 0 || index >= fileCount()) {
         return;
     }
+    const bool ctrl = modifiers.testFlag(Qt::ControlModifier);
+    const bool shift = modifiers.testFlag(Qt::ShiftModifier);
     if (shift) {
         m_impl->apply(this, m_impl->withRange(ctrl ? m_impl->files.selected() : std::vector<char>(m_impl->rowCount(), 0), index));
     } else if (ctrl) {

@@ -277,8 +277,7 @@ SplitView {
                             const modifiers = cellTap.point.modifiers
                             // The second tap of a double click only views what the first one chose.
                             if (cellTap.tapCount === 1) {
-                                page.context.clickFile(cell.index, (modifiers & Qt.ControlModifier) !== 0,
-                                                       (modifiers & Qt.ShiftModifier) !== 0)
+                                page.context.clickFile(cell.index, modifiers)
                             }
                         }
                         onDoubleTapped: page.viewRequested()
@@ -301,7 +300,7 @@ SplitView {
                                 return
                             grid.forceActiveFocus()
                             if (!cell.selected)
-                                page.context.clickFile(cell.index, false, false)
+                                page.context.clickFile(cell.index)
                             const paths = page.context.selectedPaths
                             const start = (image) => {
                                 // Only while the button is still down: a drag started after the
@@ -323,7 +322,7 @@ SplitView {
                             grid.forceActiveFocus()
                             // On a selected file the menu is for the whole selection.
                             if (!cell.selected)
-                                page.context.clickFile(cell.index, false, false)
+                                page.context.clickFile(cell.index)
                             page.fileMenuRequested()
                         }
                     }

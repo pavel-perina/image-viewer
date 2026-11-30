@@ -601,7 +601,7 @@ TEST(Main, StraightenFromTheBrowserOpensTheImageFirst) {
     QTest::keyClick(window, Qt::Key_S);
     EXPECT_FALSE(window->property("viewing").toBool());
 
-    context->clickFile(1, false, false);
+    context->clickFile(1);
     ASSERT_EQ(context->selectedPaths().size(), 1);
     QTest::keyClick(window, Qt::Key_S);
     EXPECT_TRUE(window->property("viewing").toBool());
@@ -631,7 +631,7 @@ TEST(Main, RotateFromTheBrowserOpensTheImageAndTurnsIt) {
     context->selectAll();
     EXPECT_FALSE(rotate->property("enabled").toBool()) << "two chosen";
 
-    context->clickFile(1, false, false);
+    context->clickFile(1);
     ASSERT_TRUE(rotate->property("enabled").toBool());
     QMetaObject::invokeMethod(rotate, "trigger");
     EXPECT_TRUE(window->property("viewing").toBool());

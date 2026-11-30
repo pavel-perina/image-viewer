@@ -133,7 +133,7 @@ TEST(LosslessJpeg, AsksFirstUnlessToldNotTo) {
     context->selectAll();
     EXPECT_FALSE(actions->property("jpegTargets").toBool()) << "c.png is not a JPEG";
     EXPECT_FALSE(rotate->property("enabled").toBool());
-    context->clickFile(0, false, false);
+    context->clickFile(0);
     EXPECT_TRUE(rotate->property("enabled").toBool());
 
     auto* dialog = actions->findChild<QObject*>(QStringLiteral("jpegEditDialog"));

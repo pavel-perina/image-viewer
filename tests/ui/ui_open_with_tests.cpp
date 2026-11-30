@@ -108,10 +108,10 @@ TEST(OpenWith, UsesThePickerOnlyWhenTheSessionSupportsIt) {
     ASSERT_TRUE(bus.registerService(serviceName));
     ASSERT_TRUE(waitUntil([&] { return chooser->available(); }));
     checkMenus(true);
-    fixture.context->clickFile(0, false, false);
-    fixture.context->clickFile(1, true, false);
+    fixture.context->clickFile(0);
+    fixture.context->clickFile(1, Qt::ControlModifier);
     EXPECT_FALSE(action->property("enabled").toBool());
-    fixture.context->clickFile(1, false, false);
+    fixture.context->clickFile(1);
     ASSERT_TRUE(action->property("enabled").toBool());
 
     QFile selected(fixture.context->currentPath());

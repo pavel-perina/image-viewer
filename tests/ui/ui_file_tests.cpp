@@ -13,7 +13,7 @@
 
 TEST(FileOperations, TrashKeepsTheFileRecoverableAndMovesToTheNextImage) {
     FileOpsFixture f;
-    f.context.clickFile(2, false, false);
+    f.context.clickFile(2);
     QSignalSpy resets(f.context.files(), &QAbstractItemModel::modelReset);
 
     const QString unique = QStringLiteral("trash-%1.jpg").arg(QCoreApplication::applicationPid());
@@ -32,7 +32,7 @@ TEST(FileOperations, TrashKeepsTheFileRecoverableAndMovesToTheNextImage) {
 
 TEST(FileOperations, RemovingTheCurrentImageShowsTheNextAndTheLastShowsThePrevious) {
     FileOpsFixture f(3);
-    f.context.clickFile(1, false, false);
+    f.context.clickFile(1);
     f.context.trash({f.path(QStringLiteral("b.jpg"))});
     f.settle([&] { return f.context.fileCount() == 2; });
     EXPECT_EQ(f.context.currentName(), QStringLiteral("c.jpg"));
@@ -51,7 +51,7 @@ TEST(FileOperations, RemovingTheCurrentImageShowsTheNextAndTheLastShowsThePrevio
 
 TEST(FileOperations, PermanentDeleteBypassesTheTrash) {
     FileOpsFixture f(3);
-    f.context.clickFile(1, false, false);
+    f.context.clickFile(1);
     const int trashedBefore = static_cast<int>(QDir(trashFolder()).entryList(QDir::Files).size());
 
     f.context.deletePermanently({f.path(QStringLiteral("b.jpg"))});
@@ -76,8 +76,8 @@ TEST(FileOperations, PermanentDeleteReportsProblemsAndLeavesFolders) {
 
 TEST(FileOperations, RefreshFindsChangesAndKeepsCurrentAndSelectionByName) {
     FileOpsFixture f(3);
-    f.context.clickFile(1, false, false);
-    f.context.clickFile(2, true, false);
+    f.context.clickFile(1);
+    f.context.clickFile(2, Qt::ControlModifier);
 
     writeJpeg(f.path(QStringLiteral("0.jpg")));  // sorts first, so the rows move
     f.context.refresh();
@@ -267,7 +267,7 @@ TEST(FileOperations, SortsByEachKeyAndKeepsTheCurrentImage) {
     write("c.tif", 20, 3);
     f.context.refresh();
     ASSERT_TRUE(waitUntil([&] { return f.context.fileCount() == 3; }));
-    f.context.clickFile(1, false, false);
+    f.context.clickFile(1);
 
     const auto order = [&] {
         QString out;
@@ -714,8 +714,8 @@ TEST(MetadataEdit, ApplyReportsAndSelectsTheFilesItCouldNotChange) {
     }, QString());
     ASSERT_NE(f.window, nullptr);
     ASSERT_TRUE(waitUntil([&] { return f.context->fileCount() == 2; }));
-    f.context->clickFile(0, false, false);
-    f.context->clickFile(1, true, false);
+    f.context->clickFile(0);
+    f.context->clickFile(1, Qt::ControlModifier);
     ASSERT_EQ(f.context->selectedCount(), 2);
     const auto paths = f.context->selectedPaths();
     const auto refused = iv::readFile(QFileInfo(paths.at(1)).filesystemFilePath());
