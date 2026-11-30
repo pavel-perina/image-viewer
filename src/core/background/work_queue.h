@@ -37,7 +37,10 @@ public:
     void cancel(TaskId task);
     void cancelGroup(GroupId group);
 
-    // Blocks until nothing from the group is queued or running.
+    // Blocks until nothing from the group is queued or running. Never call it from a task: a task
+    // waiting for others holds its thread meanwhile, and once every thread waits so, nothing is
+    // left to run what they wait for and the queue stalls for good. Owners call it from their
+    // destructors, on their own thread.
     void waitGroup(GroupId group);
 
 private:
