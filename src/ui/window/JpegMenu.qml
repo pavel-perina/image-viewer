@@ -9,7 +9,7 @@ AppMenu {
     title: "Lossless &JPEG"
 
     AppMenuItem { action: actions.rotateClockwiseAction }
-    AppMenuItem { action: actions.rotateCounterclockwiseAction }
+    AppMenuItem { action: actions.rotateAnticlockwiseAction }
     AppMenuItem { action: actions.rotate180Action }
     AppMenuItem { action: actions.flipHorizontalAction }
     AppMenuItem { action: actions.flipVerticalAction }

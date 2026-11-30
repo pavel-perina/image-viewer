@@ -54,7 +54,7 @@ Item {
     readonly property alias refreshAction: refreshAction
     readonly property alias fileMenu: fileMenu
     readonly property alias rotateClockwiseAction: rotateClockwiseAction
-    readonly property alias rotateCounterclockwiseAction: rotateCounterclockwiseAction
+    readonly property alias rotateAnticlockwiseAction: rotateAnticlockwiseAction
     readonly property alias rotate180Action: rotate180Action
     readonly property alias flipHorizontalAction: flipHorizontalAction
     readonly property alias flipVerticalAction: flipVerticalAction
@@ -421,8 +421,8 @@ Item {
         onTriggered: root.editJpegs(this, BrowseContext.RotateClockwise)
     }
     Action {
-        id: rotateCounterclockwiseAction
-        text: "Rotate 90° Counterclock&wise"
+        id: rotateAnticlockwiseAction
+        text: "Rotate 90° A&nticlockwise"
         enabled: root.idle && root.jpegTargets
         onTriggered: root.editJpegs(this, BrowseContext.RotateCounterclockwise)
     }
