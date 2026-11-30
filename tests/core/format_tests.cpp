@@ -1381,7 +1381,7 @@ TEST(Alpha, EditsKeepItAndAnEditedPictureIsSavedWithIt) {
     const std::pair<const char*, Edit> edits[] = {
         {"crop", CropEdit{{kWidth / 4, kHeight / 4, kWidth * 3 / 4, kHeight * 3 / 4}}},
         {"resize", ResizeEdit{{kWidth / 2, kHeight / 2}}},
-        {"straighten", TiltEdit{{.roll = 0.02}, 50, true}},
+        {"straighten", TiltEdit{{.roll = 0.02}, 50}},
         {"grayscale", GrayEdit{}},
         {"adjust", adjust},
     };

@@ -25,7 +25,7 @@ struct Overloaded : Ts... {
 Size sizeAfter(Size before, const Edit& edit) {
     return std::visit(Overloaded{[](const CropEdit& crop) { return Size{crop.rect.width, crop.rect.height}; },
                                  [](const ResizeEdit& resize) { return resize.size; },
-                                 [&](const TiltEdit& tilt) { return planTilt(before, tilt.focalPixels, tilt.tilt, tilt.keepRatio, tilt.crop).size; },
+                                 [&](const TiltEdit& tilt) { return planTilt(before, tilt.focalPixels, tilt.tilt, tilt.framing).size; },
                                  [&](const GrayEdit&) { return before; },
                                  [&](const ColorEdit&) { return before; },
                                  [&](const DrawEdit&) { return before; },
@@ -85,7 +85,7 @@ ImageBuffer applyEdit(const ImageBuffer& pixels, const Edit& edit, const std::st
                                      if (tilt.tilt.isZero()) {
                                          return pixels;
                                      }
-                                     const TiltPlan plan = planTilt(pixels.size(), tilt.focalPixels, tilt.tilt, tilt.keepRatio, tilt.crop);
+                                     const TiltPlan plan = planTilt(pixels.size(), tilt.focalPixels, tilt.tilt, tilt.framing);
                                      // From pixels of the result to those of the picture.
                                      const Homography toSource =
                                          plan.transform.inverse() *
@@ -93,7 +93,7 @@ ImageBuffer applyEdit(const ImageBuffer& pixels, const Edit& edit, const std::st
                                      if (plan.size.width < 1 || plan.size.height < 1) {
                                          return pixels;  // no whole picture; the view refuses it
                                      }
-                                     if (!tilt.crop) {
+                                     if (!tilt.framing.crop) {
                                          return warp(toColour(pixels), toSource.m, plan.size, stop, WarpEdge::Clear);
                                      }
                                      return warp(pixels, toSource.m, plan.size, stop);
@@ -218,7 +218,7 @@ std::shared_ptr<ImageSource> Document::source() const {
     // alpha away, unless its shadow is on transparency. In the order of the edits.
     bool drawnInColour = false;
     for (const Edit& edit : this->edits()) {
-        if (const auto* tilt = std::get_if<TiltEdit>(&edit); tilt && !tilt->crop && !tilt->tilt.isZero()) {
+        if (const auto* tilt = std::get_if<TiltEdit>(&edit); tilt && !tilt->framing.crop && !tilt->tilt.isZero()) {
             info.alpha = true;
             drawnInColour = true;
         } else if (const auto* frame = std::get_if<FrameEdit>(&edit)) {

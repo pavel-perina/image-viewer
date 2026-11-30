@@ -1079,7 +1079,7 @@ TEST(Straighten, FindsTheEdgesFitsTheAnglesAndApplies) {
     const QSize size = f.view->straightenedSize(roll, 0, 0, 0, true);
     EXPECT_LT(size.width(), 400);
     EXPECT_NEAR(static_cast<double>(size.width()) / size.height(), 4.0 / 3, 0.02);
-    EXPECT_FALSE(f.view->straightenPreview({roll, 0, 0}, 0, true).isNull());
+    EXPECT_FALSE(f.view->straightenPreview({roll, 0, 0}, 0).isNull());
 
     f.view->straighten(roll, 0, 0, 0, true);
     ASSERT_TRUE(settled(f.view));
@@ -1109,7 +1109,7 @@ TEST(Straighten, WithoutCroppingKeepsTheWholePictureWithClearCorners) {
     const QSize size = f.view->straightenedSize(10, 0, 0, 0, true, false);
     EXPECT_GT(size.width(), 400);
     EXPECT_GT(size.height(), 300);
-    EXPECT_FALSE(f.view->straightenPreview({10, 0, 0}, 0, true, false).isNull());
+    EXPECT_FALSE(f.view->straightenPreview({10, 0, 0}, 0, {.crop = false}).isNull());
 
     f.view->straighten(10, 0, 0, 0, true, false);
     ASSERT_TRUE(settled(f.view));

@@ -1884,7 +1884,7 @@ double ImageView::focalLength35mm() const {
 
 QSize ImageView::straightenedSize(double roll, double pitch, double yaw, double focal35mm, bool keepRatio, bool crop) const {
     const Impl& d = *m_impl;
-    const Size size = planTilt(d.shownSize(), d.focalPixelsFor(focal35mm), {roll, pitch, yaw}, keepRatio, crop).size;
+    const Size size = planTilt(d.shownSize(), d.focalPixelsFor(focal35mm), {roll, pitch, yaw}, {keepRatio, crop}).size;
     return {size.width, size.height};
 }
 
@@ -1895,7 +1895,8 @@ void ImageView::straighten(double roll, double pitch, double yaw, double focal35
         return;
     }
     // Without the crop, strong perspective can make the result much larger than the picture.
-    const Size size = planTilt(d.shownSize(), d.focalPixelsFor(focal35mm), tilt, keepRatio, crop).size;
+    const TiltFraming framing{keepRatio, crop};
+    const Size size = planTilt(d.shownSize(), d.focalPixelsFor(focal35mm), tilt, framing).size;
     const bool fits = d.edit ? d.edit->canResizeTo(size).has_value() : Document(d.fileSource, d.filePage).canResizeTo(size).has_value();
     if (!fits) {
         return;
@@ -1903,29 +1904,29 @@ void ImageView::straighten(double roll, double pitch, double yaw, double focal35
     if (!d.edit) {
         d.edit.emplace(d.fileSource, d.filePage);
     }
-    d.edit->apply(TiltEdit{tilt, d.focalPixelsFor(focal35mm), keepRatio, crop});
+    d.edit->apply(TiltEdit{tilt, d.focalPixelsFor(focal35mm), framing});
     d.showEdit();
 }
 
-QImage ImageView::straightenPreview(const Tilt& tilt, double focal35mm, bool keepRatio, bool crop) const {
+QImage ImageView::straightenPreview(const Tilt& tilt, double focal35mm, TiltFraming framing) const {
     const Impl& d = *m_impl;
     if (d.straightenBase.isNull()) {
         return {};
     }
     const ImageBuffer& base = d.straightenBase;
-    const TiltPlan plan = planTilt(base.size(), d.focalPixelsFor(focal35mm) * d.straightenBaseScale, tilt, keepRatio, crop);
+    const TiltPlan plan = planTilt(base.size(), d.focalPixelsFor(focal35mm) * d.straightenBaseScale, tilt, framing);
     const Homography toSource = plan.transform.inverse() * Homography{{1, 0, plan.kept.x, 0, 1, plan.kept.y, 0, 0, 1}};
     try {
         // The corners left empty show as transparency is shown, on mid gray for now.
-        return toQImage(crop ? warp(base, toSource.m, plan.size) : flattened(warp(base, toSource.m, plan.size, {}, WarpEdge::Clear)));
+        return toQImage(framing.crop ? warp(base, toSource.m, plan.size) : flattened(warp(base, toSource.m, plan.size, {}, WarpEdge::Clear)));
     } catch (const std::bad_alloc&) {
         return {};
     }
 }
 
-std::array<QPointF, 4> ImageView::straightenKept(const Tilt& tilt, double focal35mm, bool keepRatio, bool crop) const {
+std::array<QPointF, 4> ImageView::straightenKept(const Tilt& tilt, double focal35mm, TiltFraming framing) const {
     const Impl& d = *m_impl;
-    const TiltPlan plan = planTilt(d.shownSize(), d.focalPixelsFor(focal35mm), tilt, keepRatio, crop);
+    const TiltPlan plan = planTilt(d.shownSize(), d.focalPixelsFor(focal35mm), tilt, framing);
     const Homography back = plan.transform.inverse();
     const RectD k = plan.kept;
     std::array<QPointF, 4> corners;

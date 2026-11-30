@@ -192,7 +192,7 @@ RectD largestRectangle(const std::array<PointD, 4>& quad, double ratio) {
     return area(refined) > area(best) ? refined : best;
 }
 
-TiltPlan planTilt(Size image, double focalPixels, Tilt tilt, bool keepRatio, bool crop) {
+TiltPlan planTilt(Size image, double focalPixels, Tilt tilt, TiltFraming framing) {
     TiltPlan plan;
     plan.transform = tiltTransform(image, focalPixels, tilt);
     const double w = image.width;
@@ -205,8 +205,8 @@ TiltPlan planTilt(Size image, double focalPixels, Tilt tilt, bool keepRatio, boo
     const std::array<PointD, 4> quad{plan.transform.apply({0, 0}), plan.transform.apply({w, 0}),
                                      plan.transform.apply({w, h}), plan.transform.apply({0, h})};
     RectD kept;
-    if (crop) {
-        kept = largestRectangle(quad, keepRatio ? w / h : 0);
+    if (framing.crop) {
+        kept = largestRectangle(quad, framing.keepRatio ? w / h : 0);
     } else {
         // A corner at or behind the horizon has no place on the picture plane; its projection
         // lands on the far side, which a bounding box would take for a small picture.
@@ -225,7 +225,7 @@ TiltPlan planTilt(Size image, double focalPixels, Tilt tilt, bool keepRatio, boo
     }
     // Whole pixels, keeping the centre: fewer when cropping, so nothing empty comes in, and
     // more when not, so nothing of the picture is cut off.
-    const auto whole = [crop](double length) {
+    const auto whole = [crop = framing.crop](double length) {
         return std::max(1, static_cast<int>(crop ? std::floor(length + 1e-6) : std::ceil(length - 1e-6)));
     };
     plan.size = {whole(kept.width), whole(kept.height)};

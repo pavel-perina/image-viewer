@@ -57,7 +57,7 @@ TEST(Perspective, WithoutTiltOnlyTheOriginMoves) {
     const PointD p = h.apply({100, 50});
     EXPECT_NEAR(p.x, -500, 1e-9);
     EXPECT_NEAR(p.y, -350, 1e-9);
-    const TiltPlan plan = planTilt(kImage, kFocal, {}, true);
+    const TiltPlan plan = planTilt(kImage, kFocal, {});
     EXPECT_EQ(plan.size, kImage);
 }
 
@@ -139,7 +139,7 @@ TEST(Perspective, TheLargestRectangleFitsExactly) {
 TEST(Perspective, WhatIsKeptLiesInsideThePicture) {
     for (const Tilt& tilt : {Tilt{10, 0, 0}, Tilt{-2, 8, 0}, Tilt{1, -6, 5}}) {
         for (const bool keepRatio : {true, false}) {
-            const TiltPlan plan = planTilt(kImage, kFocal, tilt, keepRatio);
+            const TiltPlan plan = planTilt(kImage, kFocal, tilt, {.keepRatio = keepRatio});
             EXPECT_EQ(plan.size.width, static_cast<int>(plan.kept.width));
             if (keepRatio) {
                 EXPECT_NEAR(static_cast<double>(plan.size.width) / plan.size.height, 1.5, 0.01);

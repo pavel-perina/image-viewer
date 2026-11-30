@@ -38,8 +38,7 @@ struct ResizeEdit {
 struct TiltEdit {
     Tilt tilt;
     double focalPixels = 0;
-    bool keepRatio = true;
-    bool crop = true;
+    TiltFraming framing;
     bool operator==(const TiltEdit&) const = default;
 };
 

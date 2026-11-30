@@ -276,9 +276,9 @@ public:
     // if the result would be too large to be saved.
     Q_INVOKABLE void straighten(double roll, double pitch, double yaw, double focal35mm, bool keepRatio, bool crop = true);
     // The reduced copy straightened; null until it is ready.
-    QImage straightenPreview(const Tilt& tilt, double focal35mm, bool keepRatio, bool crop = true) const;
+    QImage straightenPreview(const Tilt& tilt, double focal35mm, TiltFraming framing = {}) const;
     // The corners of what straightening keeps, in pixels of the image as shown.
-    std::array<QPointF, 4> straightenKept(const Tilt& tilt, double focal35mm, bool keepRatio, bool crop = true) const;
+    std::array<QPointF, 4> straightenKept(const Tilt& tilt, double focal35mm, TiltFraming framing = {}) const;
 
 signals:
     void sourceChanged();

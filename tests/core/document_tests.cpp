@@ -185,7 +185,7 @@ TEST(Document, TiltTurnsAndKeepsTheLargestRectangle) {
     Document document(turnedJpeg(), 0);
     const TiltEdit edit{{8, 0, 0}, focalPixels({40, 80}, 28), true};
     document.apply(edit);
-    const Size expected = planTilt({40, 80}, edit.focalPixels, edit.tilt, true).size;
+    const Size expected = planTilt({40, 80}, edit.focalPixels, edit.tilt).size;
     EXPECT_EQ(document.size(), expected);
     EXPECT_LT(expected.height, 80);
     const ImageBuffer pixels = pixelsOf(document);
@@ -351,11 +351,11 @@ TEST(Document, TiltWithoutCropKeepsTheWholePictureWithClearCorners) {
     const auto colour = plainSource({40, 20}, PixelFormat::Bgrx8, 200);
     {
         Document document(colour, 0);
-        document.apply(TiltEdit{{.roll = 90}, 100, true, false});
+        document.apply(TiltEdit{{.roll = 90}, 100, {.crop = false}});
         EXPECT_EQ(document.size(), (Size{20, 40}));
     }
     Document document(colour, 0);
-    document.apply(TiltEdit{{.roll = 30}, 100, true, false});
+    document.apply(TiltEdit{{.roll = 30}, 100, {.crop = false}});
     const auto edited = document.source();
     EXPECT_TRUE(edited->subimages()[0].alpha);
     const ImageBuffer turned = pixelsOf(document);
@@ -370,7 +370,7 @@ TEST(Document, TiltWithoutCropKeepsTheWholePictureWithClearCorners) {
     EXPECT_NEAR(middle[2], 10, 1);
 
     Document gray(plainSource({40, 20}, PixelFormat::Gray8, 90), 0);
-    gray.apply(TiltEdit{{.roll = 30}, 100, true, false});
+    gray.apply(TiltEdit{{.roll = 30}, 100, {.crop = false}});
     EXPECT_EQ(gray.source()->subimages()[0].format, PixelFormat::Bgrx8);
     const ImageBuffer grayTurned = pixelsOf(gray);
     ASSERT_EQ(grayTurned.format(), PixelFormat::Bgrx8);
@@ -380,7 +380,7 @@ TEST(Document, TiltWithoutCropKeepsTheWholePictureWithClearCorners) {
     EXPECT_EQ(grayMiddle[3], 255);
 
     Document cropped(colour, 0);
-    cropped.apply(TiltEdit{{.roll = 30}, 100, true});
+    cropped.apply(TiltEdit{{.roll = 30}, 100});
     EXPECT_FALSE(pixelsOf(cropped).hasAlpha());
     EXPECT_LT(cropped.size().width, 40);
 }
@@ -394,11 +394,11 @@ TEST(Document, TiltWithoutCropKeepsTheWholePictureWithClearCorners) {
 TEST(Document, AWholeTurnedPictureGrowsTowardsTheHorizonAndHasNoneBeyondIt) {
     const Size image{400, 300};
     const double focal = focalPixels(image, 28);
-    const Size mild = planTilt(image, focal, {0, 40, 0}, true, false).size;
-    const Size strong = planTilt(image, focal, {0, 64, 0}, true, false).size;
+    const Size mild = planTilt(image, focal, {0, 40, 0}, {.crop = false}).size;
+    const Size strong = planTilt(image, focal, {0, 64, 0}, {.crop = false}).size;
     EXPECT_GT(mild.width, 400);
     EXPECT_GT(strong.width, 4 * mild.width);
-    EXPECT_EQ(planTilt(image, focal, {0, 70, 0}, true, false).size, (Size{0, 0}));
+    EXPECT_EQ(planTilt(image, focal, {0, 70, 0}, {.crop = false}).size, (Size{0, 0}));
 }
 
 // Why: a frame is an edit like the others: the document's size grows by it before anything is
@@ -423,7 +423,7 @@ TEST(Document, AFrameGrowsThePictureAndDecidesItsAlpha) {
     EXPECT_EQ(document.size(), (Size{40, 20}));
 
     Document turned(plainSource({40, 20}, PixelFormat::Bgrx8, 200), 0);
-    turned.apply(TiltEdit{{.roll = 10}, 100, true, false});
+    turned.apply(TiltEdit{{.roll = 10}, 100, {.crop = false}});
     ASSERT_TRUE(turned.source()->subimages()[0].alpha);
     turned.apply(FrameEdit{look});
     EXPECT_FALSE(turned.source()->subimages()[0].alpha) << "a frame stands for a print";
