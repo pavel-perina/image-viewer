@@ -86,9 +86,18 @@ ApplicationWindow {
         unsavedDialog.open()
     }
 
-    // The window closes only once nothing is left unsaved.
+    // The window closes only once no file job is running and nothing is left unsaved. A job
+    // still running is waited for, or stopped before its next file, with the window open, so
+    // its progress shows and the window never hangs on the job's last file while closing.
     property bool closingConfirmed: false
+    property bool closeWhenIdle: false
     onClosing: (close) => {
+        if (context.busy) {
+            close.accepted = false
+            if (!window.closeWhenIdle)
+                runningJobDialog.open()
+            return
+        }
         if (window.edited && !window.closingConfirmed) {
             close.accepted = false
             window.leaveImage(() => {
@@ -121,6 +130,13 @@ ApplicationWindow {
 
     Connections {
         target: context
+        function onJobChanged() {
+            if (window.closeWhenIdle && !context.busy) {
+                window.closeWhenIdle = false
+                runningJobDialog.close()
+                Qt.callLater(window.close)
+            }
+        }
         function onEditedImageSaved(edited) {
             viewerPage.view.markSaved(edited)
             if (window.pendingLeave && !viewerPage.view.modified) {
@@ -160,6 +176,27 @@ ApplicationWindow {
                 proceed()
         }
         onRejected: window.pendingLeave = null
+    }
+
+    MessageBox {
+        id: runningJobDialog
+        objectName: "runningJobDialog"
+        kind: "question"
+        title: "A Job Is Running"
+        text: context.jobName + ": " + context.jobDone + " of " + context.jobTotal + " done.\n\n"
+              + "Close the window when it is done, or stop it before the next file and close?"
+        standardButtons: Dialog.Ok | Dialog.Apply | Dialog.Cancel
+        focusedButton: Dialog.Ok
+        onAboutToShow: {
+            standardButton(Dialog.Ok).text = "Close When Done"
+            standardButton(Dialog.Apply).text = "Stop and Close"
+        }
+        onAccepted: window.closeWhenIdle = true
+        onApplied: {
+            close()
+            window.closeWhenIdle = true
+            context.cancelJob()
+        }
     }
 
     ActionGroup { id: sortGroup }

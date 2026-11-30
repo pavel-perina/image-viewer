@@ -750,6 +750,79 @@ TEST(Main, LeavingAnEditedImageAsksFirst) {
     EXPECT_FALSE(image->modified());
 }
 
+namespace {
+
+// Many small files outside the window's folder, so that copying them takes long enough to close
+// the window while the copy runs.
+QStringList manySmallFiles(const QTemporaryDir& dir, int count) {
+    QStringList paths;
+    for (int i = 0; i < count; ++i) {
+        const QString path = dir.filePath(QStringLiteral("f%1.txt").arg(i, 4, 10, QLatin1Char('0')));
+        QFile file(path);
+        if (file.open(QIODevice::WriteOnly)) {
+            file.write("x");
+        }
+        paths << path;
+    }
+    return paths;
+}
+
+int filesIn(const QString& folder) { return int(QDir(folder).entryList(QDir::Files).size()); }
+
+}  // namespace
+
+// Why: closing the window used to stop a running file job silently, half done, and hang on its
+// last file meanwhile. Now it asks first, keeps the window open while the job ends, then closes.
+// Input: a copy of 2000 small files, the window closed during it, answered Cancel, then Stop and
+// Close, then (in a new window) Close When Done. Truth: the window stays after Cancel and the
+// copy completes; Stop and Close closes it with the copy stopped part way; Close When Done closes
+// it once every file is copied.
+TEST(Main, ClosingDuringAFileJobAsksFirst) {
+    constexpr int kCount = 2000;
+    QTemporaryDir source;
+    const QStringList paths = manySmallFiles(source, kCount);
+    {
+        MainFixture f(1, {QStringLiteral("kept"), QStringLiteral("stopped")});
+        ASSERT_NE(f.window, nullptr);
+        auto* dialog = f.find(QStringLiteral("runningJobDialog"));
+        ASSERT_NE(dialog, nullptr);
+
+        const QString kept = f.dir.filePath(QStringLiteral("kept"));
+        f.context->copyTo(paths, kept, BrowseContext::SkipExisting);
+        ASSERT_TRUE(f.context->busy());
+        f.window->close();
+        ASSERT_TRUE(waitUntil([&] { return dialog->property("opened").toBool(); }));
+        EXPECT_TRUE(f.window->isVisible());
+        QMetaObject::invokeMethod(dialog, "reject");
+        ASSERT_TRUE(waitUntil([&] { return !f.context->busy(); }, 20000));
+        waitUntil([] { return false; }, 100);
+        EXPECT_TRUE(f.window->isVisible()) << "Cancel keeps the window";
+        EXPECT_EQ(filesIn(kept), kCount);
+
+        const QString stopped = f.dir.filePath(QStringLiteral("stopped"));
+        f.context->copyTo(paths, stopped, BrowseContext::SkipExisting);
+        ASSERT_TRUE(f.context->busy());
+        f.window->close();
+        ASSERT_TRUE(waitUntil([&] { return dialog->property("visible").toBool(); }));
+        QMetaObject::invokeMethod(dialog, "applied");
+        ASSERT_TRUE(waitUntil([&] { return !f.window->isVisible(); }, 20000));
+        EXPECT_FALSE(f.context->busy());
+        EXPECT_LT(filesIn(stopped), kCount) << "stopped before the next file";
+    }
+    MainFixture f(1, {QStringLiteral("done")});
+    ASSERT_NE(f.window, nullptr);
+    auto* dialog = f.find(QStringLiteral("runningJobDialog"));
+    const QString done = f.dir.filePath(QStringLiteral("done"));
+    f.context->copyTo(paths, done, BrowseContext::SkipExisting);
+    ASSERT_TRUE(f.context->busy());
+    f.window->close();
+    ASSERT_TRUE(waitUntil([&] { return dialog->property("visible").toBool(); }));
+    QMetaObject::invokeMethod(dialog, "accept");
+    ASSERT_TRUE(waitUntil([&] { return !f.window->isVisible(); }, 20000));
+    EXPECT_EQ(filesIn(done), kCount) << "closed only once the copy was done";
+    EXPECT_TRUE(f.warnings.isEmpty()) << f.warnings.join(QLatin1Char('\n')).toStdString();
+}
+
 TEST(Compare, TwoFilesZoomAndScrollTogether) {
     QTemporaryDir dir;
     const QString a = writeGradient(dir, QStringLiteral("a.jpg"), 400, 300, false);

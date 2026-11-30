@@ -1072,6 +1072,15 @@ the question before leaving an edited image. Still planned lists the rest.
   moving to another image or folder asks to save or discard, or stays put. If tabs are
   added, other tabs can be used freely, since each keeps its own unsaved document.
 
+### Closing the window during a file job
+* Closing while a file job runs (copy, move, metadata, Save As and the rest) asks first:
+  Close When Done, Stop and Close, or Cancel. It used to stop the job silently before its
+  next file, leaving it half done without a word.
+* Either way the window stays open until the job has ended, then closes by itself. Waiting
+  there rather than in the job's destructor keeps the progress showing, and the window never
+  seems to hang on the job's last file, such as a large conversion.
+* The job question comes before the one about unsaved edits, as saving is itself a job.
+
 ### Images without a file
 * Screenshots and scans will be documents with an in-memory base and no path. Clipboard paste
   is not one of them: it writes a file straight away, see Clipboard.
