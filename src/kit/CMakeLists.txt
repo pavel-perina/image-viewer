@@ -51,6 +51,7 @@ qt_add_qml_module(iv_kit
         controls/SelectionBackground.qml
         controls/SliderRow.qml
         look/Theme.qml
+        search/CommandPalette.qml
         search/FilterField.qml
         search/MatchList.qml
         search/SearchCombo.qml

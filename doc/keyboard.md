@@ -4,6 +4,7 @@ The short list is in the [README](../README.md#keys).
 
 | Input | Action |
 | --- | --- |
+| Ctrl+Shift+P, F1 | Command palette: any command of the menus by a few letters of its name, menu or other words for it; Enter runs it. Also in full screen |
 | Click a thumbnail | Select it and show it in the preview |
 | Double-click a thumbnail, Enter | Open the large view |
 | Esc, Enter | Back to the browser; Esc also leaves full screen and ends a tool. A window opened on a file closes on Esc until the browser has been shown (Tools > Settings > Behaviour) |

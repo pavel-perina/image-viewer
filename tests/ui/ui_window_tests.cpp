@@ -4,6 +4,7 @@
 #include "ui/window/display_output.h"
 #include "ui/settings/retired_settings.h"
 #include "kit/look/theme_palette.h"
+#include "kit/search/command_list.h"
 
 #include <QDesktopServices>
 
@@ -777,6 +778,74 @@ int filesIn(const QString& folder) { return int(QDir(folder).entryList(QDir::Fil
 // Close, then (in a new window) Close When Done. Truth: the window stays after Cancel and the
 // copy completes; Stop and Close closes it with the copy stopped part way; Close When Done closes
 // it once every file is copied.
+// Why: the command palette finds any command of the menus by name, and full screen, where the
+// menu bar is hidden, is where it is needed most. Input: the window in full screen, Ctrl+Shift+P,
+// "about" typed and Enter; then F1 and Escape. The truth: the menu bar hidden, the palette open with
+// the keys in its field, the About dialog shown once it has closed, and after Escape the keys back
+// where they were.
+TEST(Main, CommandPaletteRunsACommandAlsoInFullScreen) {
+    MainFixture f;
+    ASSERT_NE(f.window, nullptr);
+    auto* palette = f.find(QStringLiteral("commandPalette"));
+    auto* about = f.find(QStringLiteral("aboutDialog"));
+    ASSERT_NE(palette, nullptr);
+    ASSERT_NE(about, nullptr);
+    f.window->setProperty("visibility", QWindow::FullScreen);
+    ASSERT_TRUE(waitUntil([&] { return f.window->windowStates() & Qt::WindowFullScreen; }));
+    auto* menuBar = f.window->property("menuBar").value<QQuickItem*>();
+    ASSERT_NE(menuBar, nullptr);
+    EXPECT_FALSE(menuBar->isVisible());
+
+    QTest::keyClick(f.window, Qt::Key_P, Qt::ControlModifier | Qt::ShiftModifier);
+    ASSERT_TRUE(waitUntil([&] { return palette->property("opened").toBool(); }));
+    EXPECT_TRUE(f.focused().endsWith(QStringLiteral(" commandPaletteField"))) << f.focused().toStdString();
+    typeText(f.window, QStringLiteral("about"));
+    auto* list = f.find(QStringLiteral("commandPaletteList"));
+    ASSERT_NE(list, nullptr);
+    ASSERT_TRUE(waitUntil([&] { return list->property("count").toInt() >= 1; }));
+    QTest::keyClick(f.window, Qt::Key_Return);
+    ASSERT_TRUE(waitUntil([&] { return about->property("opened").toBool(); }));
+    EXPECT_FALSE(palette->property("visible").toBool());
+    QMetaObject::invokeMethod(about, "close");
+    ASSERT_TRUE(waitUntil([&] { return !about->property("visible").toBool(); }));
+
+    const QString before = f.focused();
+    QTest::keyClick(f.window, Qt::Key_F1);
+    ASSERT_TRUE(waitUntil([&] { return palette->property("opened").toBool(); }));
+    QTest::keyClick(f.window, Qt::Key_Escape);
+    ASSERT_TRUE(waitUntil([&] { return !palette->property("visible").toBool(); }));
+    EXPECT_EQ(f.focused(), before) << "Escape gives the keys back";
+    EXPECT_TRUE(f.window->windowStates() & Qt::WindowFullScreen) << "Escape closed the palette only";
+    EXPECT_TRUE(f.warnings.isEmpty()) << f.warnings.join(u'\n').toStdString();
+}
+
+// Why: some commands are looked for by another word than their name (level for Straighten, gps
+// for the location), so their actions carry keywords, and a name that fits still comes first.
+// Input: the window's own menus, read by the palette's list, filtered by "level", "exit", "gps"
+// and "rotate". The truth: the commands found, and which comes first.
+TEST(Main, CommandPaletteFindsCommandsByTheirKeywords) {
+    MainFixture f;
+    ASSERT_NE(f.window, nullptr);
+    auto* palette = f.find(QStringLiteral("commandPalette"));
+    ASSERT_NE(palette, nullptr);
+    auto* list = palette->findChild<iv::CommandList*>();
+    ASSERT_NE(list, nullptr);
+    list->refresh();
+    const auto first = [&](const QString& filter) {
+        list->setFilter(filter);
+        return list->data(list->index(0), iv::CommandList::TextRole).toString();
+    };
+    EXPECT_EQ(first(QStringLiteral("level")), QStringLiteral("Straighten..."));
+    EXPECT_EQ(first(QStringLiteral("exit")), QStringLiteral("Quit"));
+    list->setFilter(QStringLiteral("gps"));
+    ASSERT_EQ(list->rowCount(), 2) << "both location commands, by their keyword";
+    const QStringList gps{list->data(list->index(0), iv::CommandList::TextRole).toString(),
+                          list->data(list->index(1), iv::CommandList::TextRole).toString()};
+    EXPECT_TRUE(gps.contains(QStringLiteral("Add Location from GPX...")));
+    EXPECT_TRUE(gps.contains(QStringLiteral("Remove Geolocation...")));
+    EXPECT_TRUE(first(QStringLiteral("rotate")).startsWith(QStringLiteral("Rotate"))) << "a name before a keyword";
+}
+
 TEST(Main, ClosingDuringAFileJobAsksFirst) {
     constexpr int kCount = 2000;
     QTemporaryDir source;

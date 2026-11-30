@@ -199,6 +199,12 @@ ApplicationWindow {
         }
     }
 
+    CommandPalette {
+        id: commandPalette
+        objectName: "commandPalette"
+        menuBar: window.menuBar
+    }
+
     ActionGroup { id: sortGroup }
 
     // Opening a file goes straight to the large view; opening a directory shows the browser.
@@ -279,8 +285,8 @@ ApplicationWindow {
 
     Action { id: openAction; text: "&Open..."; shortcut: StandardKey.Open; onTriggered: openDialog.start(context.directory, "") }
     // Ctrl+Q written out: StandardKey.Quit has no keys on Windows, which counts on Alt+F4.
-    Action { id: quitAction; text: "&Quit"; shortcut: "Ctrl+Q"; onTriggered: window.close() }
-    Action { id: settingsAction; objectName: "settingsAction"; text: "&Settings..."; shortcut: StandardKey.Preferences; onTriggered: settingsDialog.start() }
+    Action { id: quitAction; text: "&Quit"; property string keywords: "exit close"; shortcut: "Ctrl+Q"; onTriggered: window.close() }
+    Action { id: settingsAction; objectName: "settingsAction"; text: "&Settings..."; property string keywords: "preferences options configure"; shortcut: StandardKey.Preferences; onTriggered: settingsDialog.start() }
     Action { id: aboutAction; text: "&About"; onTriggered: aboutDialog.open() }
     Action {
         id: modeAction
@@ -313,6 +319,7 @@ ApplicationWindow {
         id: straightenAction
         objectName: "straightenAction"
         text: "&Straighten..."
+        property string keywords: "level horizon tilt deskew"
         shortcut: "S"
         enabled: window.canEdit && !window.toolActive
         onTriggered: window.startTool(() => viewerPage.startStraighten())
@@ -321,6 +328,7 @@ ApplicationWindow {
         id: annotateAction
         objectName: "annotateAction"
         text: "A&nnotate..."
+        property string keywords: "draw text arrow markup"
         shortcut: "D"
         enabled: window.canEdit && !window.toolActive
         onTriggered: window.startTool(() => viewerPage.startAnnotate())
@@ -329,6 +337,7 @@ ApplicationWindow {
         id: adjustAction
         objectName: "adjustAction"
         text: "&Adjust Colours..."
+        property string keywords: "brightness contrast exposure saturation white balance hue"
         shortcut: "A"
         enabled: window.canEdit && !window.toolActive
         onTriggered: window.startTool(() => viewerPage.startAdjust())
@@ -336,6 +345,7 @@ ApplicationWindow {
     Action {
         id: beforeAfterAction
         text: "&Before and After"
+        property string keywords: "original compare"
         shortcut: "B"
         checkable: true
         checked: viewerPage.comparing === "edit"
@@ -345,6 +355,7 @@ ApplicationWindow {
     Action {
         id: compareAction
         text: "Compare T&wo Images"
+        property string keywords: "side by side diff"
         checkable: true
         checked: viewerPage.comparing === "files"
         enabled: viewerPage.comparing === "files" || (window.compareTarget !== "" && !window.toolActive)
@@ -372,6 +383,7 @@ ApplicationWindow {
     Action {
         id: resizeAction
         text: "&Resize..."
+        property string keywords: "scale dimensions resample shrink enlarge"
         shortcut: "Ctrl+R"
         enabled: window.canEdit && !window.toolActive
         onTriggered: window.startTool(() => resizeDialog.open())
@@ -380,6 +392,7 @@ ApplicationWindow {
         id: frameAction
         objectName: "frameAction"
         text: "&Frame..."
+        property string keywords: "border mat margin"
         enabled: window.canEdit && !window.toolActive
         onTriggered: window.startTool(() => frameDialog.open())
     }
@@ -436,6 +449,7 @@ ApplicationWindow {
         id: probeAction
         objectName: "probeAction"
         text: "&Probe Colours"
+        property string keywords: "eyedropper pixel picker value"
         shortcut: "P"
         enabled: window.viewing && (!window.toolActive || window.probing) && viewerPage.view.status === ImageView.Ready
         onTriggered: window.probing ? viewerPage.stopProbe() : viewerPage.startProbe()
@@ -470,6 +484,7 @@ ApplicationWindow {
     Action {
         id: hiddenFoldersAction
         text: "Show &Hidden Folders"
+        property string keywords: "dotfiles"
         shortcut: "Ctrl+H"
         checkable: true
         checked: Preferences.showHiddenFolders
@@ -496,6 +511,16 @@ ApplicationWindow {
     Action { id: fitAction; text: "Fit"; shortcut: "F"; onTriggered: window.activeView.fitToView() }
     Action { id: actualSizeAction; text: "1:1"; shortcut: "1"; onTriggered: window.activeView.actualSize() }
     Action { id: fullScreenAction; text: "Full Screen"; shortcut: "F11"; onTriggered: window.toggleFullScreen() }
+    // Every command of the menu bar by name. On the window rather than in a menu alone, so that
+    // the keys work in full screen, where the menu bar is hidden. F1 as well, as in VS Code.
+    Action {
+        id: commandPaletteAction
+        objectName: "commandPaletteAction"
+        text: "&Command Palette..."
+        shortcut: "Ctrl+Shift+P"
+        onTriggered: commandPalette.open()
+    }
+    Shortcut { sequence: "F1"; onActivated: commandPaletteAction.trigger() }
 
     // Moving between images in the large view. In the browser the thumbnails and the folder tree
     // take these keys themselves, each while it has the focus. Space pans while cropping.
@@ -635,6 +660,7 @@ ApplicationWindow {
             AppMenuItem { action: animatePanelAction }
             MenuSeparator {}
             AppMenuItem { action: fullScreenAction }
+            AppMenuItem { action: commandPaletteAction }
         }
         AppMenu {
             title: "&Go"
