@@ -1,7 +1,13 @@
+# /// script
+# requires-python = ">=3.10"
+# dependencies = ["skia-python", "pillow"]
+# ///
 """Makes the Windows icon and resource file from the AppImage's SVG icon.
 
-    python -m pip install skia-python pillow
-    python tools/make_windows_icon.py
+    uv run tools/make_windows_icon.py
+
+uv reads the packages from the block above and fetches them for this script alone. Without uv:
+python -m pip install skia-python pillow, then python tools/make_windows_icon.py.
 
 Writes src/app/windows/imageviewer.ico and imageviewer.rc, which are committed, so builds need
 neither this script nor its packages. Run it again when installer/linux/imageviewer.svg changes.

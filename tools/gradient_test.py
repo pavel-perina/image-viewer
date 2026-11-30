@@ -1,6 +1,12 @@
+# /// script
+# requires-python = ">=3.10"
+# dependencies = []
+# ///
 """Writes a 16-bit PNG of dark gradients for checking whether 10 bits reach the screen.
 
-    python tools/gradient_test.py gradients.png
+    uv run tools/gradient_test.py gradients.png
+
+It needs only the standard library, so python tools/gradient_test.py gradients.png works as well.
 
 See "Display depth" in doc/manual-checks.md.
 

@@ -169,8 +169,8 @@ with `tar -xf` and point the debugger or profiler at the folder. And
 library shipped, with version and licence (`installer/write-sbom.ps1`).
 
 The icon, of the executable, its windows and the installer, is `src/app/windows/imageviewer.ico`,
-made from the AppImage's `installer/linux/imageviewer.svg` by `tools/make_windows_icon.py`
-(`pip install skia-python pillow`). Both it and `imageviewer.rc` are committed, so only a changed
+made from the AppImage's `installer/linux/imageviewer.svg` by
+`uv run tools/make_windows_icon.py`, which fetches its packages itself. Both it and `imageviewer.rc` are committed, so only a changed
 SVG needs the script.
 
 The script runs `cmake --install` into `build\stage`, which is the exact content of the installer:
