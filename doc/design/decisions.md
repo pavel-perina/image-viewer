@@ -2042,3 +2042,30 @@ The About dialog shows `git describe --tags --dirty --always` and the time of th
   links, as FAT and exFAT; the writers themselves are unchanged. If it cannot be made, the
   file is not edited. Saving an edited picture and JPEG XL repacking are not covered: one is
   asked for, the other writes a new file and checks it restores.
+
+## A command palette over the menu bar
+
+* Ctrl+Shift+P, as in VS Code, and F1 open a box at the top of the window that finds any
+  command of the menus by a few letters, fzf style, and runs it with Enter. It is a way to
+  reach a command whose menu is not known, and in full screen, where the menu bar is hidden,
+  the only way short of its shortcut. The keys are on the window, not on a menu item, so they
+  work there too.
+* The menu bar is the one source of commands: every item of it is an Action, and the list is
+  read from it each time the box opens, so nothing is registered twice and what a command is
+  called, its shortcut and whether it may run are the menu's. Context menus, the path bar and
+  dialogs are not listed; their commands are in the menus or belong to what they are on. An
+  action reached from two menus is listed once, from the first.
+* Each row shows the menu path in grey, as several commands share a name (Rotate 90° Clockwise
+  in Rotate and Flip and in Lossless JPEG). A command that cannot run now, by itself or by a
+  menu around it, is shown greyed rather than hidden, so that it is found and seen to be
+  unavailable.
+* Names are matched, and with them an action's optional `keywords` typed as such, each word of
+  the query the start of a keyword: "exit" finds Quit before Apply EXIF Orientation, over whose
+  letters it is only scattered. On an equal fit the name comes first. Only then, ranked below
+  all of those, letters of the menu path and of the keywords, each word of the query within
+  one of them. The path is not ranked with names, as a word of it, such as Edit, fits every
+  command of that menu.
+* The command runs once the box has closed, so that one opening a dialog or taking the keys
+  finds the window as it was.
+* The list (`CommandList`) and the box are in the kit, as they know nothing of this program.
+  Other sources of commands may be added to the list later; it takes rows of plain values.

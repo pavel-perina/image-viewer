@@ -68,6 +68,8 @@ reused is kept so by a list and a test" in `doc/design/decisions.md`.
   `slider_scale`, reset), `GradientSlider` (over `color_ramp`), `key_names` (shortcuts as the system writes them,
   for menus).
 * **`search`:** `SearchCombo` (a combo box with fzf-style search, over `fuzzy_list_model`),
+  `command_list` (the commands of a window's menu bar, found by name, then by menu or keyword)
+  and `CommandPalette` (the box over it, opened by Ctrl+Shift+P and F1 in `Main`),
   `SuggestField` (a text field suggesting names as it is typed, keeping what is typed otherwise),
   `MatchList` (the marked list of matches both show), `FilterField` (a list's fuzzy filter,
   floating over its corner, over `fuzzy_marks`).

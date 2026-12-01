@@ -41,8 +41,11 @@ SearchCombo.qml
 SuggestField.qml
 MatchList.qml
 FilterField.qml
+CommandPalette.qml
 fuzzy_list_model.h
 fuzzy_list_model.cpp
+command_list.h
+command_list.cpp
 fuzzy_marks.h
 fuzzy_marks.cpp
 ColorChooser.qml

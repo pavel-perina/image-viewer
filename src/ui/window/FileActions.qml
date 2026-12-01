@@ -54,7 +54,7 @@ Item {
     readonly property alias refreshAction: refreshAction
     readonly property alias fileMenu: fileMenu
     readonly property alias rotateClockwiseAction: rotateClockwiseAction
-    readonly property alias rotateCounterclockwiseAction: rotateCounterclockwiseAction
+    readonly property alias rotateAnticlockwiseAction: rotateAnticlockwiseAction
     readonly property alias rotate180Action: rotate180Action
     readonly property alias flipHorizontalAction: flipHorizontalAction
     readonly property alias flipVerticalAction: flipVerticalAction
@@ -65,6 +65,11 @@ Item {
     readonly property alias trimEdgesAction: trimEdgesAction
     readonly property alias saveAction: saveAction
     readonly property alias saveAsAction: saveAsAction
+    readonly property alias changeTimeZoneAction: changeTimeZoneAction
+    readonly property alias fixTimeDriftAction: fixTimeDriftAction
+    readonly property alias addLocationAction: addLocationAction
+    readonly property alias removeGeolocationAction: removeGeolocationAction
+    readonly property alias removeMetadataAction: removeMetadataAction
 
     function showFolderMenu(path) {
         folderMenu.popup(path)
@@ -258,6 +263,43 @@ Item {
         property var recentFolders: []
     }
 
+    // The metadata dialog, for each thing it does.
+    Action {
+        id: changeTimeZoneAction
+        text: "Change Time &Zone..."
+        property string keywords: "date clock exif timezone"
+        enabled: root.idle && root.metadataTargets
+        onTriggered: root.showMetadata(BrowseContext.ChangeTimeZone)
+    }
+    Action {
+        id: fixTimeDriftAction
+        text: "Fix Time &Drift..."
+        property string keywords: "date clock offset camera exif"
+        enabled: root.idle && root.metadataTargets
+        onTriggered: root.showMetadata(BrowseContext.FixTimeDrift)
+    }
+    Action {
+        id: addLocationAction
+        text: "Add &Location from GPX..."
+        property string keywords: "gps geotag track coordinates map"
+        enabled: root.idle && root.metadataTargets
+        onTriggered: root.showMetadata(BrowseContext.AddLocation)
+    }
+    Action {
+        id: removeGeolocationAction
+        text: "Remove &Geolocation..."
+        property string keywords: "gps coordinates privacy strip"
+        enabled: root.idle && root.metadataTargets
+        onTriggered: root.showMetadata(BrowseContext.RemoveGeolocation)
+    }
+    Action {
+        id: removeMetadataAction
+        text: "&Remove Metadata..."
+        property string keywords: "exif strip privacy clean"
+        enabled: root.idle && root.metadataTargets
+        onTriggered: root.showMetadata(BrowseContext.RemoveMetadata)
+    }
+
     Action {
         id: renameAction
         text: "&Rename..."
@@ -271,6 +313,7 @@ Item {
     Action {
         id: trashAction
         text: "Move to &Trash"
+        property string keywords: "delete recycle bin"
         shortcut: root.fileKeysEnabled ? "Del" : ""
         enabled: root.idle && root.hasTargets
         onTriggered: {
@@ -316,6 +359,7 @@ Item {
     Action {
         id: openFolderAction
         text: "Open Containing &Folder"
+        property string keywords: "reveal show in file manager explorer"
         enabled: root.context.directory !== ""
         onTriggered: Qt.openUrlExternally(root.context.urlFromPath(root.context.directory))
     }
@@ -377,8 +421,8 @@ Item {
         onTriggered: root.editJpegs(this, BrowseContext.RotateClockwise)
     }
     Action {
-        id: rotateCounterclockwiseAction
-        text: "Rotate 90° Counterclock&wise"
+        id: rotateAnticlockwiseAction
+        text: "Rotate 90° A&nticlockwise"
         enabled: root.idle && root.jpegTargets
         onTriggered: root.editJpegs(this, BrowseContext.RotateCounterclockwise)
     }
@@ -403,6 +447,7 @@ Item {
     Action {
         id: applyOrientationAction
         text: "Apply EXIF &Orientation"
+        property string keywords: "rotate upright autorotate"
         enabled: root.idle && root.jpegTargets
         onTriggered: root.editJpegs(this, BrowseContext.ApplyOrientation)
     }
@@ -423,6 +468,7 @@ Item {
     Action {
         id: convertToJxlAction
         text: "Convert to JPEG &XL..."
+        property string keywords: "jxl lossless recompress"
         enabled: root.idle && root.jpegTargets && root.context.canConvertToJxl
         onTriggered: {
             const paths = root.targetPaths
@@ -437,6 +483,7 @@ Item {
         id: stripAction
         objectName: "stripAction"
         text: "Image &Strip..."
+        property string keywords: "collage join combine contact sheet"
         enabled: root.idle && root.context.selectedPaths.length >= 2
         onTriggered: stripDialog.start(root.context.selectedPaths)
     }
