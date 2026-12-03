@@ -229,7 +229,7 @@ Result<std::shared_ptr<ImageSource>> openJxlSource(std::vector<std::uint8_t> byt
     }
     info.alpha = hasAlpha;
     if (basic.xsize > 1'000'000'000 || basic.ysize > 1'000'000'000 || !fitsInMemoryLimit(size, info.format)) {
-        return std::unexpected("image is too large");
+        return std::unexpected(kTooLargeError);
     }
     info.iccProfile = std::move(header->icc);
     info.exif = std::move(header->exif);

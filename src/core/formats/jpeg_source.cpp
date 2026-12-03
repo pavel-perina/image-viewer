@@ -268,7 +268,7 @@ bool isJpeg(std::span<const std::uint8_t> bytes) {
 
 Result<std::shared_ptr<ImageSource>> openJpegSource(std::vector<std::uint8_t> bytes) {
     if (bytes.size() > std::numeric_limits<unsigned int>::max()) {
-        return std::unexpected("JPEG file is too large");
+        return std::unexpected(kTooLargeError);
     }
 
     SubimageInfo info;

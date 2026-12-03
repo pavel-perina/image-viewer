@@ -120,7 +120,7 @@ Result<std::shared_ptr<ImageSource>> openAvifSource(std::vector<std::uint8_t> by
     SubimageInfo info;
     info.format = image.depth > 8 ? PixelFormat::Rgba16 : PixelFormat::Bgrx8;
     if (!fitsInMemoryLimit(size, info.format)) {
-        return std::unexpected("image is too large");
+        return std::unexpected(kTooLargeError);
     }
     info.orientation = orientationOf(image);
     if (image.icc.size > 0) {

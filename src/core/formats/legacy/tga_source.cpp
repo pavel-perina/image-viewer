@@ -256,7 +256,7 @@ Result<std::shared_ptr<ImageSource>> openTgaSource(std::vector<std::uint8_t> byt
     }
     const Size size{p.h.width, p.h.height};
     if (!fitsInMemoryLimit(size, PixelFormat::Bgrx8)) {
-        return std::unexpected("image is too large");
+        return std::unexpected(kTooLargeError);
     }
     // Settled now, so that what the source promises is what decoding gives.
     if (p.alpha) {

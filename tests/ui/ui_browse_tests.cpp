@@ -188,6 +188,37 @@ TEST(ThumbnailProvider, DeliversThumbnailsForAnyFileName) {
     EXPECT_EQ(factory->textureSize(), QSize(256, 128));
 }
 
+// Why: a picture refused for its size alone used to read "Cannot read", as a damaged file does.
+// Input: a Netpbm header promising 99999 × 99999 pixels (past the memory limit, refused before
+// any pixel is read) and a .jpg holding text. The truth: the cell's text, asked with the
+// address the Image is given, once the response has failed.
+TEST(ThumbnailProvider, SaysWhetherAFileIsTooBigOrInvalid) {
+    QTemporaryDir dir;
+    const QString huge = dir.filePath(QStringLiteral("huge.ppm"));
+    const QString text = dir.filePath(QStringLiteral("text.jpg"));
+    {
+        QFile file(huge);
+        ASSERT_TRUE(file.open(QIODevice::WriteOnly));
+        file.write("P6\n99999 99999\n255\n");
+        file.write(QByteArray(64, '\0'));
+    }
+    {
+        QFile file(text);
+        ASSERT_TRUE(file.open(QIODevice::WriteOnly));
+        file.write("not a picture\n");
+    }
+    iv::ThumbnailProvider provider;
+    const auto failure = [&](const QString& path) {
+        std::unique_ptr<QQuickImageResponse> response(provider.requestImageResponse(thumbnailId(path), {}));
+        QSignalSpy finished(response.get(), &QQuickImageResponse::finished);
+        EXPECT_TRUE(finished.count() > 0 || finished.wait(10000));
+        EXPECT_FALSE(response->errorString().isEmpty());
+        return iv::ThumbnailProvider::failureText(iv::ThumbnailProvider::urlForPath(path));
+    };
+    EXPECT_EQ(failure(huge), QStringLiteral("File too big"));
+    EXPECT_EQ(failure(text), QStringLiteral("Invalid image file"));
+}
+
 TEST(ThumbnailProvider, MakesTheRequestedSize) {
     QTemporaryDir dir;
     const QString path = dir.filePath(QStringLiteral("a.jpg"));

@@ -23,6 +23,11 @@ public:
 
     QQuickImageResponse* requestImageResponse(const QString& id, const QSize& requestedSize) override;
 
+    // What a cell shows where its thumbnail failed: "File too big" for a picture refused for
+    // its size alone, "Invalid image file" otherwise. Takes the address the Image was given;
+    // known as soon as the Image reports the error.
+    static QString failureText(const QString& url);
+
     // The thumbnails kept on disk, opened on first use. It can touch the disk, so call it from a
     // worker. Null if it cannot be used.
     static ThumbnailCache* diskCache();

@@ -86,6 +86,8 @@ bool ThumbnailStore::clear() {
     return true;
 }
 
+QString ThumbnailStore::failureText(const QString& url) const { return ThumbnailProvider::failureText(url); }
+
 bool ThumbnailStore::available() const { return m_impl->available; }
 bool ThumbnailStore::measuredOnce() const { return m_impl->measuredOnce; }
 double ThumbnailStore::count() const { return m_impl->count; }

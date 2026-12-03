@@ -8,7 +8,7 @@
 namespace iv {
 
 // The thumbnails kept on disk, for the user to see how much there is and to clear it. Both run
-// in the background and answer with a signal.
+// in the background and answer with a signal. Also says why a thumbnail could not be made.
 class ThumbnailStore : public QObject {
     Q_OBJECT
     QML_ELEMENT
@@ -27,6 +27,9 @@ public:
     Q_INVOKABLE void measure();
     Q_INVOKABLE void requestClear(QObject* owner);
     Q_INVOKABLE bool clear();
+    // For a cell whose Image failed, with the address it was given: see
+    // ThumbnailProvider::failureText.
+    Q_INVOKABLE QString failureText(const QString& url) const;
     bool available() const;
     bool measuredOnce() const;
     double count() const;

@@ -89,7 +89,7 @@ Result<std::shared_ptr<ImageSource>> openWebpSource(std::vector<std::uint8_t> by
     }
     const Size size{features.width, features.height};
     if (!fitsInMemoryLimit(size, PixelFormat::Bgrx8)) {
-        return std::unexpected("image is too large");
+        return std::unexpected(kTooLargeError);
     }
 
     SubimageInfo info;

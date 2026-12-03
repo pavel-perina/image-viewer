@@ -2069,3 +2069,15 @@ The About dialog shows `git describe --tags --dirty --always` and the time of th
   finds the window as it was.
 * The list (`CommandList`) and the box are in the kit, as they know nothing of this program.
   Other sources of commands may be added to the list later; it takes rows of plain values.
+
+## Too large is an error of its own
+
+* Every refusal for size alone, by a decoder's memory limit or by the thumbnail's rule against
+  reading a picture without reduced levels whole, returns the same `kTooLargeError`, and a
+  caller tells it apart by comparing with it. Errors stay strings everywhere else; one kind
+  needed telling apart, which did not justify an error type through every decoder.
+* Under a thumbnail that could not be made the cell says "File too big" or "Invalid image
+  file", so that a picture merely too large is not taken for a damaged one. Qt's Image reports
+  only that it failed, so the provider remembers the ids it refused for size, and the cell
+  asks `ThumbnailStore.failureText` once the Image has failed. The id holds the file's time,
+  so a changed file is asked anew.

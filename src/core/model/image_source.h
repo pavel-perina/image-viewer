@@ -21,6 +21,10 @@ namespace iv {
 template <typename T>
 using Result = std::expected<T, std::string>;
 
+// The error of every refusal for size alone, of the file or of what decoding it would take, so
+// that a caller can tell a picture too large from a damaged one by comparing with it.
+inline constexpr const char* kTooLargeError = "image is too large";
+
 // One resolution of a subimage. Level 0 is full size; each following level is smaller.
 struct LevelInfo {
     Size size;

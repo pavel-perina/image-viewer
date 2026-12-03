@@ -345,7 +345,7 @@ Result<std::shared_ptr<ImageSource>> openBmpSource(std::vector<std::uint8_t> byt
     }
     const Size size{header->width, header->height};
     if (!fitsInMemoryLimit(size, header->format)) {
-        return std::unexpected("image is too large");
+        return std::unexpected(kTooLargeError);
     }
 
     SubimageInfo info;

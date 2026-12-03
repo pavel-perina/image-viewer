@@ -5,6 +5,7 @@
 #include <QFileInfo>
 #include <QImage>
 #include <QQuickTextureFactory>
+#include <QSet>
 #include <QStandardPaths>
 
 #include <algorithm>
@@ -29,13 +30,28 @@ std::atomic<std::uint64_t> cacheBudgetBytes{512ull * 1024 * 1024};
 // Below every other kind of work, so opening an image is never held up by thumbnails.
 constexpr int kBasePriority = -1'000'000'000;
 
+// The ids of the thumbnails refused for size. An id holds the file's modification time, so a
+// changed file is asked anew. Emptied now and then, as the cells ask only right after failing.
+constexpr qsizetype kMaxRememberedFailures = 4096;
+std::mutex tooLargeMutex;
+QSet<QString> tooLargeIds;
+
+void rememberTooLarge(const QString& id) {
+    const std::scoped_lock lock(tooLargeMutex);
+    if (tooLargeIds.size() >= kMaxRememberedFailures) {
+        tooLargeIds.clear();
+    }
+    tooLargeIds.insert(id);
+}
+
 class ThumbnailResponse final : public QQuickImageResponse {
 public:
-    ThumbnailResponse(const QString& path, int priority, int edge, QSize bounds) : m_link(std::make_shared<Link>()) {
+    ThumbnailResponse(const QString& id, const QString& path, int priority, int edge, QSize bounds)
+        : m_link(std::make_shared<Link>()) {
         m_link->response = this;
         m_task = WorkQueue::global().submit(
             group(), priority,
-            [link = m_link, edge, bounds, file = QFileInfo(path).filesystemFilePath()](std::stop_token stop) {
+            [link = m_link, id, edge, bounds, file = QFileInfo(path).filesystemFilePath()](std::stop_token stop) {
                 auto thumbnail = makeCachedThumbnail(ThumbnailProvider::diskCache(), file, edge, stop, ColorSettings::target());
                 QImage image;
                 QString error;
@@ -46,6 +62,9 @@ public:
                         image = image.scaled(bounds, Qt::KeepAspectRatio, Qt::SmoothTransformation);
                     }
                 } else {
+                    if (thumbnail.error() == kTooLargeError) {
+                        rememberTooLarge(id);  // before the Image hears of the error
+                    }
                     error = QString::fromStdString(thumbnail.error());
                 }
                 const std::scoped_lock lock(link->mutex);
@@ -119,7 +138,14 @@ QQuickImageResponse* ThumbnailProvider::requestImageResponse(const QString& id, 
     const QString path = QString::fromUtf8(QByteArray::fromHex(id.section(QLatin1Char('/'), 0, 0).toLatin1()));
     const int requested = std::max(requestedSize.width(), requestedSize.height());
     const int edge = requested > 0 ? requested : kDefaultEdge;
-    return new ThumbnailResponse(path, kBasePriority + sequence.fetch_add(1, std::memory_order_relaxed), edge, requestedSize);
+    return new ThumbnailResponse(id, path, kBasePriority + sequence.fetch_add(1, std::memory_order_relaxed), edge, requestedSize);
+}
+
+QString ThumbnailProvider::failureText(const QString& url) {
+    const QString prefix = QStringLiteral("image://") + QLatin1StringView(kProviderId) + QLatin1Char('/');
+    const QString id = url.startsWith(prefix) ? url.mid(prefix.size()) : url;
+    const std::scoped_lock lock(tooLargeMutex);
+    return tooLargeIds.contains(id) ? QStringLiteral("File too big") : QStringLiteral("Invalid image file");
 }
 
 ThumbnailCache* ThumbnailProvider::diskCache() {

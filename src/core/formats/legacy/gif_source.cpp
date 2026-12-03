@@ -237,7 +237,7 @@ Result<std::shared_ptr<ImageSource>> openGifSource(std::vector<std::uint8_t> byt
     const Size size{gif->width, gif->height};
     if (!fitsInMemoryLimit(size, format) ||
         !fitsInMemoryLimit({gif->first.width, gif->first.height}, PixelFormat::Gray8)) {
-        return std::unexpected("image is too large");
+        return std::unexpected(kTooLargeError);
     }
 
     SubimageInfo info;

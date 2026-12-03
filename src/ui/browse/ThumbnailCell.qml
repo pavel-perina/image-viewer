@@ -61,8 +61,9 @@ Item {
 
     Label {
         anchors.centerIn: thumbnailArea
+        objectName: "thumbnailFailure"
         visible: thumbnailImage.status === Image.Error
-        text: "Cannot read"
+        text: visible ? ThumbnailStore.failureText(cell.thumbnail) : ""
     }
 
     Label {

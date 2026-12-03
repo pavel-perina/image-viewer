@@ -619,7 +619,7 @@ private:
         const auto bytesNeeded = static_cast<std::uint64_t>(d.width) * static_cast<std::uint64_t>(endRow - firstRow) *
                                  static_cast<std::uint64_t>(bytesPerPixel(format));
         if (bytesNeeded > kMaxDecodedBytes) {
-            return std::unexpected("image strips are too large to decode");
+            return std::unexpected(kTooLargeError);
         }
 
         ImageBuffer rows = ImageBuffer::create({static_cast<int>(d.width), endRow - firstRow}, format);

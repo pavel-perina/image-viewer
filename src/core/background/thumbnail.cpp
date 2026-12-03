@@ -101,7 +101,7 @@ Result<ImageBuffer> makeThumbnail(const std::filesystem::path& path, int maxEdge
     // can hold false detail near their own resolution.
     const int levelIndex = chooseThumbnailLevel(subimage, maxEdge > kMaxOversampledEdge ? maxEdge : maxEdge * 2);
     if (tooExpensive(subimage, levelIndex)) {
-        return std::unexpected("image has no reduced versions and is too large for a thumbnail");
+        return std::unexpected(kTooLargeError);  // no reduced levels, and too large to read whole for one
     }
 
     try {
@@ -133,7 +133,7 @@ Result<ImageBuffer> makeSrgbCopy(const std::filesystem::path& path, Size size, s
     const int edge = std::max(stored.width, stored.height);
     const int levelIndex = chooseThumbnailLevel(subimage, edge > kMaxOversampledEdge ? edge : edge * 2);
     if (tooExpensive(subimage, levelIndex)) {
-        return std::unexpected("image has no reduced versions and is too large to read whole");
+        return std::unexpected(kTooLargeError);  // no reduced levels, and too large to read whole
     }
     try {
         const auto level = readLevel(**source, 0, levelIndex, stop);
