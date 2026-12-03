@@ -6,11 +6,26 @@ edits a photo needs before it is sent or published.
 
 ![The browser: folder tree, thumbnails and preview](doc/images/main.webp)
 
-> **Status:** early development, usable on Linux and Windows.
+> **Status:** usable every day on Linux and Windows, in active development.
 > **[Download](https://github.com/pavel-perina/image-viewer/releases/latest)** the Windows
 > installer or the Linux AppImage, or [build it](#building) from source. The AppImage adds no
 > menu entry by itself; [adding one](doc/building-linux.md#adding-the-appimage-to-the-menu) takes
 > a minute.
+
+What it does well:
+
+* **Big images stay fast.** They are decoded in tiles and levels, so a gigapixel TIFF pans and
+  zooms like a phone photo.
+* **Colour done properly.** The file's ICC profile and a display profile, 16-bit and
+  floating-point images, and a 10-bit window where the driver offers one.
+* **Sharp at every zoom,** with Magic Kernel Sharp resampling.
+* **Edits that respect the photo.** Perspective corrected as if the camera had been turned,
+  colours adjusted in Oklab, and JPEGs rotated or repacked as JPEG XL without loss.
+* **Nothing changes behind your back.** Edits change nothing on disk until you save, and the
+  program makes no network connections.
+
+What it does not do, at least for now: organise a catalogue of photos, read camera raw files, or
+play videos.
 
 ## Why another viewer / simple editor
 
@@ -28,6 +43,11 @@ comes back byte for byte.
 
 **Why C++ and Qt?** They are what I know well; I last tried Rust years ago. Qt Quick gives a
 GPU-drawn interface on Linux and Windows from one code base.
+
+**Written with AI?** Much of the code is written with Claude Code. I decide what goes in, agree
+on a design before anything larger than a fix, and try the result in daily use. The rules it
+works by are in [CLAUDE.md](CLAUDE.md): every behaviour gets a test, and the sanitizers run
+before a feature is merged.
 
 **Why no GPL?** The code is MIT-licensed so that any part of it can be reused elsewhere, which
 rules out GPL libraries, including a library's own dependencies.
@@ -128,6 +148,7 @@ data (EXIF, XMP) and the colour profile; the GPS position can be left out.
 | BMP | ✓ | | |
 | TGA | ✓ | | |
 | Netpbm (PBM, PGM, PPM, PAM, PFM) | ✓ | | |
+| Camera raw | | | Not yet |
 
 WebP, AVIF and JPEG XL are optional when building; each library found adds its format.
 
