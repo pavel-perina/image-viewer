@@ -413,6 +413,23 @@ TEST(Summary, DescribesAnImageInALine) {
     EXPECT_EQ(imageSummary(info), "4000x6000 24.0MP 32bit PNG");
 }
 
+// Why: a palette PNG with transparency was summed up as 16bit, its tRNS counted as an alpha
+// sample beside the 8-bit index. Input: palette colour models with and without alpha. The
+// truth: the index alone is the depth of a palette, as in the file.
+TEST(Summary, GivesAPaletteTheDepthOfItsIndex) {
+    SubimageInfo info;
+    info.levels.push_back({Size{300, 300}, Size{300, 300}, false});
+    info.stored.container = "PNG";
+    info.stored.bitsPerSample = 8;
+    info.stored.colorModel = "Palette + alpha";
+    EXPECT_EQ(imageSummary(info), "300x300 0.09MP 8bit PNG");
+
+    info.stored.container = "GIF";
+    info.stored.colorModel = "Grayscale palette";
+    info.stored.bitsPerSample = 4;
+    EXPECT_EQ(imageSummary(info), "300x300 0.09MP 4bit GIF");
+}
+
 TEST(Summary, DescribesTheExposureInALine) {
     ExifData exif;
     EXPECT_EQ(cameraSummary(exif), "");

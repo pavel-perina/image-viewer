@@ -94,9 +94,13 @@ const char* lightSourceText(int source) {
     }
 }
 
-// All the samples of a pixel: 24 for 8-bit RGB. A palette has one index per pixel.
+// All the samples of a pixel: 24 for 8-bit RGB. A palette has one index per pixel, and its
+// transparency, as in a PNG with tRNS, is in the palette, not a sample of its own.
 int bitsPerPixel(const StoredFormat& stored) {
     const std::string_view model = stored.colorModel;
+    if (model.starts_with("Palette") || model.contains("palette")) {
+        return stored.bitsPerSample;
+    }
     int samples = 1;
     if (model.starts_with("RGB") || model.starts_with("YCbCr") || model.starts_with("Lab")) {
         samples = 3;
