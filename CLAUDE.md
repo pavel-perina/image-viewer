@@ -15,7 +15,7 @@ multiplatform and fast. Qt 6.8+ (QML), C++23, Linux and Windows.
 | `assets` | What is not code: `fonts`, `shaders` (resampling `mks_*`, the colour preview), `icons`. |
 | `tests` | GoogleTest. `core` (`iv_core_tests`, no Qt), `ui` (`iv_ui_tests`, offscreen QML), `kit` (`iv_kit_tests`, the kit alone), `support` (helpers both share); `source_tiers.txt`. |
 | `doc/design` | `decisions.md` (what was decided and why), `main-window.md`, `adjust-sections.md`, `performance-notes.md`. |
-| `doc` | `building-windows.md`, `building-linux.md` (native and the AppImage), `development.md` (backends, styles, benchmarks), `keyboard.md` (every key), `manual-checks.md`. |
+| `doc` | `building-windows.md`, `building-linux.md` (native and the AppImage), `development.md` (backends, styles, benchmarks), `keyboard.md` (every key), `manual-checks.md`, `known-bugs.md`. |
 | `installer` | Windows: Inno Setup script and the PowerShell that stages it. Linux: `build-appimage.sh` and `linux/` (Containerfile, Conan profile, licence check). |
 | `tools` | Scripts that make test images for the checks by hand. |
 
