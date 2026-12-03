@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QImage>
+#include <QPointer>
 #include <QQuickItem>
 #include <QSGTextureProvider>
 #include <QtQml/qqmlregistration.h>
@@ -42,6 +43,7 @@ signals:
 protected:
     QSGNode* updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData* data) override;
     void releaseResources() override;
+    void itemChange(ItemChange change, const ItemChangeData& data) override;
 
 private:
     void releaseProvider();
@@ -49,6 +51,9 @@ private:
     QImage m_image;
     bool m_dirty = true;
     mutable ColorLutProvider* m_provider = nullptr;
+    // The window it is shown in, followed apart from window(), which still names a window that
+    // is being destroyed when its items go: this one is empty by then.
+    QPointer<QQuickWindow> m_window;
 };
 
 }  // namespace iv

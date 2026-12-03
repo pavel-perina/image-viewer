@@ -84,8 +84,10 @@ void ColorLutTexture::releaseProvider() {
     private:
         std::unique_ptr<ColorLutProvider> m_provider;
     };
-    if (window()) {
-        window()->scheduleRenderJob(new Cleanup(m_provider), QQuickWindow::NoStage);
+    // A window being destroyed deletes its items last, as children, when it is no longer a
+    // window and has stopped rendering: then the provider goes here and now.
+    if (m_window) {
+        m_window->scheduleRenderJob(new Cleanup(m_provider), QQuickWindow::NoStage);
     } else {
         delete m_provider;
     }
@@ -114,6 +116,13 @@ QSGNode* ColorLutTexture::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*
         provider->setTexture(m_image.isNull() ? nullptr : window()->createTextureFromImage(m_image));
     }
     return nullptr;
+}
+
+void ColorLutTexture::itemChange(ItemChange change, const ItemChangeData& data) {
+    if (change == ItemSceneChange) {
+        m_window = data.window;
+    }
+    QQuickItem::itemChange(change, data);
 }
 
 void ColorLutTexture::releaseResources() {
