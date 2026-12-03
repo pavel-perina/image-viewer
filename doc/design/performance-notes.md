@@ -159,6 +159,15 @@ afternoon; compare within one run.
 
 Float now reads 400 MB and writes 100 MB per halving, so it is bound by memory bandwidth.
 
+Explicit SIMD is still not needed. Highway is at hand, as libjxl depends on it, but nothing
+measured so far needs it: float is bound by memory, and threads made 8-bit a small part of an
+open. It is the step to take if the CPU resize or a multi-stage filter shows up in a profile.
+
+How to judge it on this laptop: it is held back by its power limit and heat once all cores run,
+so on all threads a filter measured with AVX and without came out the same, within the noise,
+while on one thread AVX clearly won. Compare SIMD on one thread; the threaded time shows only
+what a machine with power to spare, or with fewer cores, would gain.
+
 `iv_benchmarks` (Google Benchmark, built only when it is installed) measures these on a
 synthetic image of smooth noise over four scales plus grain, generated once per process.
 `IV_BENCHMARK_IMAGE=path` adds a real file: its full decode, the full decode with two halvings,
