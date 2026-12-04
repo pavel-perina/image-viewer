@@ -55,6 +55,8 @@ qt_add_library(iv_ui STATIC
     tools/probe/probe_overlay.h
     tools/adjust/gray_pick_overlay.cpp
     tools/adjust/gray_pick_overlay.h
+    tools/adjust/tone_graph_view.cpp
+    tools/adjust/tone_graph_view.h
     browse/hidden_folders.h
     window/program_font.cpp
     window/program_font.h
@@ -109,7 +111,6 @@ qt_add_qml_module(iv_ui
         viewer/ImageSurface.qml
         window/JpegMenu.qml
         files/MetadataDialog.qml
-        tools/adjust/LevelsControl.qml
         viewer/InfoPanel.qml
         window/Main.qml
         browse/PathBar.qml

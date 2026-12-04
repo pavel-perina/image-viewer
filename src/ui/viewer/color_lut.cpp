@@ -42,12 +42,20 @@ void writeCurve(QImage& image, int row, const Curve& curve) {
     }
 }
 
+void writeGains(QImage& image, int row, const ToneGains& gains) {
+    auto* line = reinterpret_cast<QRgbaFloat16*>(image.scanLine(row));
+    for (int i = 0; i < kLutToneSamples; ++i) {
+        const float v = gains.isIdentity() ? 1.0F : gains.gains[static_cast<std::size_t>(i)];
+        line[i] = half(v, v, v);
+    }
+}
+
 }  // namespace
 
 QImage colorLutImage(const ColorEdit& edit) {
     const int n = edit.cube ? edit.cube->size : 0;
-    const int width = std::max(n * n, kLutCurveSamples);
-    QImage image(width, n + 2, QImage::Format_RGBA16FPx4);
+    const int width = std::max(n * n, kLutToneSamples);
+    QImage image(width, n + 3, QImage::Format_RGBA16FPx4);
     image.fill(Qt::black);
     for (int g = 0; g < n; ++g) {
         auto* line = reinterpret_cast<QRgbaFloat16*>(image.scanLine(g));
@@ -62,6 +70,7 @@ QImage colorLutImage(const ColorEdit& edit) {
     }
     writeCurve(image, n, edit.tone);
     writeCurve(image, n + 1, edit.lightness);
+    writeGains(image, n + 2, toneGains(edit.zones, kLutToneSamples));
     return image;
 }
 

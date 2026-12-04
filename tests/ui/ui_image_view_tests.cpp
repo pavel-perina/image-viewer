@@ -932,16 +932,24 @@ TEST(ColorPreview, TheShaderShowsWhatApplyingGives) {
     };
     // Levels and the cube.
     compare({{QStringLiteral("black"), 0.1}, {QStringLiteral("white"), 0.9}, {QStringLiteral("gamma"), 1.4}});
-    // Oklab lightness and chroma, then the cube.
-    compare({{QStringLiteral("lightness"), 0.7}, {QStringLiteral("saturation"), 1.6}, {QStringLiteral("contrast"), 1.3}});
+    // Tone in stops, then Oklab chroma, then the cube.
+    compare({{QStringLiteral("midtones"), 0.8}, {QStringLiteral("saturation"), 1.6}, {QStringLiteral("contrast"), 0.5}});
+    compare({{QStringLiteral("shadows"), 1.5}, {QStringLiteral("highlights"), -1.0}, {QStringLiteral("blacks"), -0.5}});
+    compare({{QStringLiteral("whites"), -1.5}, {QStringLiteral("exposure"), 1.5}, {QStringLiteral("contrast"), -0.6}});
+    compare({{QStringLiteral("blacks"), 0.7}, {QStringLiteral("midtones"), -0.6}});
     // Colours pushed far beyond the range, fitted by chroma and clipped.
-    compare({{QStringLiteral("saturation"), 2.0}, {QStringLiteral("brightness"), 0.05}});
-    compare({{QStringLiteral("saturation"), 2.0}, {QStringLiteral("brightness"), 0.05}, {QStringLiteral("gamutMap"), false}});
+    compare({{QStringLiteral("saturation"), 2.0}, {QStringLiteral("whites"), 1.0}});
+    compare({{QStringLiteral("saturation"), 2.0}, {QStringLiteral("whites"), 1.0}, {QStringLiteral("gamutMap"), false}});
     // White balance first, warm and cool, with a tint, then levels and the cube; then with
     // the Oklab stages, and with strong colours clipped rather than fitted.
     compare({{QStringLiteral("temperature"), 3200}, {QStringLiteral("tint"), 25}, {QStringLiteral("black"), 0.05}});
     compare({{QStringLiteral("temperature"), 11000}, {QStringLiteral("tint"), -40}, {QStringLiteral("saturation"), 1.4}});
     compare({{QStringLiteral("temperature"), 2500}, {QStringLiteral("gamutMap"), false}});
+    // Exposure, in the same matrix: alone, darker with a white balance, and brighter with strong
+    // colours clipped rather than fitted.
+    compare({{QStringLiteral("exposure"), 1.5}});
+    compare({{QStringLiteral("exposure"), -1.0}, {QStringLiteral("temperature"), 4000}, {QStringLiteral("tint"), 15}});
+    compare({{QStringLiteral("exposure"), 0.8}, {QStringLiteral("gamutMap"), false}});
     // The cube at a third of its strength, after the Oklab stages.
     compare({{QStringLiteral("cubeStrength"), 0.35}, {QStringLiteral("saturation"), 1.3}});
     // Vibrance, raised with skin spared and lowered without, after saturation.
@@ -949,11 +957,11 @@ TEST(ColorPreview, TheShaderShowsWhatApplyingGives) {
     compare({{QStringLiteral("vibrance"), -0.7}, {QStringLiteral("protectSkin"), false}});
     // None of it, with levels and lightness: the shader finds the curves by the cube's size, and
     // at 0 read the cube's slices as curves while the lookup image still held them.
-    compare({{QStringLiteral("cubeStrength"), 0.0}, {QStringLiteral("black"), 0.1}, {QStringLiteral("lightness"), 0.8}});
+    compare({{QStringLiteral("cubeStrength"), 0.0}, {QStringLiteral("black"), 0.1}, {QStringLiteral("midtones"), 0.8}});
     view->clearColorCube();
     // Everything but a cube, with blacks lifted twice over.
     compare({{QStringLiteral("black"), 0.05}, {QStringLiteral("gamma"), 0.8}, {QStringLiteral("outBlack"), 0.1},
-             {QStringLiteral("outWhite"), 0.9}, {QStringLiteral("brightness"), 0.1}, {QStringLiteral("lightness"), 1.2},
+             {QStringLiteral("outWhite"), 0.9}, {QStringLiteral("shadows"), 0.6}, {QStringLiteral("contrast"), 0.4},
              {QStringLiteral("saturation"), 0.3}});
 }
 
@@ -1029,6 +1037,62 @@ TEST(ColorPreview, SharpResamplingSharpensTheAdjustedPicture) {
     ASSERT_FALSE(after.isNull());
     const QPointF middle = view->imageToItem({300, 250}) * window.devicePixelRatio();
     EXPECT_NE(after.pixelColor(middle.toPoint()), QColor(0x20, 0x20, 0x20)) << "not the background";
+}
+
+// Needs a GPU, like the tests above. A gray picture takes exposure through the same matrix as
+// colour ones, which for it is a gain alone. Input: an 8-bit gray gradient, +1 EV. The truth:
+// the preview within 2 levels of what applying gives, everywhere.
+TEST(ColorPreview, AGrayPictureIsExposedAsApplied) {
+    QTemporaryDir dir;
+    TiffImage image;
+    image.width = 256;
+    image.height = 60;
+    image.samples = 1;
+    image.pixel = [](int x, int) { const auto v = static_cast<std::uint8_t>(x); return Rgb{v, v, v}; };
+    const QString path = dir.filePath(QStringLiteral("gray.tif"));
+    iv::test::writeTiff(QFileInfo(path).filesystemFilePath(), {image});
+
+    BrowseContext context;
+    QQuickView window;
+    window.engine()->addImageProvider(QLatin1StringView(iv::ThumbnailProvider::kProviderId), new iv::ThumbnailProvider);
+    window.setInitialProperties({{QStringLiteral("context"), QVariant::fromValue(&context)},
+                                 {QStringLiteral("active"), true},
+                                 {QStringLiteral("fullScreen"), true}});
+    window.setResizeMode(QQuickView::SizeRootObjectToView);
+    window.resize(400, 400);
+    window.loadFromModule("ImageViewer", "ViewerPage");
+    window.show();
+    ASSERT_TRUE(waitUntil([&] { return window.isExposed(); }));
+    QCoreApplication::processEvents();
+    if (window.rendererInterface()->graphicsApi() == QSGRendererInterface::Software) {
+        GTEST_SKIP() << "needs a GPU";
+    }
+    auto* view = window.rootObject()->property("view").value<ImageView*>();
+    ASSERT_NE(view, nullptr);
+    context.openPath(path);
+    ASSERT_TRUE(waitUntil([&] { return view->status() == ImageView::Status::Ready; }));
+    ASSERT_TRUE(view->grayImage());
+    view->actualSize();
+    const QVariantMap settings{{QStringLiteral("exposure"), 1.0}};
+    view->previewColors(settings);
+    waitUntil([] { return false; }, 500);
+    const QImage preview = grabIfShown(window);
+    view->adjustColors(settings);
+    ASSERT_TRUE(waitUntil([&] { return view->status() == ImageView::Status::Ready && view->modified(); }));
+    waitUntil([] { return false; }, 500);
+    const QImage applied = grabIfShown(window);
+    ASSERT_FALSE(preview.isNull());
+    ASSERT_FALSE(applied.isNull());
+    const QPointF topLeft = view->imageToItem({0, 0}) * window.devicePixelRatio();
+    int worst = 0;
+    int brighter = 0;
+    for (int x = 2; x < 254; ++x) {
+        const QPoint at(static_cast<int>(topLeft.x()) + x, static_cast<int>(topLeft.y()) + 30);
+        worst = std::max(worst, std::abs(preview.pixelColor(at).red() - applied.pixelColor(at).red()));
+        brighter += applied.pixelColor(at).red() > x ? 1 : 0;
+    }
+    EXPECT_LE(worst, 2);
+    EXPECT_GT(brighter, 200) << "the exposure shows";
 }
 
 // Needs a GPU, like the tests above. A 12-bit gradient in a 16-bit file uses only the bottom

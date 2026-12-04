@@ -106,13 +106,14 @@ edited_image.h
 histogram_view.h
 histogram_view.cpp
 histogram_handle.h
+tone_graph_view.h
+tone_graph_view.cpp
 color_lut.h
 color_lut.cpp
 color_settings.h
 color_settings.cpp
 qimage_bridge.h
 ImageScrollBars.qml
-LevelsControl.qml
 # Tools
 image_overlay.h
 image_overlay.cpp

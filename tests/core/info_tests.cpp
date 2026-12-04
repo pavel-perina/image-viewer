@@ -151,6 +151,31 @@ TEST(Histogram, CountsOnlyRealPixelsAcrossTilesAndUsesAReducedLevel) {
     std::filesystem::remove(path);
 }
 
+// Why: Levels show what their handles act on, the picture after white balance and exposure.
+// Input: a gray TIFF at 60 of 255 and an edit of +2 EV. The truth: the counts sit where the edit
+// puts 60, four times the light, as applyColor gives it for one pixel.
+TEST(Histogram, WithAnEditCountsThePictureAsTheEditLeavesIt) {
+    const auto path = tempFile("edited.tif");
+    TiffImage image;
+    image.pixel = [](int, int) { return Rgb{60, 60, 60}; };
+    writeTiff(path, {image});
+    auto source = openImageSource(path);
+    ASSERT_TRUE(source.has_value()) << source.error();
+    ColorEdit edit;
+    edit.exposure = 2;
+    const auto histogram = computeHistogram(**source, 0, {}, &edit);
+    ASSERT_TRUE(histogram.has_value()) << histogram.error();
+
+    const ImageBuffer pixel = ImageBuffer::create({1, 1}, PixelFormat::Bgrx8);
+    std::memset(pixel.row(0), 60, 4);
+    const int expected = std::to_integer<int>(*applyColor(pixel, edit).row(0));
+    EXPECT_GT(expected, 100);
+    EXPECT_EQ(histogram->channels[0][static_cast<std::size_t>(expected)], total(histogram->channels[0]));
+    EXPECT_EQ(histogram->channels[0][60], 0u);
+    source->reset();
+    std::filesystem::remove(path);
+}
+
 TEST(Histogram, CancelsAndRejectsMissingPages) {
     const auto path = tempFile("cancel.tif");
     writeTiff(path, {TiffImage{}});

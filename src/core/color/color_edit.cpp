@@ -254,14 +254,27 @@ void throughOklab(std::vector<float>& samples, int channels, bool clip, OklabPla
     }
 }
 
-// White balance on R, G, B samples as stored: decoded, through the matrix, and encoded again.
-// Integer formats have what leaves the range fitted by chroma when gamutMap is on, and clipped
-// in linear light otherwise, as the preview does; floats keep it.
-void balanceWhite(std::vector<float>& samples, const Matrix3& matrix, const std::array<double, 3>& luminance, bool clip,
-                  bool gamutMap) {
+// White balance, exposure and tone in stops on R, G, B samples as stored: decoded, through the
+// matrix, scaled by the tone curve's gain for the pixel's norm, and encoded again. Nothing is
+// clipped before the tone curve has used it. Integer formats then have what leaves the range
+// fitted by chroma when gamutMap is on, and clipped in linear light otherwise, as the preview
+// does; floats keep it.
+void throughLinear(std::vector<float>& samples, const std::optional<Matrix3>& matrix, const ToneGains& gains, ToneNorm norm,
+                   const std::array<double, 3>& luminance, bool clip, bool gamutMap) {
     for (std::size_t i = 0; i < samples.size(); i += 3) {
         float* p = &samples[i];
-        std::array<double, 3> rgb = matrix * std::array<double, 3>{srgbDecode(p[0]), srgbDecode(p[1]), srgbDecode(p[2])};
+        std::array<double, 3> rgb{srgbDecode(p[0]), srgbDecode(p[1]), srgbDecode(p[2])};
+        if (matrix) {
+            rgb = *matrix * rgb;
+        }
+        if (!gains.isIdentity()) {
+            const double n = norm == ToneNorm::Luminance ? luminance[0] * rgb[0] + luminance[1] * rgb[1] + luminance[2] * rgb[2]
+                                                         : std::max({rgb[0], rgb[1], rgb[2]});
+            const double gain = gains(n);
+            for (double& c : rgb) {
+                c *= gain;
+            }
+        }
         if (clip && gamutMap) {
             rgb = fitByChroma(rgb, luminance);
         }
@@ -273,6 +286,18 @@ void balanceWhite(std::vector<float>& samples, const Matrix3& matrix, const std:
         p[0] = static_cast<float>(srgbEncode(rgb[0]));
         p[1] = static_cast<float>(srgbEncode(rgb[1]));
         p[2] = static_cast<float>(srgbEncode(rgb[2]));
+    }
+}
+
+// The same on gray samples: the matrix is a gain alone there, as a gray picture takes no white
+// balance, and the sample is its own norm.
+void throughLinearGray(std::vector<float>& samples, double gain, const ToneGains& gains, bool clip) {
+    for (float& sample : samples) {
+        double linear = srgbDecode(sample) * gain;
+        if (!gains.isIdentity()) {
+            linear *= gains(linear);
+        }
+        sample = static_cast<float>(srgbEncode(clip ? std::clamp(linear, 0.0, 1.0) : linear));
     }
 }
 
@@ -551,24 +576,292 @@ double vibrantChroma(double lightness, double chroma, double hue, double vibranc
 
 bool ColorEdit::operator==(const ColorEdit& other) const {
     const bool sameCube = cube == other.cube || (cube && other.cube && *cube == *other.cube);
-    return sameCube && cubeStrength == other.cubeStrength && whiteBalance == other.whiteBalance && workingSpace == other.workingSpace && tone == other.tone && lightness == other.lightness && chroma == other.chroma &&
+    return sameCube && cubeStrength == other.cubeStrength && whiteBalance == other.whiteBalance && exposure == other.exposure && zones == other.zones &&
+           toneNorm == other.toneNorm && workingSpace == other.workingSpace && tone == other.tone && lightness == other.lightness && chroma == other.chroma &&
            vibrance == other.vibrance && protectSkin == other.protectSkin && gamutMap == other.gamutMap;
+}
+
+std::optional<Matrix3> linearStage(const ColorEdit& edit, bool gray) {
+    const bool balance = !gray && !edit.whiteBalance.isIdentity();
+    if (!balance && edit.exposure == 0) {
+        return std::nullopt;
+    }
+    Matrix3 matrix = balance ? whiteBalanceMatrix(edit.whiteBalance, edit.workingSpace) : Matrix3{};
+    const double gain = std::exp2(edit.exposure);
+    for (double& m : matrix.m) {
+        m *= gain;
+    }
+    return matrix;
+}
+
+float ToneGains::operator()(double norm) const {
+    if (gains.empty()) {
+        return 1;
+    }
+    const double stops = norm > 0 ? std::log2(norm) : kToneLowStops;
+    const double position = std::clamp((stops - kToneLowStops) / (kToneHighStops - kToneLowStops), 0.0, 1.0) *
+                            static_cast<double>(gains.size() - 1);
+    const std::size_t i = std::min(static_cast<std::size_t>(position), gains.size() - 2);
+    const auto fraction = static_cast<float>(position - static_cast<double>(i));
+    return gains[i] + (gains[i + 1] - gains[i]) * fraction;
+}
+
+namespace {
+
+double sigmoid(double z) { return 1 / (1 + std::exp(-z)); }
+
+// An S-curve from 0 to 1 onto 0 to 1 that keeps 0, 1 and a pivot g, with slope k at the pivot
+// and finite slopes at the ends. Each half is a piece of a logistic curve, scaled to its end and
+// with its own steepness, found so that both halves leave the pivot at slope k; below 1 the
+// halves are the inverses of those for 1/k, so lowering contrast mirrors raising it.
+class SCurve {
+public:
+    SCurve(double pivot, double slope) : m_pivot(pivot), m_inverse(slope < 1) {
+        const double k = m_inverse ? 1 / slope : slope;
+        m_low = steepness([&](double a) { return pivot * a / 4 / (0.5 - sigmoid(-a * pivot)); }, k);
+        m_high = steepness([&](double a) { return (1 - pivot) * a / 4 / (sigmoid(a * (1 - pivot)) - 0.5); }, k);
+    }
+
+    double operator()(double t) const {
+        const double g = m_pivot;
+        if (t <= g) {
+            const double s0 = sigmoid(-m_low * g);
+            if (m_inverse) {
+                return g + std::log(1 / (s0 + t * (0.5 - s0) / g) - 1) / -m_low;
+            }
+            return g * (sigmoid(m_low * (t - g)) - s0) / (0.5 - s0);
+        }
+        const double s1 = sigmoid(m_high * (1 - g));
+        if (m_inverse) {
+            return g + std::log(1 / (0.5 + (t - g) * (s1 - 0.5) / (1 - g)) - 1) / -m_high;
+        }
+        return g + (1 - g) * (sigmoid(m_high * (t - g)) - 0.5) / (s1 - 0.5);
+    }
+
+private:
+    // The steepness at which a half's slope at the pivot, which grows with it from 1, is k.
+    template <typename Slope>
+    static double steepness(Slope slope, double k) {
+        double low = 1e-6;
+        double high = 200;
+        for (int i = 0; i < 100; ++i) {
+            const double middle = (low + high) / 2;
+            (slope(middle) < k ? low : high) = middle;
+        }
+        return (low + high) / 2;
+    }
+
+    double m_pivot;
+    bool m_inverse;
+    double m_low = 0;
+    double m_high = 0;
+};
+
+}  // namespace
+
+// Where Blacks' toe bends: a tone this far below white takes half its lift.
+constexpr double kToe = 0.01;
+
+// Where each zone acts, in stops below white. A zone that moves its tones 2 EV while its
+// neighbours stay must be wide enough not to turn the curve back: a bell's steepest slope is
+// 0.61 of its height over its width, so at 2 EV the width is at least 1.3 EV. Within that, the
+// zones are kept apart: Whites from white up, Highlights about -1.25 EV, Midtones about middle
+// gray, Shadows about -5 EV and gone before the darkest tones, which are Blacks'.
+double toneZoneWeight(ToneZone zone, double stops) {
+    const auto bell = [stops](double centre, double below, double above) {
+        const double d = (stops - centre) / (stops < centre ? below : above);
+        return std::exp(-0.5 * d * d);
+    };
+    switch (zone) {
+    case ToneZone::Whites:
+        return 0.5 * (1 + std::tanh(stops / 1.1));
+    case ToneZone::Highlights:
+        return bell(-1.25, 1.3, 1.3);
+    case ToneZone::Midtones:
+        return bell(-2.5, 1.3, 1.3);
+    case ToneZone::Shadows:
+        return bell(-5, 1.5, 1.3);
+    case ToneZone::Blacks:
+        return kToe / (std::exp2(stops) + kToe);
+    }
+    return 0;
+}
+
+ToneGains toneGains(const ToneZones& zones, int samples) {
+    if (zones.isIdentity() || samples < 2) {
+        return {};
+    }
+    const auto shadows = [](double x) { return toneZoneWeight(ToneZone::Shadows, x); };
+    const auto midtones = [](double x) { return toneZoneWeight(ToneZone::Midtones, x); };
+    const auto highlights = [](double x) { return toneZoneWeight(ToneZone::Highlights, x); };
+    const auto whites = [](double x) { return toneZoneWeight(ToneZone::Whites, x); };
+    // Contrast acts from the darkest zone to white, about middle gray.
+    constexpr double kContrastLow = -10;
+    const double gray = (std::log2(0.18) - kContrastLow) / -kContrastLow;
+    const SCurve contrast(gray, std::exp2(std::clamp(zones.contrast, -1.0, 1.0)));
+    // No zone alone turns the curve back; what several together might is held rising.
+    constexpr double kLeastSlope = 0.05;
+    constexpr double kBlackPoint = 0.02;
+    const double lift = 3 * std::max(zones.blacks, 0.0);
+    const double blackPoint = kBlackPoint * std::max(-zones.blacks, 0.0);
+
+    ToneGains result;
+    result.gains.resize(static_cast<std::size_t>(samples));
+    const double step = (kToneHighStops - kToneLowStops) / (samples - 1);
+    double previous = -1e300;
+    for (int i = 0; i < samples; ++i) {
+        const double x = kToneLowStops + step * i;
+        double y = x + zones.shadows * shadows(x) + zones.midtones * midtones(x) + zones.highlights * highlights(x) +
+                   zones.whites * whites(x);
+        if (zones.contrast != 0) {
+            const double t = (y - kContrastLow) / -kContrastLow;
+            if (t > 0 && t < 1) {
+                y = kContrastLow + contrast(t) * -kContrastLow;
+            }
+        }
+        y = std::max(y, previous + kLeastSlope * step);
+        previous = y;
+        double out = std::exp2(y);
+        if (blackPoint > 0) {
+            out = std::max(0.0, (out - blackPoint) / (1 - blackPoint));
+        }
+        if (lift > 0) {
+            // A toe: the darkest tones gain up to 1 + lift, white keeps its place.
+            out = out * (1 + lift * kToe / (out + kToe)) / (1 + lift * kToe / (1 + kToe));
+        }
+        result.gains[static_cast<std::size_t>(i)] = static_cast<float>(out / std::exp2(x));
+    }
+    return result;
+}
+
+namespace {
+
+double binOfStops(double stops) {
+    return (stops - StopsHistogram::kLowStops) / (StopsHistogram::kHighStops - StopsHistogram::kLowStops) * StopsHistogram::kBins;
+}
+
+// Adds count spread evenly from one place to another in bins, clamped to the table; a span
+// narrower than a millionth of a bin goes whole into its bin.
+void spreadOver(std::vector<double>& spread, double from, double to, double count) {
+    from = std::clamp(from, 0.0, double(StopsHistogram::kBins));
+    to = std::clamp(to, 0.0, double(StopsHistogram::kBins));
+    if (to - from < 1e-6) {
+        spread[static_cast<std::size_t>(std::min(from, StopsHistogram::kBins - 1.0))] += count;
+        return;
+    }
+    for (auto bin = static_cast<int>(from); bin < StopsHistogram::kBins && bin < to; ++bin) {
+        const double overlap = std::min(to, bin + 1.0) - std::max(from, double(bin));
+        spread[static_cast<std::size_t>(bin)] += count * overlap / (to - from);
+    }
+}
+
+// Half the step between neighbouring sample values, as read from 0 to 1; none for floats.
+float halfStepOf(PixelFormat format) {
+    switch (format) {
+    case PixelFormat::Bgrx8:
+    case PixelFormat::Gray8:
+        return 0.5F / 255;
+    case PixelFormat::Rgba16:
+    case PixelFormat::Gray16:
+        return 0.5F / 65535;
+    default:
+        return 0;
+    }
+}
+
+}  // namespace
+
+StopsHistogram stopsHistogramOf(std::span<const ImageBuffer> tiles, const ColorEdit& edit) {
+    ColorEdit balance;
+    balance.whiteBalance = edit.whiteBalance;
+    balance.workingSpace = edit.workingSpace;
+    const std::array<double, 3> luminance{edit.workingSpace.m[3], edit.workingSpace.m[4], edit.workingSpace.m[5]};
+    StopsHistogram histogram;
+    // A stored value stands for every value within half a step of it, so a pixel is spread over
+    // the tones its lowest and highest stand for: in the shadows, the steps of 8-bit samples are
+    // wider than a bin, and counting each at one point would leave every other bin empty.
+    const auto add = [&](double low, double high) {
+        const auto at = [](double norm) { return norm > 0 ? binOfStops(std::log2(norm)) : 0.0; };
+        spreadOver(histogram.counts, at(std::min(low, high)), at(std::max(low, high)), 1);
+    };
+    std::vector<float> samples;
+    for (const ImageBuffer& tile : tiles) {
+        const bool gray = isGray(tile.format());
+        const std::optional<Matrix3> matrix = linearStage(balance, gray);
+        const int channels = channelsOf(tile.format());
+        const float half = halfStepOf(tile.format());
+        const auto decoded = [](float sample) { return srgbDecode(std::max(sample, 0.0F)); };
+        const auto norm = [&](const float* p, float offset) {
+            std::array<double, 3> rgb{decoded(p[0] + offset), decoded(p[1] + offset), decoded(p[2] + offset)};
+            if (matrix) {
+                rgb = *matrix * rgb;
+            }
+            return edit.toneNorm == ToneNorm::Luminance ? luminance[0] * rgb[0] + luminance[1] * rgb[1] + luminance[2] * rgb[2]
+                                                        : std::max({rgb[0], rgb[1], rgb[2]});
+        };
+        samples.resize(static_cast<std::size_t>(tile.width()) * static_cast<std::size_t>(channels));
+        for (int y = 0; y < tile.height(); ++y) {
+            readRow(tile, y, samples.data());
+            if (gray) {
+                for (const float sample : samples) {
+                    add(decoded(sample - half), decoded(sample + half));
+                }
+                continue;
+            }
+            for (std::size_t i = 0; i < samples.size(); i += 3) {
+                add(norm(&samples[i], -half), norm(&samples[i], half));
+            }
+        }
+    }
+    return histogram;
+}
+
+StopsHistogram remapped(const StopsHistogram& histogram, const std::function<double(double)>& stops) {
+    StopsHistogram result;
+    std::fill(result.counts.begin(), result.counts.end(), 0.0);
+    for (int i = 0; i < StopsHistogram::kBins; ++i) {
+        const double count = histogram.counts[static_cast<std::size_t>(i)];
+        if (count > 0) {
+            spreadOver(result.counts, binOfStops(stops(StopsHistogram::stopsAt(i))), binOfStops(stops(StopsHistogram::stopsAt(i + 1))), count);
+        }
+    }
+    return result;
+}
+
+double tonedStops(const ColorEdit& edit, const ToneGains& gains, double stops) {
+    const double exposed = stops + edit.exposure;
+    return exposed + std::log2(std::max(gains(std::exp2(exposed)), 1e-30F));
+}
+
+ToneGraph toneGraph(const StopsHistogram& before, const ColorEdit& edit, int curvePoints) {
+    ToneGraph graph;
+    const ToneGains gains = toneGains(edit.zones);
+    graph.curve.resize(static_cast<std::size_t>(std::max(curvePoints, 2)));
+    for (std::size_t i = 0; i < graph.curve.size(); ++i) {
+        const double stops = ToneGraph::kGraphLowStops +
+                             (ToneGraph::kGraphHighStops - ToneGraph::kGraphLowStops) * static_cast<double>(i) / static_cast<double>(graph.curve.size() - 1);
+        graph.curve[i] = tonedStops(edit, gains, stops);
+    }
+    graph.before = before;
+    graph.after = edit.exposure == 0 && gains.isIdentity() ? before : remapped(before, [&](double s) { return tonedStops(edit, gains, s); });
+    return graph;
 }
 
 ImageBuffer applyColor(const ImageBuffer& source, const ColorEdit& edit, const std::stop_token& stop) {
     const PixelFormat format = source.format();
     const bool gray = isGray(format);
-    if (edit.isIdentity() || (gray && edit.tone.isIdentity() && edit.lightness.isIdentity())) {
+    const std::optional<Matrix3> linear = linearStage(edit, gray);
+    const ToneGains gains = toneGains(edit.zones);
+    const bool firstStage = linear || !gains.isIdentity();
+    if (edit.isIdentity() || (gray && !firstStage && edit.tone.isIdentity() && edit.lightness.isIdentity())) {
         return source;
     }
-    const bool balance = !gray && !edit.whiteBalance.isIdentity();
     const int channels = channelsOf(format);
     const bool clip = format != PixelFormat::Rgba32F && format != PixelFormat::Gray32F;
     const bool oklab = gray ? !edit.lightness.isIdentity() : edit.usesOklab();
     const ColorCube* cube = gray ? nullptr : edit.usedCube();
     const auto strength = static_cast<float>(std::min(edit.cubeStrength, 1.0));
     const ImageBuffer target = ImageBuffer::create(source.size(), format).withAlpha(source.hasAlpha());  // alpha is copied as it is
-    const Matrix3 white = balance ? whiteBalanceMatrix(edit.whiteBalance, edit.workingSpace) : Matrix3{};
     const std::array<double, 3> luminance{edit.workingSpace.m[3], edit.workingSpace.m[4], edit.workingSpace.m[5]};
     const int width = source.width();
     std::atomic<bool> stopped = false;
@@ -586,8 +879,10 @@ ImageBuffer applyColor(const ImageBuffer& source, const ColorEdit& edit, const s
             for (int r = 0; r < rows; ++r) {
                 readRow(source, y + r, samples.data() + rowSamples * static_cast<std::size_t>(r));
             }
-            if (balance) {
-                balanceWhite(samples, white, luminance, clip, edit.gamutMap);
+            if (firstStage && gray) {
+                throughLinearGray(samples, linear ? linear->m[0] : 1.0, gains, clip);
+            } else if (firstStage) {
+                throughLinear(samples, linear, gains, edit.toneNorm, luminance, clip, edit.gamutMap);
             }
             if (!edit.tone.isIdentity()) {
                 for (float& sample : samples) {

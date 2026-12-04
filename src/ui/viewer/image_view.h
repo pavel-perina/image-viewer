@@ -62,6 +62,10 @@ class ImageView : public QQuickItem {
     Q_PROPERTY(bool histogramEnabled READ histogramEnabled WRITE setHistogramEnabled NOTIFY histogramChanged)
     // Opaque; meant for HistogramView.histogram. Empty until computed.
     Q_PROPERTY(QVariant histogram READ histogram NOTIFY histogramChanged)
+    // The graph of exposure and tone with the picture's tones before and after, while enabled,
+    // as Adjust is open. Opaque; meant for ToneGraphView.graph. Empty until measured.
+    Q_PROPERTY(bool toneGraphEnabled READ toneGraphEnabled WRITE setToneGraphEnabled NOTIFY toneGraphChanged)
+    Q_PROPERTY(QVariant toneGraph READ toneGraph NOTIFY toneGraphChanged)
     // Whether to draw through ResampledView where that helps. The rest describes how, for that
     // item, and resampleActive says whether it applies now: it needs the GPU, and some zooms
     // show pixels as they are.
@@ -94,6 +98,9 @@ class ImageView : public QQuickItem {
     Q_PROPERTY(double colorPreviewVibrance READ colorPreviewVibrance NOTIFY colorPreviewChanged)
     Q_PROPERTY(bool colorPreviewProtectSkin READ colorPreviewProtectSkin NOTIFY colorPreviewChanged)
     Q_PROPERTY(bool colorPreviewTone READ colorPreviewTone NOTIFY colorPreviewChanged)
+    // Tone in stops, and whether its norm is a pixel's brightest channel rather than luminance.
+    Q_PROPERTY(bool colorPreviewZones READ colorPreviewZones NOTIFY colorPreviewChanged)
+    Q_PROPERTY(bool colorPreviewBrightestNorm READ colorPreviewBrightestNorm NOTIFY colorPreviewChanged)
     Q_PROPERTY(bool colorPreviewLightness READ colorPreviewLightness NOTIFY colorPreviewChanged)
     Q_PROPERTY(bool colorPreviewGamutMap READ colorPreviewGamutMap NOTIFY colorPreviewChanged)
     Q_PROPERTY(QVector4D colorPreviewDomainMin READ colorPreviewDomainMin NOTIFY colorPreviewChanged)
@@ -146,6 +153,9 @@ public:
     bool histogramEnabled() const;
     void setHistogramEnabled(bool enabled);
     QVariant histogram() const;
+    bool toneGraphEnabled() const;
+    void setToneGraphEnabled(bool enabled);
+    QVariant toneGraph() const;
     bool resampling() const;
     void setResampling(bool enabled);
     bool resampleActive() const;
@@ -171,6 +181,8 @@ public:
     double colorPreviewVibrance() const;
     bool colorPreviewProtectSkin() const;
     bool colorPreviewTone() const;
+    bool colorPreviewZones() const;
+    bool colorPreviewBrightestNorm() const;
     bool colorPreviewLightness() const;
     bool colorPreviewGamutMap() const;
     QVector4D colorPreviewDomainMin() const;
@@ -225,11 +237,13 @@ public:
     QImage drawPreview(const Shape& shape, QRect* where) const;
     // Colour adjustment, from a map in which every key is optional. White balance first:
     // temperature in kelvins, 6500 leaving it, and tint from -100 to 100, 0 leaving it, in the
-    // picture's own RGB. Levels: black and white, from
+    // picture's own RGB, with exposure in stops, -3 to 3, 0 leaving it, also for gray pictures.
+    // Tone in stops: highlights, midtones, shadows and whites from -2 to 2, blacks and contrast
+    // from -1 to 1, 0 leaving each. Levels, which Adjust no longer offers but a free curve
+    // may take up: black and white, from
     // 0 to 1 of the samples as stored, gamma above 1 lightening their midtones, and outBlack and
-    // outWhite, the range they map to. In Oklab, keeping colours: brightness added to lightness,
-    // contrast scaling it about the middle, lightness a gamma for it, and saturation scaling
-    // chroma, 1 leaving it; gamutMap, true unless given, fits colours beyond the range by
+    // outWhite, the range they map to. In Oklab, keeping colours: saturation scaling chroma, 1
+    // leaving it; gamutMap, true unless given, fits colours beyond the range by
     // chroma instead of clipping them. A loaded cube comes last, unless cube is false. previewColors shows them by the shader until
     // endColorPreview or another picture is shown; adjustColors applies them, and the preview
     // stays until the result replaces it.
@@ -290,6 +304,7 @@ signals:
     void pageChanged();
     void detailsChanged();
     void histogramChanged();
+    void toneGraphChanged();
     void resampleChanged();
     void wheelNavigatesChanged();
     void keepAutoContrastChanged();

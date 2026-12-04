@@ -304,6 +304,15 @@ struct ImageView::Impl {
     QString colorCubeName;
     std::optional<ColorEdit> colorPreview;
     QImage colorPreviewLut;
+    // The graph of Tone: the tones it starts from are measured in a group of their own, again
+    // only when the picture, its white balance or the norm changes; the graph itself is redrawn
+    // from them at once for every change of exposure or tone.
+    bool toneGraphEnabled = false;
+    WorkQueue::GroupId toneGroup = queue.createGroup();
+    std::optional<ColorEdit> toneMeasuredFor;
+    std::uint64_t toneRequest = 0;
+    std::shared_ptr<const StopsHistogram> toneBefore;
+    std::shared_ptr<const ToneGraph> toneGraph;
 
     // Comparing: the view that follows this one's zoom and scroll, and back.
     QPointer<ImageView> linked;
@@ -364,9 +373,12 @@ struct ImageView::Impl {
         };
         ColorEdit edit;
         edit.whiteBalance = {value("temperature", 6500), value("tint", 0)};
+        edit.exposure = std::clamp(value("exposure", 0), -kMaxExposure, kMaxExposure);
+        const auto stops = [&](const char* key) { return std::clamp(value(key, 0), -kMaxZoneStops, kMaxZoneStops); };
+        edit.zones = {stops("highlights"), stops("midtones"), stops("shadows"), stops("whites"),
+                      std::clamp(value("blacks", 0), -1.0, 1.0), std::clamp(value("contrast", 0), -1.0, 1.0)};
         edit.workingSpace = workingSpace();
         edit.tone = levelsCurve(value("black", 0), value("white", 1), value("gamma", 1), value("outBlack", 0), value("outWhite", 1));
-        edit.lightness = lightnessCurve(value("brightness", 0), value("contrast", 1), value("lightness", 1));
         edit.chroma = value("saturation", 1);
         edit.vibrance = std::clamp(value("vibrance", 0), -1.0, 1.0);
         edit.protectSkin = settings.value(QStringLiteral("protectSkin"), true).toBool();
@@ -386,13 +398,77 @@ struct ImageView::Impl {
         if (edit == colorPreview) {
             return;
         }
-        const bool newLut = !edit || !colorPreview || edit->tone != colorPreview->tone ||
+        const bool newLut = !edit || !colorPreview || edit->tone != colorPreview->tone || edit->zones != colorPreview->zones ||
                             edit->lightness != colorPreview->lightness || edit->cube != colorPreview->cube;
         colorPreview = std::move(edit);
         if (newLut) {
             colorPreviewLut = colorPreview ? colorLutImage(*colorPreview) : QImage();
         }
         emit q->colorPreviewChanged();
+        updateToneGraph();
+    }
+
+    // The edit the graph shows: the preview's, or none.
+    ColorEdit graphedEdit() const {
+        if (colorPreview) {
+            return *colorPreview;
+        }
+        ColorEdit none;
+        none.workingSpace = workingSpace();
+        return none;
+    }
+
+    void updateToneGraph(bool pictureChanged = false) {
+        if (!toneGraphEnabled || !source) {
+            queue.cancelGroup(toneGroup);
+            ++toneRequest;
+            toneMeasuredFor.reset();
+            toneBefore.reset();
+            if (toneGraph) {
+                toneGraph.reset();
+                emit q->toneGraphChanged();
+            }
+            return;
+        }
+        const ColorEdit edit = graphedEdit();
+        ColorEdit measured;
+        measured.whiteBalance = gray() ? WhiteBalance{} : edit.whiteBalance;
+        measured.workingSpace = edit.workingSpace;
+        measured.toneNorm = edit.toneNorm;
+        if (measured != toneMeasuredFor || pictureChanged) {
+            toneMeasuredFor = measured;
+            queue.cancelGroup(toneGroup);
+            const std::uint64_t request = ++toneRequest;
+            queue.submit(toneGroup, kHistogramPriority, [this, source = source, page = page, measured, request](std::stop_token stop) {
+                Result<std::shared_ptr<const StopsHistogram>> result = std::unexpected("cancelled");
+                try {
+                    auto computed = computeStopsHistogram(*source, page, stop, measured);
+                    if (computed) {
+                        result = std::make_shared<const StopsHistogram>(std::move(*computed));
+                    } else {
+                        result = std::unexpected(computed.error());
+                    }
+                } catch (const std::bad_alloc&) {
+                    result = std::unexpected("not enough memory for histogram");
+                }
+                QMetaObject::invokeMethod(q, [this, request, result = std::move(result)] {
+                    if (request != toneRequest || !result) {
+                        return;
+                    }
+                    toneBefore = *result;
+                    redrawToneGraph();
+                });
+            });
+        }
+        redrawToneGraph();  // with the tones measured last until the new ones arrive
+    }
+
+    void redrawToneGraph() {
+        if (!toneBefore) {
+            return;
+        }
+        toneGraph = std::make_shared<const ToneGraph>(iv::toneGraph(*toneBefore, graphedEdit()));
+        emit q->toneGraphChanged();
     }
 
     Size shownSize() const { return source ? displaySize(fullSize, subimage().orientation) : Size{}; }
@@ -781,6 +857,7 @@ struct ImageView::Impl {
             fileModified = loaded->fileModified;
         }
         updateDetails();
+        updateToneGraph(true);
         histogramValid = false;
         if (histogramEnabled) {
             requestHistogram();  // the old one stays up until this arrives, without a flicker
@@ -929,6 +1006,12 @@ struct ImageView::Impl {
         histogramPending = false;
         ++histogramRequest;
         histogram.reset();
+        queue.cancelGroup(toneGroup);
+        toneMeasuredFor.reset();
+        ++toneRequest;
+        toneBefore.reset();
+        toneGraph.reset();
+        emit q->toneGraphChanged();
         emit q->pageChanged();
         emit q->zoomChanged();
         emit q->detailsChanged();
@@ -1063,7 +1146,9 @@ ImageView::ImageView(QQuickItem* parent) : QQuickItem(parent), m_impl(std::make_
 ImageView::~ImageView() {
     // Running tasks post their results to this object, so they must finish first.
     m_impl->queue.cancelGroup(m_impl->group);
+    m_impl->queue.cancelGroup(m_impl->toneGroup);
     m_impl->queue.waitGroup(m_impl->group);
+    m_impl->queue.waitGroup(m_impl->toneGroup);
 }
 
 QString ImageView::source() const { return m_impl->path; }
@@ -1184,6 +1269,21 @@ QVariant ImageView::histogram() const {
     return m_impl->histogram ? QVariant::fromValue(m_impl->histogram) : QVariant();
 }
 
+bool ImageView::toneGraphEnabled() const { return m_impl->toneGraphEnabled; }
+
+void ImageView::setToneGraphEnabled(bool enabled) {
+    if (enabled == m_impl->toneGraphEnabled) {
+        return;
+    }
+    m_impl->toneGraphEnabled = enabled;
+    emit toneGraphChanged();
+    m_impl->updateToneGraph();
+}
+
+QVariant ImageView::toneGraph() const {
+    return m_impl->toneGraph ? QVariant::fromValue(m_impl->toneGraph) : QVariant();
+}
+
 bool ImageView::resampling() const { return m_impl->resampling; }
 
 void ImageView::setResampling(bool enabled) {
@@ -1267,6 +1367,12 @@ bool ImageView::colorPreviewProtectSkin() const {
     return !m_impl->colorPreview || m_impl->colorPreview->protectSkin;
 }
 
+bool ImageView::colorPreviewZones() const { return m_impl->colorPreview && !m_impl->colorPreview->zones.isIdentity(); }
+
+bool ImageView::colorPreviewBrightestNorm() const {
+    return m_impl->colorPreview && m_impl->colorPreview->toneNorm == ToneNorm::BrightestChannel;
+}
+
 bool ImageView::colorPreviewTone() const {
     return m_impl->colorPreview && !m_impl->colorPreview->tone.isIdentity();
 }
@@ -1299,7 +1405,7 @@ QVector4D ImageView::colorPreviewDomainMax() const {
 
 bool ImageView::colorPreviewWhite() const {
     const auto& preview = m_impl->colorPreview;
-    return preview && !grayImage() && !preview->whiteBalance.isIdentity();
+    return preview && linearStage(*preview, grayImage());
 }
 
 QMatrix4x4 ImageView::colorPreviewWhiteMatrix() const {
@@ -1307,11 +1413,12 @@ QMatrix4x4 ImageView::colorPreviewWhiteMatrix() const {
         return {};
     }
     // The correction made in the picture's RGB, carried over into the RGB the shader sees, so
-    // that the preview matches what applying gives also when the two differ.
+    // that the preview matches what applying gives also when the two differ. Exposure is a
+    // gain on all three, the same in either.
     const auto& preview = *m_impl->colorPreview;
     const Matrix3& picture = preview.workingSpace;
     const Matrix3 shown = m_impl->previewSpace();
-    const auto m = (shown.inverse() * picture * whiteBalanceMatrix(preview.whiteBalance, picture) * picture.inverse() * shown).m;
+    const auto m = (shown.inverse() * picture * *linearStage(preview, grayImage()) * picture.inverse() * shown).m;
     return QMatrix4x4(static_cast<float>(m[0]), static_cast<float>(m[1]), static_cast<float>(m[2]), 0,
                       static_cast<float>(m[3]), static_cast<float>(m[4]), static_cast<float>(m[5]), 0,
                       static_cast<float>(m[6]), static_cast<float>(m[7]), static_cast<float>(m[8]), 0, 0, 0, 0, 1);

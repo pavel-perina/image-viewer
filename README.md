@@ -91,8 +91,9 @@ Every edit can be undone and redone, and leaving an edited picture asks first.
 * **Straighten** levels a horizon and corrects converging verticals or a board photographed from
   the side. Lines are drawn along edges that should be vertical or horizontal, or found by
   Detect, and the result keeps the largest rectangle with no empty corners.
-* **Adjust Colours:** white balance, levels, brightness, contrast, saturation and vibrance in the Oklab colour space, and
-  colour tables from `.cube` files, previewed live on the GPU.
+* **Adjust Colours:** white balance, exposure, tone in stops (highlights, midtones, shadows,
+  whites, blacks, contrast) with a graph of the curve, saturation and vibrance in the Oklab
+  colour space, and colour tables from `.cube` files, previewed live on the GPU.
 * **Annotate** with lines, arrows, rectangles, ellipses, highlighter, pixelated boxes, text and
   numbered points, each movable and restyled until applied.
 * **Frame** with up to three borders and a soft shadow.
@@ -100,7 +101,7 @@ Every edit can be undone and redone, and leaving an edited picture asks first.
 
 ![Straighten: lines along the edges of a board photographed from the side set the rotation and perspective](doc/images/straighten.webp)
 
-![Adjust Colours, with before and after either side of a line that can be dragged](doc/images/adjust.webp)
+![Adjust Colours, with before and after either side of a line that can be dragged](doc/images/adjust-20261204.webp)
 
 ![Annotate: text, a highlighter mark, a pixelated box, shapes and numbered points](doc/images/annotate.webp)
 

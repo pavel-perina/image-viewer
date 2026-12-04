@@ -92,7 +92,8 @@ reused is kept so by a list and a test" in `doc/design/decisions.md`.
   and Apply), `ToolSection` (a folding section of a tool's panel, over `PaneHeader`). One
   folder per tool, its overlay and its panel: `crop`, `straighten`, `probe`, `annotate` (with
   `shape_painter`, which draws annotation shapes for the screen and for burning in), `adjust`
-  (with `LevelsControl`, `gray_pick_overlay` for Pick gray, `color_table_list`).
+  (with `gray_pick_overlay` for Pick gray, `color_table_list`,
+  `tone_graph_view`, the graph of exposure and tone with the tones before and after).
 * **`window`:** `Main` (window, menus, dialogs), `BrowserPage`, `ViewerPage`, `FileActions`
   (what the file menus do), `AboutDialog`, `JpegMenu`, `Screens`, `ViewSettings`; `app_info`,
   `display_output` (the window's bits per channel, 10 when asked for, and whether the last

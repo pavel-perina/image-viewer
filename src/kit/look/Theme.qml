@@ -105,7 +105,7 @@ QtObject {
     readonly property real titleSize: Qt.application.font.pointSize + 1  // the heading of a panel
     readonly property real smallSize: Qt.application.font.pointSize - 1  // hints and captions
     readonly property string monospace: "monospace"                      // values read in columns
-    readonly property int panelWidth: 280   // the tool panels beside the image
+    readonly property int panelWidth: 300   // the tool panels beside the image
     readonly property int panelMargin: 12   // between a panel's edge and what is in it
     readonly property int panelSpacing: 8   // between a panel's rows
     readonly property int paneGap: 8

@@ -1,7 +1,8 @@
 #version 440
 // A colour edit over the image as shown, the same stages as applyColor in core/color_edit.cpp:
-// white balance by a matrix on linear RGB, a tone curve on the samples, lightness and chroma in Oklab, then a cube, from one lookup image
-// made by colorLutImage: the cube's slices side by side, then a row per curve.
+// white balance and exposure by a matrix on linear RGB, then tone in stops as a gain by the
+// pixel's norm, a tone curve on the samples, lightness and chroma in Oklab, then a cube, from one
+// lookup image made by colorLutImage: the cube's slices side by side, then a row per curve.
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
 
@@ -23,6 +24,8 @@ layout(std140, binding = 0) uniform buf {
     float cubeStrength;  // the cube's result mixed with its input, from 0 to 1
     float vibrance;      // -1 to 1, as vibrantChroma in core/color_edit.cpp
     float protectSkin;   // 1 to have vibrance act at a third on skin
+    float useZones;      // 1 to apply tone in stops
+    float brightestNorm; // 1 to read a pixel's tone from its brightest channel, 0 from luminance
 };
 layout(binding = 1) uniform sampler2D source;
 layout(binding = 2) uniform sampler2D lut;
@@ -154,6 +157,17 @@ float curveAt(int row, float x) {
     return mix(texelFetch(lut, ivec2(i, row), 0).r, texelFetch(lut, ivec2(i + 1, row), 0).r, position - float(i));
 }
 
+// As ToneGains in core/color_edit.cpp: the gain for a norm, by its log2 along the row.
+const float kToneLowStops = -16.0;
+const float kToneHighStops = 8.0;
+const int kToneSamples = 4096;  // kLutToneSamples in ui/color_lut.h
+float toneGain(int row, float norm) {
+    const float stops = norm > 0.0 ? log2(norm) : kToneLowStops;
+    const float position = clamp((stops - kToneLowStops) / (kToneHighStops - kToneLowStops), 0.0, 1.0) * float(kToneSamples - 1);
+    const int i = min(int(position), kToneSamples - 2);
+    return mix(texelFetch(lut, ivec2(i, row), 0).r, texelFetch(lut, ivec2(i + 1, row), 0).r, position - float(i));
+}
+
 vec3 cubeAt(ivec3 p, int n) {
     return texelFetch(lut, ivec2(p.r + p.b * n, p.g), 0).rgb;
 }
@@ -196,8 +210,16 @@ void main() {
     }
     vec3 c = sampled.rgb / sampled.a;
     const int n = adjust > 0.5 ? int(cubeSize + 0.5) : 0;
-    if (adjust > 0.5 && useWhite > 0.5) {
-        vec3 linear = mat3(whiteMatrix) * decode(clamp(c, 0.0, 1.0));
+    if (adjust > 0.5 && (useWhite > 0.5 || useZones > 0.5)) {
+        vec3 linear = decode(clamp(c, 0.0, 1.0));
+        if (useWhite > 0.5) {
+            linear = mat3(whiteMatrix) * linear;
+        }
+        // Nothing is clipped before tone has used it.
+        if (useZones > 0.5) {
+            const float norm = brightestNorm > 0.5 ? max(linear.r, max(linear.g, linear.b)) : dot(luminance.rgb, linear);
+            linear *= toneGain(n + 2, norm);
+        }
         if (gamutMap > 0.5) {
             linear = fitByChroma(linear);
         }

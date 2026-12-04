@@ -47,7 +47,9 @@ What was decided while building the program, and why; the main window's layout i
   Settings and tool panels share AppScrollArea, a Flickable with explicit content extent,
   a fixed right-hand gutter and keyboard-focus scrolling. Settings keeps its vertical
   scrollbar visible while content overflows and hides it when content fits; tool panels
-  retain hover fading. Validate the actual thumb's geometry and viewport/content ratio, not just its
+  retain hover fading. The bar is 4 pixels thinner than the gutter and sits at its outer edge,
+  so its handle keeps clear of controls that reach the content's edge, such as a histogram;
+  tool panels are 300 pixels wide, 20 more than at first, for the sections of Adjust. Validate the actual thumb's geometry and viewport/content ratio, not just its
   containing item's bounds, to prevent a misplaced dot masquerading as a scrollbar.
 * The image box is square: 160 × 160 by default (a 176 × 196 browser cell), or 200, 240, 320
   and 400. A square fits pictures of either orientation alike, where the 4:3 and 3:2 boxes
@@ -387,6 +389,17 @@ change nothing useful. The first press of a double click does this too, for that
 * Appearance in its final form: a dark and a less dark look, an accent colour or following the
   system, with other colours derived from these, such as a darker accent or a mix. `AppScrollBar`
   and `PathBar` draw flat controls from the palette in the meantime.
+* The surround of the picture (2026-12-04): a choice in Viewing of what lies behind the
+  picture, dark for looking at pictures and a neutral middle gray for editing them, perhaps
+  switched to the gray while Adjust is open. A very dark or black surround makes a picture look
+  lighter and more contrasty than it is (the surround effect, which ISO 3664 and ISO 12646
+  answer with a neutral gray surround for judging pictures), so exposure and contrast set
+  against black come out darker and flatter than meant. Black stays right for looking at
+  pictures, where it makes them stand out. The panels stay dark and neutral, not lighter than
+  the surround: the picture should be the brightest and most eye-catching thing on the screen,
+  and a light panel draws the eye and shifts how light the picture looks, as the surround does.
+  Left for a round of tuning the interface; darktable offers a middle gray surround to look at
+  for how it is done.
 * Formats: PCX. Animation in GIF, WebP, AVIF and JPEG XL.
 * Camera RAW files, first only their embedded preview and EXIF, without developing the sensor
   data. Most (DNG, CR2, NEF, ARW, ORF, PEF, SRW, RW2) are TIFF structures holding a large JPEG
@@ -752,8 +765,7 @@ the question before leaving an edited image. Still planned lists the rest.
   scrim and shadow of a dialog, the carets, the scroll handles over the image, the glyph of a
   message box, and through `OverlayStyle` the surround and grid of straighten's result and the
   pattern standing in for a pixelated box. The pattern and the dialog frame changed a shade by
-  taking colours that were already there. Left where they are, on purpose: black, gray and
-  white in the levels control, which are the tones it sets and not its look; the magnifying
+  taking colours that were already there. Left where they are, on purpose: the magnifying
   glass cursor, black and white like a system cursor; and the number on a numbered point,
   dark or light by the colour under it, which is drawn into the picture.
 * What is drawn on pictures does not follow a light or dark palette: it has to show on
@@ -1164,30 +1176,39 @@ Left out for now:
 
 ### Colour adjustment
 * Edit > Adjust Colours (A) is one edit, `ColorEdit` in `core/color_edit.h`, with stages in a
-  fixed order: white balance in linear light; a tone curve on the samples as stored, the same for R, G and B (levels: input
+  fixed order: white balance and exposure in linear light, then tone in stops; a tone curve on the samples as stored, the same for R, G and B (levels: input
   black and white, gamma, and the output range, which can lift black to gray); a lightness curve
   and a chroma gain in Oklab; a colour cube; then encoding back.
 * The panel is in sections stacked in the order the stages run, so that reading order is
-  processing order: White balance, Levels, Lightness and colour in Oklab, Colour table. No tabs,
+  processing order: White balance, Exposure and tone, Colour in Oklab, Colour table. Exposure
+  is applied with white balance, in one matrix, but set in the section of tone (2026-12-04): the
+  graph there shows exposure and tone as one curve, it is light rather than colour, and a gray
+  picture then has the whole section of white balance unavailable rather than one live slider
+  among greyed ones; switching the section off or resetting it takes exposure with tone. No tabs,
   which would hide the order. Each section's caption is a `PaneHeader`, as the browser's panes
   have, through `ToolSection`: a click folds it; an arrow resets that section alone, and is
-  enabled only while the section is in use, so it shows that also when folded (a mark in the
-  accent beside it said the same thing twice and drew the eye); and a box switches it off while keeping its
-  values, to see whether it helps; its controls then show their values greyed, rather than
-  folding away, as they are what is being compared. A section switched off gives the values that
+  enabled only while the section is in use (a mark in the accent beside it said the same thing
+  twice and drew the eye); and a box shows the section's state, so that the column of boxes
+  tells at a glance which sections change the picture, also folded: ticked while it does, empty
+  and greyed at its defaults, where there is nothing to leave out, and empty but enabled once
+  unticked, which switches it off while keeping its values, to see whether it helps. Its
+  controls then show their values greyed, rather than folding away, as they are what is being
+  compared. A section back at its defaults, by its reset, is on again, so that the next change
+  shows; at first every box was ticked, at defaults too, and said nothing. A section switched off gives the values that
   change nothing, in the preview and in what Apply applies. Which sections are folded is
   remembered as tool state, not a preference; switching off is not, as it is a way of comparing.
   The caption stands on a band in the colours of a card, raised a little from the panel, so that
   sections read apart from their controls; the browser's captions have none. A section that
-  does not apply to what is open (white balance and the colour table on a gray picture) keeps a
-  caption that folds and says why, with its box and controls disabled.
+  does not apply to what is open (the colour table on a gray picture) keeps a caption that folds
+  and says why, with its box and controls disabled. White balance on a gray picture disables
+  its own controls only, as exposure in the same section still applies.
 * Pick Gray is a mode: the button shows it pressed and stops it when clicked again, and Esc
   stops it before Esc would leave Adjust, as Esc in Annotate lets go of a shape first. Picking
   stays on after a pick, so that another place can be tried.
 * Each value is a `SliderRow`, on two rows: its name and its number in a box that steps with its
   buttons and can be typed in; then a slider across the width and an arrow that puts the value
   back, enabled while it differs. A slider spreads values as `SliderScale` says: evenly, evenly
-  in their reciprocal (temperature, in mireds) or in their logarithm (Midtones, an exponent).
+  in their reciprocal (temperature, in mireds) or in their logarithm (an exponent).
   Sliders take the keys when clicked or reached by Tab: the arrows take a step of the value,
   Page Up and Down ten, Home and End go to the ends. Boxes show numbers without group separators
   (4200, not 4,200), as they are typed in. Enter in a box or on a slider gives the keys
@@ -1243,17 +1264,75 @@ Left out for now:
   The temperature is found by searching the locus in mireds, the tint by projecting onto its
   normal there; a white beyond the range is set to the nearest values, with a word saying so.
   The patch is outlined by `GrayPickOverlay`; the probe stays a reader of one pixel.
+* Exposure, in stops from -3 to 3 (at first -5 to 5, more than a photo needs and so coarser
+  to drag; 2026-12-04), multiplies linear light by 2 to that power, as a camera's
+  exposure does: +1 is twice the light and black stays black. It replaces adding to lightness as
+  the way to brighten a photo (`adjust-sections.md`, step 4). Being a gain in linear light like
+  white balance, it is folded into that stage's matrix (`linearStage`), so it costs nothing more
+  in the preview's `mat3` or on the CPU, and both stay one stage. A gray picture takes it alone,
+  as the matrix scaled from the identity. What it pushes past white is fitted or clipped as
+  white balance's colours are, and floats keep it.
 * Automatic white balance is left for later: simple estimates each fail on some scenes, and a
   suggestion that sets the controls, never applied unasked, is the form it would take.
-* Levels are set as in other editors: handles on a gray gradient under the histogram of the
-  picture as it was, black, gamma and white for the input and two more for the output range.
-  Gamma applies between the two linear maps, on the input range scaled to 0 to 1, so it does
-  not depend on the output range. Its handle stands where the output reaches half, at
-  0.5^gamma of the way from black to white, and keeps that place when they move.
-* The lightness curve combines a gamma (Midtones), contrast about the middle of the scale and
-  brightness added to every value. The gamma keeps black and white where they are; brightness
-  moves blacks and highlights alike and clips at white, which is what people expect from it.
-  An empty stage costs nothing, and an edit with every stage empty returns the image as it was.
+* Levels were removed (2026-12-04), with their histogram of the picture after white balance
+  and exposure: Exposure and Whites set the input white, Blacks the input black, Midtones the
+  gamma, and the graph of tone shows what the handles' histogram showed. What nothing replaces
+  is the output range, a faded black, which a slider would give if it is missed, and a black
+  point past 2 % of white for data that fills little of its range, which a free curve would
+  (`adjust-sections.md`, step 7), made when something is missing that Tone does not do. The
+  stage of a curve on the samples as stored stays in core and the shader, and `colorEditFor`
+  still reads its keys, for that curve; `computeHistogram` with an edit stays for a histogram
+  of the result.
+* Tone is set in stops, as photo editors set it (`adjust-sections.md`, step 5), and replaced
+  Brightness, Contrast and Midtones on Oklab lightness. Brightness added the same to every
+  lightness, so +50 turned black gray and pushed middle gray past white; Contrast was a line
+  through the middle that clipped both ends. Highlights, Midtones, Shadows and Whites, from -2
+  to 2 EV, are gains for zones of a pixel's tone measured below white in linear light, with
+  smooth weights wide enough that no slider alone turns the curve back (what several together
+  might is held rising); Blacks sets the black point, up to 2 % of white, or lifts the darkest
+  tones along a toe that keeps white; Contrast is an S-curve about middle gray from -10 EV to
+  white, two halves of logistic curves with slope 2^c at the pivot and finite slopes at the
+  ends, as powers, the first plan, were flat or vertical at white. All of it is one table of
+  gains by log2 of the pixel's norm (`ToneGains`), from -16 to 8 EV, applied right after the
+  white balance and exposure matrix and before anything is clipped, so Whites can bring back
+  what exposure pushed past white. R, G and B are scaled together, keeping hue; what is still
+  past white is then fitted by chroma or clipped.
+* The zones are set apart as far as keeping the curve rising allows (2026-12-04). At first
+  Highlights had 0.74 of its weight at white, where Whites had 0.5, and Shadows its full
+  weight down to black, so each pair did one job. Now Whites rises about white (tanh of x over
+  1.1 EV), Highlights, Midtones and Shadows are bells about -1.25, -2.5 and -5 EV, and Shadows
+  falls off below its centre over 1.5 EV, leaving the darkest tones to Blacks: at 2 EV, Whites
+  moves the centre of Highlights 0.19 EV, and Shadows 0.3 % of white 0.15 EV. They cannot be
+  apart altogether: a zone that moves its tones 2 EV while its neighbours stay needs a width of
+  1.3 EV or the curve turns back, a bell's steepest slope being 0.61 of its height over its
+  width, so Highlights keeps 0.63 of its weight at white. Narrower zones would need smaller
+  ranges. The sliders stand from the lightest zone to the darkest, Whites first, as the
+  zones lie along the graph, rather than Lightroom's order of how often each is used.
+* The norm a pixel's tone is read from is its brightest channel for now: luminance takes a
+  saturated blue for a shadow, as its light is, so lifting the shadows pushed it out of range,
+  while by its brightest channel a curve that stays under white never pushes a channel past it.
+  `ToneNorm` keeps luminance as the other choice, to be settled on photos.
+* Tone has a graph (`ToneGraphView`) of exposure and tone as one curve on axes in stops, over
+  the picture's tones before, as an area, and after, as an outline. Its output ends at white
+  and the curve runs flat along the top where it is clipped, which is what happens to the
+  picture; a band past white, as at first, drew the tones into it as if they lay past white. The tones are counted by
+  Tone's norm after white balance, in a work group of its own, only when the picture, its white
+  balance or the norm changes; the tones after are moved along the curve, exact for the norm,
+  so the graph follows a dragged slider at once. Its colours are fixed grays on a dark field,
+  as `HistogramView`'s are, not the theme's. A stored value stands for all within half a step
+  of it, so each pixel of 8- or 16-bit data is spread over the tones it stands for, and counts
+  are fractions: in the shadows, 8-bit steps are wider than a bin (below about -4 EV), and
+  whole counts at one point drew a comb. The graph shares each bin among the columns it covers,
+  as its bins and its pixels are not the same width.
+* While a zone's slider is pointed at or held, the graph shows that zone as how much of the
+  slider acts on each tone, from the same weights `toneGains` uses (`toneZoneWeight`), since
+  the names alone do not say where Highlights end and Whites begin. `SliderRow` tells it by
+  `engaged`, a hover or a held slider; nothing is shown otherwise, to keep the graph quiet.
+* In the preview, the gains are a row of the lookup image of 4096 samples, a 170th of a stop
+  each; 256, as the curves have, drew the bends at white visibly off what applying gives.
+* The Oklab lightness curve stays in `ColorEdit`, unused by the panel, for a curve on lightness
+  later. An empty stage costs nothing, and an edit with every stage empty returns the image as
+  it was.
 * Curves are tables of 16385 samples from 0 to 1, read with linear interpolation, so 16-bit
   images keep neighbouring values apart. A gamma is a curve too, not a separate stage.
 * The Oklab stages work on planes of L, a and b for a chunk of rows at a time, inside the usual
@@ -1484,7 +1563,7 @@ a shared component, before a second copy; the dialog, its list and saving.
   whole, as both need the same entropy decoding. The rough preview averages gamma-encoded
   values, so fine detail may brighten a little when the halved level replaces it.
 * Adjust Colours, low priority:
-  * Gamut mapping keeps lightness, so a saturated mid blue that contrast or brightness lifts
+  * Gamut mapping keeps lightness, so a saturated mid blue that a lightness curve lifts
     can turn almost gray: vivid blue exists only at low lightness (pure sRGB blue is near L 0.45),
     and at the lifted lightness little chroma fits. Clipping happens to keep such a sky bluer.
     The known remedy (Ottosson's gamut clipping with a projection towards L 0.5 or the cusp)
@@ -1495,8 +1574,6 @@ a shared component, before a second copy; the dialog, its list and saving.
   * The preview is approximate for images with more than 8 bits shown with auto contrast: the
     shader applies levels to the stretched display values, and the display range is worked out
     again after applying. Composing the preview's tone curve with the display range would fix it.
-  * Levels handles step in 1/255 of the full stored range, coarse for 12-bit data in 16-bit
-    samples. The bars could follow the histogram's fit range.
   * The preview is exact only for sRGB or unmanaged images, as it runs after the display
     transform. Applying is exact for all.
   * Many film-look `.cube` files expect camera log footage and look too bright and contrasty on

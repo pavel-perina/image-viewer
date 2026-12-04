@@ -60,7 +60,12 @@ Item {
             focusPolicy: Qt.NoFocus
             padding: 2
             checked: header.on
-            onToggled: header.switched(checked)
+            // The click sets the box itself, which would end the binding; it follows the
+            // section's state again, whatever the section makes of the click.
+            onToggled: {
+                header.switched(checked)
+                checked = Qt.binding(() => header.on)
+            }
             ToolTip.visible: hovered && header.switchTip !== ""
             ToolTip.delay: 600
             ToolTip.text: header.switchTip

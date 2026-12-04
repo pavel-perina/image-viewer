@@ -21,6 +21,10 @@ ColumnLayout {
     property int decimals: 0
     property int kind: SliderScale.Linear
 
+    // The pointer is over the row, or its slider is held, wherever the pointer has gone: for
+    // showing what the value acts on while it is about to be set.
+    readonly property bool engaged: hover.hovered || slider.pressed
+
     // The user set a value, by the box, the slider or the reset.
     signal modified(real value)
     // Enter took the value, and the keys can go back to the picture.
@@ -28,6 +32,10 @@ ColumnLayout {
 
     Layout.fillWidth: true
     spacing: 2
+
+    HoverHandler {
+        id: hover
+    }
 
     function set(value) {
         const kept = Math.min(Math.max(value, Math.min(from, to)), Math.max(from, to))

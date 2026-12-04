@@ -3,11 +3,13 @@
 #include "core/color/oklab.h"
 #include "core/color/white_balance.h"
 #include "ui/tools/adjust/color_table_list.h"
+#include "ui/tools/adjust/tone_graph_view.h"
 #include "ui/settings/preferences.h"
 #include "kit/controls/slider_scale.h"
 
 #include <QMatrix4x4>
 #include <QVector3D>
+#include <numeric>
 
 TEST(LosslessJpeg, IsOfferedOnlyWhenEveryFileIsAJpeg) {
     BrowseContext context;
@@ -1246,8 +1248,8 @@ TEST(Adjust, ThePanelPreviewsCancelsAndApplies) {
     // Opening it again starts afresh.
     QMetaObject::invokeMethod(page, "startAdjust");
     EXPECT_DOUBLE_EQ(panel->property("saturation").toDouble(), 100);
-    panel->setProperty("black", 40);
-    EXPECT_TRUE(image->colorPreviewTone());
+    panel->setProperty("midtones", 1);
+    EXPECT_TRUE(image->colorPreviewZones());
     QMetaObject::invokeMethod(page, "applyAdjust");
     EXPECT_FALSE(page->property("adjusting").toBool());
     // The preview stays up while the edited picture is made, so the change does not flash.
@@ -1301,7 +1303,7 @@ TEST(Adjust, LoadingAColourTableOpensOneChooser) {
     ASSERT_TRUE(waitUntil([&] { return choosers.first()->property("opened").toBool(); }));
 }
 
-TEST(Adjust, AGrayPictureTakesLevelsAndLightnessOnly) {
+TEST(Adjust, AGrayPictureTakesExposureAndToneOnly) {
     QTemporaryDir dir;
     const QString path = dir.filePath(QStringLiteral("gray.png"));
     const iv::ImageBuffer gray = iv::ImageBuffer::create({60, 40}, iv::PixelFormat::Gray8);
@@ -1330,76 +1332,35 @@ TEST(Adjust, AGrayPictureTakesLevelsAndLightnessOnly) {
     QMetaObject::invokeMethod(page, "startAdjust");
     EXPECT_FALSE(saturation->isEnabled());
     EXPECT_FALSE(load->isEnabled());
-    // White balance does not apply, but its caption still folds and says why.
+    // White balance does not apply, its whole section is unavailable; exposure, in the section
+    // of tone, does.
     QQuickItem* white = page->findChild<QQuickItem*>(QStringLiteral("adjustWhiteHeader"));
+    QQuickItem* tone = page->findChild<QQuickItem*>(QStringLiteral("adjustToneHeader"));
     ASSERT_NE(white, nullptr);
-    EXPECT_TRUE(white->isEnabled());
-    EXPECT_EQ(white->property("detail").toString(), QStringLiteral("Not for gray pictures"));
-    EXPECT_FALSE(findNamed(white, QStringLiteral("paneHeaderSwitch"))->isEnabled());
+    ASSERT_NE(tone, nullptr);
     EXPECT_FALSE(page->findChild<QQuickItem*>(QStringLiteral("adjustTemperature"))->isEnabled());
-    QMetaObject::invokeMethod(white, "toggled");
-    EXPECT_TRUE(white->property("collapsed").toBool());
-    QMetaObject::invokeMethod(white, "toggled");
+    EXPECT_FALSE(page->findChild<QQuickItem*>(QStringLiteral("adjustPickGray"))->isEnabled());
+    EXPECT_TRUE(page->findChild<QQuickItem*>(QStringLiteral("adjustExposure"))->isEnabled());
     panel->setProperty("saturation", 0);
+    panel->setProperty("temperature", 3000);
     EXPECT_DOUBLE_EQ(image->colorPreviewChroma(), 1) << "the preview leaves chroma alone";
+    EXPECT_FALSE(image->colorPreviewWhite()) << "and white balance";
     EXPECT_FALSE(panel->property("changes").toBool());
+    EXPECT_FALSE(findNamed(white, QStringLiteral("paneHeaderSwitch"))->isEnabled()) << "nothing to leave out";
+    EXPECT_FALSE(findNamed(tone, QStringLiteral("paneHeaderSwitch"))->isEnabled());
+    panel->setProperty("exposure", 1);
+    EXPECT_TRUE(panel->property("changes").toBool());
+    EXPECT_FALSE(findNamed(white, QStringLiteral("paneHeaderSwitch"))->isEnabled()) << "still nothing";
+    EXPECT_TRUE(findNamed(tone, QStringLiteral("paneHeaderSwitch"))->isEnabled());
+    ASSERT_TRUE(image->colorPreviewWhite());
+    EXPECT_FLOAT_EQ(image->colorPreviewWhiteMatrix()(0, 0), 2) << "a stop, and no white balance";
+    EXPECT_NEAR(image->colorPreviewWhiteMatrix()(0, 1), 0, 1e-6);
 
     panel->setProperty("midtones", 1.5);
-    EXPECT_TRUE(image->colorPreviewLightness());
+    EXPECT_TRUE(image->colorPreviewZones());
     QMetaObject::invokeMethod(page, "applyAdjust");
     ASSERT_TRUE(waitUntil([&] { return image->status() == ImageView::Status::Ready && image->modified(); }));
     EXPECT_TRUE(image->grayImage()) << "still one channel";
-}
-
-TEST(Adjust, LevelsHandlesDragOnTheGradients) {
-    QTemporaryDir dir;
-    writeTiltedJpeg(dir);
-    BrowseContext context;
-    QQuickView view;
-    view.setInitialProperties({{QStringLiteral("context"), QVariant::fromValue(&context)}, {QStringLiteral("active"), true}, {QStringLiteral("fullScreen"), false}});
-    view.setResizeMode(QQuickView::SizeRootObjectToView);
-    view.resize(900, 700);
-    view.loadFromModule("ImageViewer", "ViewerPage");
-    view.show();
-    QObject* page = view.rootObject();
-    auto* image = page->property("view").value<ImageView*>();
-    context.openPath(dir.path());
-    ASSERT_TRUE(settled(image));
-    QMetaObject::invokeMethod(page, "startAdjust");
-    auto* panel = page->findChild<QObject*>(QStringLiteral("adjustPanel"));
-    auto* input = page->findChild<QQuickItem*>(QStringLiteral("levelsInput"));
-    auto* output = page->findChild<QQuickItem*>(QStringLiteral("levelsOutput"));
-    ASSERT_NE(input, nullptr);
-    ASSERT_NE(output, nullptr);
-    ASSERT_TRUE(waitUntil([&] { return image->histogram().isValid(); })) << "the histogram is on while adjusting";
-    waitUntil([] { return false; }, 300);  // the panel slides in
-
-    // Positions on a bar for a level, on the row of the handles.
-    const auto at = [&](QQuickItem* bar, double level) {
-        const double inset = 5.5;
-        return bar->mapToScene(QPointF(inset + level / 255 * (bar->width() - 2 * inset), bar->height() - 4)).toPoint();
-    };
-    const auto drag = [&](QQuickItem* bar, double from, double to) {
-        QTest::mousePress(&view, Qt::LeftButton, Qt::NoModifier, at(bar, from));
-        QTest::mouseMove(&view, at(bar, (from + to) / 2));
-        QTest::mouseMove(&view, at(bar, to));
-        QTest::mouseRelease(&view, Qt::LeftButton, Qt::NoModifier, at(bar, to));
-    };
-    drag(input, 0, 51);
-    EXPECT_NEAR(panel->property("black").toDouble(), 51, 1);
-    // The gamma handle stands halfway between black and white; a quarter of the way is gamma 2.
-    const double black = panel->property("black").toDouble();
-    drag(input, (black + 255) / 2, black + (255 - black) / 4);
-    EXPECT_NEAR(panel->property("gamma").toDouble(), 2, 0.05);
-    drag(input, 255, 200);
-    EXPECT_NEAR(panel->property("white").toDouble(), 200, 1);
-    EXPECT_NEAR(panel->property("gamma").toDouble(), 2, 0.05) << "gamma stays when white moves";
-    drag(output, 0, 64);
-    EXPECT_NEAR(panel->property("outBlack").toDouble(), 64, 1);
-    EXPECT_TRUE(image->colorPreviewTone());
-
-    QTest::mouseDClick(&view, Qt::LeftButton, Qt::NoModifier, at(output, 64));
-    EXPECT_EQ(panel->property("outBlack").toDouble(), 0) << "a double click puts it back";
 }
 
 namespace {
@@ -1598,7 +1559,7 @@ struct AdjustFixture {
                                    {QStringLiteral("active"), true},
                                    {QStringLiteral("fullScreen"), false}});
         view.setResizeMode(QQuickView::SizeRootObjectToView);
-        view.resize(900, 1100);  // the whole panel in view, every section open
+        view.resize(900, 1600);  // the whole panel in view, every section open
         view.loadFromModule("ImageViewer", "ViewerPage");
         view.show();
         page = view.rootObject();
@@ -1629,7 +1590,7 @@ Rgb grayUnder(iv::WhiteBalance balance, const iv::Matrix3& space = iv::rgbToXyz(
 
 // Why: Adjust is in sections in the order its stages run, and each shows whether it is in use,
 // resets alone, and can be switched off to see whether it helps, losing nothing. Which are
-// folded is remembered. Input: the panel over a JPEG; saturation and levels changed, the Oklab
+// folded is remembered. Input: the panel over a JPEG; saturation and midtones changed, the Oklab
 // section folded, switched off and on, and reset; then a new page. The truth: the in-use mark
 // following the values even when folded, the preview leaving a section out while its value
 // stays, a reset of one section leaving the other, and the fold kept by the new page.
@@ -1643,14 +1604,14 @@ TEST(Adjust, SectionsShowWhatIsInUseResetAloneAndSwitchOff) {
         waitUntil([] { return false; }, 300);  // the panel slides in
         // The caption's reset arrow is what shows a section in use, folded or not.
         QQuickItem* mark = f.in("adjustOklabHeader", "paneHeaderReset");
-        QQuickItem* levelsMark = f.in("adjustLevelsHeader", "paneHeaderReset");
+        QQuickItem* toneMark = f.in("adjustToneHeader", "paneHeaderReset");
         ASSERT_NE(mark, nullptr);
         EXPECT_FALSE(mark->isEnabled());
 
         f.panel->setProperty("saturation", 50);
-        f.panel->setProperty("black", 40);
+        f.panel->setProperty("midtones", 0.5);
         EXPECT_TRUE(mark->isEnabled());
-        EXPECT_TRUE(levelsMark->isEnabled());
+        EXPECT_TRUE(toneMark->isEnabled());
         EXPECT_DOUBLE_EQ(f.image->colorPreviewChroma(), 0.5);
 
         f.click(f.in("adjustOklabHeader", "paneHeaderText"));
@@ -1668,12 +1629,134 @@ TEST(Adjust, SectionsShowWhatIsInUseResetAloneAndSwitchOff) {
         f.click(f.in("adjustOklabHeader", "paneHeaderReset"));
         EXPECT_DOUBLE_EQ(f.panel->property("saturation").toDouble(), 100);
         EXPECT_FALSE(mark->isEnabled());
-        EXPECT_DOUBLE_EQ(f.panel->property("black").toDouble(), 40) << "levels are another section";
+        EXPECT_DOUBLE_EQ(f.panel->property("midtones").toDouble(), 0.5) << "tone is another section";
         QMetaObject::invokeMethod(f.page, "cancelAdjust");
     }
     AdjustFixture again(dir.path(), true);
     EXPECT_TRUE(again.named("adjustOklabHeader")->property("collapsed").toBool());
-    EXPECT_FALSE(again.named("adjustLevelsHeader")->property("collapsed").toBool());
+    EXPECT_FALSE(again.named("adjustToneHeader")->property("collapsed").toBool());
+}
+
+// Why: the column of section boxes shows at a glance which sections change the picture, also
+// folded: ticked while one does, empty and greyed at its defaults, empty but enabled while left
+// out with its values kept. Input: the Oklab section at its defaults; saturation changed; the
+// box clicked off; the section reset while off; saturation changed again. The truth: greyed
+// and empty, then ticked, then empty and enabled with the value kept and left out of the
+// preview, then greyed and on again after the reset, so the next change is ticked and shows.
+TEST(Adjust, ASectionsBoxShowsWhetherItChangesThePicture) {
+    QTemporaryDir dir;
+    writeTiltedJpeg(dir);
+    AdjustFixture f(dir.path());
+    ASSERT_TRUE(settled(f.image));
+    QMetaObject::invokeMethod(f.page, "startAdjust");
+    waitUntil([] { return false; }, 300);  // the panel slides in
+    QQuickItem* box = f.in("adjustOklabHeader", "paneHeaderSwitch");
+    ASSERT_NE(box, nullptr);
+    const auto ticked = [&] { return box->property("checked").toBool(); };
+    EXPECT_FALSE(ticked());
+    EXPECT_FALSE(box->isEnabled()) << "at its defaults";
+
+    f.panel->setProperty("saturation", 50);
+    EXPECT_TRUE(ticked());
+    EXPECT_TRUE(box->isEnabled());
+
+    f.click(box);
+    EXPECT_FALSE(ticked());
+    EXPECT_TRUE(box->isEnabled()) << "left out, not at its defaults";
+    EXPECT_FALSE(f.panel->property("oklabOn").toBool());
+    EXPECT_DOUBLE_EQ(f.image->colorPreviewChroma(), 1);
+    EXPECT_DOUBLE_EQ(f.panel->property("saturation").toDouble(), 50);
+
+    f.click(f.in("adjustOklabHeader", "paneHeaderReset"));
+    EXPECT_FALSE(ticked());
+    EXPECT_FALSE(box->isEnabled());
+    EXPECT_TRUE(f.panel->property("oklabOn").toBool()) << "on again, for the next change";
+    EXPECT_TRUE(f.named("adjustSaturation")->isEnabled());
+
+    f.panel->setProperty("saturation", 150);
+    EXPECT_TRUE(ticked());
+    EXPECT_DOUBLE_EQ(f.image->colorPreviewChroma(), 1.5);
+
+    f.click(box);
+    f.click(box);
+    EXPECT_TRUE(ticked()) << "the box follows the section after clicks too";
+}
+
+// Why: the graph must draw the curve where the edit takes each tone, on axes in stops, and end
+// it at white, as the picture is clipped there. Input: the graph of +1 EV on tones of middle
+// gray, drawn 240 by 110. The truth: the curve bright at -4 EV in, -3 out, and nothing bright
+// where the unchanged tone would be; flat along white at +0.5 EV in, which +1 EV takes past it;
+// the tones before drawn at the bottom near middle gray.
+TEST(ToneGraphView, DrawsTheCurveWhereTheEditTakesEachTone) {
+    iv::StopsHistogram tones;
+    tones.counts[static_cast<std::size_t>((std::log2(0.18) - iv::StopsHistogram::kLowStops) /
+                                          (iv::StopsHistogram::kHighStops - iv::StopsHistogram::kLowStops) * iv::StopsHistogram::kBins)] = 500;
+    iv::ColorEdit edit;
+    edit.exposure = 1;
+    const auto graph = std::make_shared<const iv::ToneGraph>(iv::toneGraph(tones, edit));
+    QQuickWindow window;
+    window.resize(240, 110);
+    auto* view = new iv::ToneGraphView(window.contentItem());
+    view->setSize(QSizeF(240, 110));
+    view->setGraph(QVariant::fromValue(graph));
+    window.show();
+    waitUntil([] { return false; }, 150);
+    const QImage image = window.grabWindow();
+    ASSERT_FALSE(image.isNull());
+    const auto brightest = [&](double x, double y) {
+        int most = 0;
+        for (int dy = -2; dy <= 2; ++dy) {
+            for (int dx = -1; dx <= 1; ++dx) {
+                most = std::max(most, qGray(image.pixel(static_cast<int>(x) + dx, static_cast<int>(y) + dy)));
+            }
+        }
+        return most;
+    };
+    EXPECT_GT(brightest(view->xOf(-4), view->yOf(-3)), 180);
+    EXPECT_LT(brightest(view->xOf(-4), view->yOf(-4.5)), 120);
+    EXPECT_GT(brightest(view->xOf(0.5), view->yOf(0) + 1), 180) << "flat along white";
+    EXPECT_GT(qGray(image.pixel(static_cast<int>(view->xOf(std::log2(0.18))), 108)), 40) << "the tones before";
+}
+
+// Why: the zone pointed at is drawn as how much of its slider acts on each tone. Input: an
+// empty graph with the zone "shadows", drawn 240 by 110. The truth: lighter than the field
+// halfway up at -5 EV, its centre, and the field itself there at white, where Shadows does not
+// act.
+TEST(ToneGraphView, DrawsTheZonePointedAt) {
+    const auto graph = std::make_shared<const iv::ToneGraph>(iv::toneGraph(iv::StopsHistogram{}, iv::ColorEdit{}));
+    QQuickWindow window;
+    window.resize(240, 110);
+    auto* view = new iv::ToneGraphView(window.contentItem());
+    view->setSize(QSizeF(240, 110));
+    view->setGraph(QVariant::fromValue(graph));
+    view->setZone(QStringLiteral("shadows"));
+    window.show();
+    waitUntil([] { return false; }, 150);
+    const QImage image = window.grabWindow();
+    ASSERT_FALSE(image.isNull());
+    EXPECT_GT(qGray(image.pixel(static_cast<int>(view->xOf(-5)), 80)), 35);
+    EXPECT_LT(qGray(image.pixel(static_cast<int>(view->xOf(0)) + 3, 80)), 25);
+}
+
+// Why: the graph is wider than its bins, and putting each bin in one column left every few
+// columns empty, so even tones looked like a comb. Input: the same count in every bin, drawn 280
+// wide. The truth: every column from -10 to +2 EV has its bar at the bottom.
+TEST(ToneGraphView, EvenTonesLeaveNoEmptyColumns) {
+    iv::StopsHistogram tones;
+    std::fill(tones.counts.begin(), tones.counts.end(), 100);
+    const auto graph = std::make_shared<const iv::ToneGraph>(iv::toneGraph(tones, iv::ColorEdit{}));
+    QQuickWindow window;
+    window.resize(280, 110);
+    auto* view = new iv::ToneGraphView(window.contentItem());
+    view->setSize(QSizeF(280, 110));
+    view->setGraph(QVariant::fromValue(graph));
+    window.show();
+    waitUntil([] { return false; }, 150);
+    const QImage image = window.grabWindow();
+    ASSERT_FALSE(image.isNull());
+    for (int x = 1; x < 279; ++x) {
+        EXPECT_GT(qGray(image.pixel(x, 105)), 40) << x;
+    }
 }
 
 // Why: a slider should make about the same change for the same distance everywhere: the
@@ -1737,11 +1820,152 @@ TEST(Adjust, TemperatureMovesEvenlyInMiredsAndTungstenMakesItBluer) {
     EXPECT_GT(colour.blue(), colour.red() + 10);
 }
 
+// Why: exposure is a gain in linear light, shown by the preview's matrix and applied as shown,
+// set in the section of tone. Input: a gray TIFF at 60 of 255; +5 EV, past the range; +2 EV,
+// then +1 applied. The truth: +5 held to 3 EV, a gain of 8, as the slider ends there; a gain of
+// 4 in the preview's matrix, with the section of tone in use; +1 EV applied gives twice the light.
+TEST(Adjust, ExposureIsAppliedAsPreviewed) {
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("gray.tif"));
+    iv::test::writeTiff(QFileInfo(path).filesystemFilePath(),
+                        {{.width = 40, .height = 30, .pixel = [](int, int) { return Rgb{60, 60, 60}; }}});
+    AdjustFixture f(path);
+    ASSERT_TRUE(settled(f.image));
+    QMetaObject::invokeMethod(f.page, "startAdjust");
+
+    const auto encoded = [](double gain) { return static_cast<int>(std::lround(iv::srgbEncode(iv::srgbDecode(60 / 255.0) * gain) * 255)); };
+    f.panel->setProperty("exposure", 5);
+    ASSERT_TRUE(f.image->colorPreviewWhite());
+    EXPECT_NEAR(f.image->colorPreviewWhiteMatrix()(0, 0), 8, 1e-5) << "held to 3 EV";
+    EXPECT_DOUBLE_EQ(f.named("adjustExposure")->property("to").toDouble(), 3);
+    f.panel->setProperty("exposure", 2);
+    ASSERT_TRUE(f.image->colorPreviewWhite());
+    EXPECT_NEAR(f.image->colorPreviewWhiteMatrix()(0, 0), 4, 1e-5);
+    EXPECT_TRUE(f.named("adjustToneHeader")->property("inUse").toBool()) << "exposure is set with tone";
+    EXPECT_FALSE(f.named("adjustWhiteHeader")->property("inUse").toBool());
+
+    f.panel->setProperty("exposure", 1);
+    QMetaObject::invokeMethod(f.page, "applyAdjust");
+    ASSERT_TRUE(waitUntil([&] { return f.image->status() == ImageView::Status::Ready && f.image->modified(); }));
+    QSignalSpy probed(f.image, &ImageView::probed);
+    f.image->probe(QPointF(5, 5));
+    ASSERT_TRUE(probed.wait());
+    const QColor colour = probed.first().first().toMap().value(QStringLiteral("color")).value<QColor>();
+    EXPECT_NEAR(colour.green(), encoded(2), 1);
+}
+
+// Why: tone is applied as previewed, and switched off it is left out of the preview and the
+// graph. Input: a TIFF of middle gray, 118 of 255 (18 % of the light), and +1 EV of Midtones;
+// the section switched off and on; then applied. The truth: tone in the preview and the graph's
+// tones after about a stop brighter; nothing of it while off; the applied gray brighter than 150
+// (twice the light is 161).
+TEST(Adjust, ToneIsPreviewedAndApplied) {
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("gray.tif"));
+    iv::test::writeTiff(QFileInfo(path).filesystemFilePath(),
+                        {{.width = 40, .height = 30, .pixel = [](int, int) { return Rgb{118, 118, 118}; }}});
+    AdjustFixture f(path);
+    ASSERT_TRUE(settled(f.image));
+    QMetaObject::invokeMethod(f.page, "startAdjust");
+    const auto graph = [&] { return f.image->toneGraph().value<std::shared_ptr<const iv::ToneGraph>>(); };
+    const auto peak = [](const iv::StopsHistogram& tones) {
+        const auto at = std::max_element(tones.counts.begin(), tones.counts.end()) - tones.counts.begin();
+        return iv::StopsHistogram::stopsAt(static_cast<double>(at) + 0.5);
+    };
+    ASSERT_TRUE(waitUntil([&] { return bool(graph()); }));
+
+    f.panel->setProperty("midtones", 1);
+    EXPECT_TRUE(f.image->colorPreviewZones());
+    EXPECT_TRUE(f.named("adjustToneHeader")->property("inUse").toBool());
+    EXPECT_NEAR(peak(graph()->after), std::log2(0.18) + 1, 0.15) << "middle gray, about a stop brighter";
+
+    f.click(f.in("adjustToneHeader", "paneHeaderSwitch"));
+    EXPECT_FALSE(f.image->colorPreviewZones());
+    EXPECT_EQ(graph()->after, graph()->before);
+    f.click(f.in("adjustToneHeader", "paneHeaderSwitch"));
+    EXPECT_TRUE(f.image->colorPreviewZones());
+
+    QMetaObject::invokeMethod(f.page, "applyAdjust");
+    ASSERT_TRUE(waitUntil([&] { return f.image->status() == ImageView::Status::Ready && f.image->modified(); }));
+    QSignalSpy probed(f.image, &ImageView::probed);
+    f.image->probe(QPointF(5, 5));
+    ASSERT_TRUE(probed.wait());
+    EXPECT_GT(probed.first().first().toMap().value(QStringLiteral("color")).value<QColor>().green(), 150);
+}
+
+// Why: the graph of tone must follow the sliders at once, as they are dragged, without reading
+// the picture again, and the tones it starts from must be the picture's. Input: a TIFF of middle
+// gray; Adjust opened; +1 EV of exposure; Adjust closed. The truth: the tones before at -2.47
+// EV; after +1 EV, at once, the curve a stop up and the tones after a stop higher, the tones
+// before the same measurement; no graph once Adjust is closed.
+TEST(Adjust, TheToneGraphFollowsExposureAndToneAtOnce) {
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("gray.tif"));
+    iv::test::writeTiff(QFileInfo(path).filesystemFilePath(),
+                        {{.width = 40, .height = 30, .pixel = [](int, int) { return Rgb{118, 118, 118}; }}});
+    AdjustFixture f(path);
+    ASSERT_TRUE(settled(f.image));
+    const auto graphOf = [&] { return f.image->toneGraph().value<std::shared_ptr<const iv::ToneGraph>>(); };
+    EXPECT_FALSE(graphOf()) << "only while adjusting";
+    QMetaObject::invokeMethod(f.page, "startAdjust");
+    ASSERT_TRUE(waitUntil([&] { return bool(graphOf()); }));
+    const auto peak = [](const iv::StopsHistogram& tones) {
+        const auto at = std::max_element(tones.counts.begin(), tones.counts.end()) - tones.counts.begin();
+        return iv::StopsHistogram::stopsAt(static_cast<double>(at) + 0.5);
+    };
+    EXPECT_NEAR(peak(graphOf()->before), std::log2(0.18), 0.1);
+    EXPECT_EQ(graphOf()->after, graphOf()->before);
+    QQuickItem* view = f.named("toneGraph");
+    ASSERT_NE(view, nullptr);
+    EXPECT_EQ(view->property("graph").value<std::shared_ptr<const iv::ToneGraph>>(), graphOf());
+
+    const iv::StopsHistogram before = graphOf()->before;
+    f.panel->setProperty("exposure", 1);
+    EXPECT_NEAR(peak(graphOf()->after), std::log2(0.18) + 1, 0.1) << "at once, not after a measurement";
+    EXPECT_EQ(graphOf()->before, before);
+    EXPECT_NEAR(graphOf()->curve.front(), iv::ToneGraph::kGraphLowStops + 1, 1e-6);
+
+    QMetaObject::invokeMethod(f.page, "cancelAdjust");
+    ASSERT_TRUE(waitUntil([&] { return !graphOf(); }));
+}
+
+// Why: which tones a zone's slider moves is not obvious from its name, so the graph shows it
+// while the slider is pointed at. Input: Adjust open on a gray picture; the pointer over the
+// Shadows row, then over Blacks, then over the graph itself. The truth: the graph's zone is
+// "shadows", then "blacks", then none.
+TEST(Adjust, PointingAtAZoneSliderShowsItsZoneOnTheGraph) {
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("gray.tif"));
+    iv::test::writeTiff(QFileInfo(path).filesystemFilePath(),
+                        {{.width = 40, .height = 30, .pixel = [](int, int) { return Rgb{118, 118, 118}; }}});
+    AdjustFixture f(path);
+    ASSERT_TRUE(settled(f.image));
+    QMetaObject::invokeMethod(f.page, "startAdjust");
+    QQuickItem* graph = f.named("toneGraph");
+    ASSERT_NE(graph, nullptr);
+    // The panel slides in; it is pointed at once it is all in the window.
+    ASSERT_TRUE(waitUntil([&] {
+        return graph->property("graph").isValid() && graph->isVisible() &&
+               graph->mapToScene(QPointF(graph->width(), 0)).x() <= f.view.width();
+    }));
+    QTest::mouseMove(&f.view, QPoint(1, 1));
+    const auto pointAt = [&](const char* name) {
+        QQuickItem* item = f.named(name);
+        QTest::mouseMove(&f.view, item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
+    };
+    pointAt("adjustShadows");
+    EXPECT_TRUE(waitUntil([&] { return graph->property("zone").toString() == QStringLiteral("shadows"); }));
+    pointAt("adjustBlacks");
+    EXPECT_TRUE(waitUntil([&] { return graph->property("zone").toString() == QStringLiteral("blacks"); }));
+    pointAt("toneGraph");
+    EXPECT_TRUE(waitUntil([&] { return graph->property("zone").toString().isEmpty(); }));
+}
+
 // Why: Pick gray is how most people will set white balance: click something neutral, or drag
 // over it, and it becomes neutral. It reads the picture as it enters Adjust, so picking again
 // with white balance already set finds the same; and it refuses what says nothing about the
 // light. Input: a picture of a gray under 4000 K light with a magenta tint of 20, beside black;
-// a click with a 5-pixel patch, a second click after white balance and levels are set, a drag,
+// a click with a 5-pixel patch, a second click after white balance, exposure and tone are set, a drag,
 // and a click on the black. The truth: about 4000 K and tint 20 each time (8-bit samples allow
 // a little either way), the patch outlined at the size chosen, and a refusal saying it is dark.
 TEST(Adjust, PickGrayMakesWhatIsClickedOrDraggedNeutral) {
@@ -1797,10 +2021,11 @@ TEST(Adjust, PickGrayMakesWhatIsClickedOrDraggedNeutral) {
     EXPECT_EQ(overlay->property("patch").toRectF(), QRectF(18, 18, 5, 5));
 
     f.panel->setProperty("temperature", 9000);
-    f.panel->setProperty("black", 30);
+    f.panel->setProperty("exposure", 1);
+    f.panel->setProperty("midtones", 0.5);
     QTest::mouseClick(&f.view, Qt::LeftButton, Qt::NoModifier, at(10.5, 30.5));
     ASSERT_TRUE(onePicked());
-    expectFound("again, with white balance and levels set");
+    expectFound("again, with white balance, exposure and tone set");
 
     QTest::mousePress(&f.view, Qt::LeftButton, Qt::NoModifier, at(5.5, 5.5));
     QTest::mouseMove(&f.view, at(15.5, 15.5));
@@ -2112,7 +2337,7 @@ TEST(Adjust, ALooksStrengthTonesItDown) {
     EXPECT_EQ(f.image->colorPreviewCubeSize(), 2);
     f.panel->setProperty("cubeStrength", 0);
     EXPECT_EQ(f.image->colorPreviewCubeSize(), 0) << "none of the table taken";
-    EXPECT_EQ(f.image->colorPreviewLut().height(), 2) << "the curves alone, where the shader looks for them";
+    EXPECT_EQ(f.image->colorPreviewLut().height(), 3) << "the curves and tone alone, where the shader looks for them";
     EXPECT_FALSE(f.named("adjustLookHeader")->property("inUse").toBool());
 
     f.panel->setProperty("cubeStrength", 40);

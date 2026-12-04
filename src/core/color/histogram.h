@@ -6,6 +6,7 @@
 #include <stop_token>
 #include <vector>
 
+#include "core/color/color_edit.h"
 #include "core/model/geometry.h"
 #include "core/model/image_source.h"
 
@@ -27,8 +28,13 @@ struct Histogram {
 // shape of a histogram, unless the next finer level would be too expensive to read.
 int histogramLevel(std::span<const LevelInfo> levels);
 
-// Reads every tile of that level, so call it from a worker thread.
-Result<Histogram> computeHistogram(ImageSource& source, int subimage, const std::stop_token& stop);
+// Reads every tile of that level, so call it from a worker thread. With an edit, each tile is
+// counted as the edit leaves it, for the histogram of what a later stage of it sees.
+Result<Histogram> computeHistogram(ImageSource& source, int subimage, const std::stop_token& stop,
+                                   const ColorEdit* edit = nullptr);
+
+// The tones Tone starts from, as stopsHistogramOf counts them, on the same level.
+Result<StopsHistogram> computeStopsHistogram(ImageSource& source, int subimage, const std::stop_token& stop, const ColorEdit& edit);
 
 // The same for pixels already in memory. All buffers must have the same format.
 Histogram histogramOf(std::span<const ImageBuffer> tiles);
