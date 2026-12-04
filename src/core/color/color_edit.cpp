@@ -254,14 +254,27 @@ void throughOklab(std::vector<float>& samples, int channels, bool clip, OklabPla
     }
 }
 
-// White balance and exposure on R, G, B samples as stored: decoded, through the matrix, and
-// encoded again. Integer formats have what leaves the range fitted by chroma when gamutMap is
-// on, and clipped in linear light otherwise, as the preview does; floats keep it.
-void balanceWhite(std::vector<float>& samples, const Matrix3& matrix, const std::array<double, 3>& luminance, bool clip,
-                  bool gamutMap) {
+// White balance, exposure and tone in stops on R, G, B samples as stored: decoded, through the
+// matrix, scaled by the tone curve's gain for the pixel's norm, and encoded again. Nothing is
+// clipped before the tone curve has used it. Integer formats then have what leaves the range
+// fitted by chroma when gamutMap is on, and clipped in linear light otherwise, as the preview
+// does; floats keep it.
+void throughLinear(std::vector<float>& samples, const std::optional<Matrix3>& matrix, const ToneGains& gains, ToneNorm norm,
+                   const std::array<double, 3>& luminance, bool clip, bool gamutMap) {
     for (std::size_t i = 0; i < samples.size(); i += 3) {
         float* p = &samples[i];
-        std::array<double, 3> rgb = matrix * std::array<double, 3>{srgbDecode(p[0]), srgbDecode(p[1]), srgbDecode(p[2])};
+        std::array<double, 3> rgb{srgbDecode(p[0]), srgbDecode(p[1]), srgbDecode(p[2])};
+        if (matrix) {
+            rgb = *matrix * rgb;
+        }
+        if (!gains.isIdentity()) {
+            const double n = norm == ToneNorm::Luminance ? luminance[0] * rgb[0] + luminance[1] * rgb[1] + luminance[2] * rgb[2]
+                                                         : std::max({rgb[0], rgb[1], rgb[2]});
+            const double gain = gains(n);
+            for (double& c : rgb) {
+                c *= gain;
+            }
+        }
         if (clip && gamutMap) {
             rgb = fitByChroma(rgb, luminance);
         }
@@ -276,11 +289,14 @@ void balanceWhite(std::vector<float>& samples, const Matrix3& matrix, const std:
     }
 }
 
-// Exposure on gray samples as stored: the matrix is a gain alone there, as a gray picture takes
-// no white balance.
-void exposeGray(std::vector<float>& samples, double gain, bool clip) {
+// The same on gray samples: the matrix is a gain alone there, as a gray picture takes no white
+// balance, and the sample is its own norm.
+void throughLinearGray(std::vector<float>& samples, double gain, const ToneGains& gains, bool clip) {
     for (float& sample : samples) {
-        const double linear = srgbDecode(sample) * gain;
+        double linear = srgbDecode(sample) * gain;
+        if (!gains.isIdentity()) {
+            linear *= gains(linear);
+        }
         sample = static_cast<float>(srgbEncode(clip ? std::clamp(linear, 0.0, 1.0) : linear));
     }
 }
@@ -560,7 +576,8 @@ double vibrantChroma(double lightness, double chroma, double hue, double vibranc
 
 bool ColorEdit::operator==(const ColorEdit& other) const {
     const bool sameCube = cube == other.cube || (cube && other.cube && *cube == *other.cube);
-    return sameCube && cubeStrength == other.cubeStrength && whiteBalance == other.whiteBalance && exposure == other.exposure && workingSpace == other.workingSpace && tone == other.tone && lightness == other.lightness && chroma == other.chroma &&
+    return sameCube && cubeStrength == other.cubeStrength && whiteBalance == other.whiteBalance && exposure == other.exposure && zones == other.zones &&
+           toneNorm == other.toneNorm && workingSpace == other.workingSpace && tone == other.tone && lightness == other.lightness && chroma == other.chroma &&
            vibrance == other.vibrance && protectSkin == other.protectSkin && gamutMap == other.gamutMap;
 }
 
@@ -577,11 +594,127 @@ std::optional<Matrix3> linearStage(const ColorEdit& edit, bool gray) {
     return matrix;
 }
 
+float ToneGains::operator()(double norm) const {
+    if (gains.empty()) {
+        return 1;
+    }
+    const double stops = norm > 0 ? std::log2(norm) : kToneLowStops;
+    const double position = std::clamp((stops - kToneLowStops) / (kToneHighStops - kToneLowStops), 0.0, 1.0) *
+                            static_cast<double>(gains.size() - 1);
+    const std::size_t i = std::min(static_cast<std::size_t>(position), gains.size() - 2);
+    const auto fraction = static_cast<float>(position - static_cast<double>(i));
+    return gains[i] + (gains[i + 1] - gains[i]) * fraction;
+}
+
+namespace {
+
+double sigmoid(double z) { return 1 / (1 + std::exp(-z)); }
+
+// An S-curve from 0 to 1 onto 0 to 1 that keeps 0, 1 and a pivot g, with slope k at the pivot
+// and finite slopes at the ends. Each half is a piece of a logistic curve, scaled to its end and
+// with its own steepness, found so that both halves leave the pivot at slope k; below 1 the
+// halves are the inverses of those for 1/k, so lowering contrast mirrors raising it.
+class SCurve {
+public:
+    SCurve(double pivot, double slope) : m_pivot(pivot), m_inverse(slope < 1) {
+        const double k = m_inverse ? 1 / slope : slope;
+        m_low = steepness([&](double a) { return pivot * a / 4 / (0.5 - sigmoid(-a * pivot)); }, k);
+        m_high = steepness([&](double a) { return (1 - pivot) * a / 4 / (sigmoid(a * (1 - pivot)) - 0.5); }, k);
+    }
+
+    double operator()(double t) const {
+        const double g = m_pivot;
+        if (t <= g) {
+            const double s0 = sigmoid(-m_low * g);
+            if (m_inverse) {
+                return g + std::log(1 / (s0 + t * (0.5 - s0) / g) - 1) / -m_low;
+            }
+            return g * (sigmoid(m_low * (t - g)) - s0) / (0.5 - s0);
+        }
+        const double s1 = sigmoid(m_high * (1 - g));
+        if (m_inverse) {
+            return g + std::log(1 / (0.5 + (t - g) * (s1 - 0.5) / (1 - g)) - 1) / -m_high;
+        }
+        return g + (1 - g) * (sigmoid(m_high * (t - g)) - 0.5) / (s1 - 0.5);
+    }
+
+private:
+    // The steepness at which a half's slope at the pivot, which grows with it from 1, is k.
+    template <typename Slope>
+    static double steepness(Slope slope, double k) {
+        double low = 1e-6;
+        double high = 200;
+        for (int i = 0; i < 100; ++i) {
+            const double middle = (low + high) / 2;
+            (slope(middle) < k ? low : high) = middle;
+        }
+        return (low + high) / 2;
+    }
+
+    double m_pivot;
+    bool m_inverse;
+    double m_low = 0;
+    double m_high = 0;
+};
+
+}  // namespace
+
+ToneGains toneGains(const ToneZones& zones, int samples) {
+    if (zones.isIdentity() || samples < 2) {
+        return {};
+    }
+    // Where each zone acts, in stops below white: smooth and wide enough that no slider alone
+    // turns the curve back; what several together might turn back is held rising below.
+    const auto shadows = [](double x) { return 0.5 * (1 - std::tanh((x + 4.5) / 1.2)); };
+    const auto midtones = [](double x) { return std::exp(-0.5 * std::pow((x + 2.5) / 1.5, 2)); };
+    const auto highlights = [](double x) { return std::exp(-0.5 * std::pow((x + 1) / 1.3, 2)); };
+    const auto whites = [](double x) { return 0.5 * (1 + std::tanh((x + 0.5) / 1.2)); };
+    // Contrast acts from the darkest zone to white, about middle gray.
+    constexpr double kContrastLow = -10;
+    const double gray = (std::log2(0.18) - kContrastLow) / -kContrastLow;
+    const SCurve contrast(gray, std::exp2(std::clamp(zones.contrast, -1.0, 1.0)));
+    constexpr double kLeastSlope = 0.05;
+    constexpr double kBlackPoint = 0.02;
+    constexpr double kToe = 0.01;
+    const double lift = 3 * std::max(zones.blacks, 0.0);
+    const double blackPoint = kBlackPoint * std::max(-zones.blacks, 0.0);
+
+    ToneGains result;
+    result.gains.resize(static_cast<std::size_t>(samples));
+    const double step = (kToneHighStops - kToneLowStops) / (samples - 1);
+    double previous = -1e300;
+    for (int i = 0; i < samples; ++i) {
+        const double x = kToneLowStops + step * i;
+        double y = x + zones.shadows * shadows(x) + zones.midtones * midtones(x) + zones.highlights * highlights(x) +
+                   zones.whites * whites(x);
+        if (zones.contrast != 0) {
+            const double t = (y - kContrastLow) / -kContrastLow;
+            if (t > 0 && t < 1) {
+                y = kContrastLow + contrast(t) * -kContrastLow;
+            }
+        }
+        y = std::max(y, previous + kLeastSlope * step);
+        previous = y;
+        double out = std::exp2(y);
+        if (blackPoint > 0) {
+            out = std::max(0.0, (out - blackPoint) / (1 - blackPoint));
+        }
+        if (lift > 0) {
+            // A toe: the darkest tones gain up to 1 + lift, white keeps its place.
+            out = out * (1 + lift * kToe / (out + kToe)) / (1 + lift * kToe / (1 + kToe));
+        }
+        result.gains[static_cast<std::size_t>(i)] = static_cast<float>(out / std::exp2(x));
+    }
+    return result;
+}
+
 ImageBuffer applyColor(const ImageBuffer& source, const ColorEdit& edit, const std::stop_token& stop) {
     const PixelFormat format = source.format();
     const bool gray = isGray(format);
     const std::optional<Matrix3> linear = linearStage(edit, gray);
-    if (edit.isIdentity() || (gray && !linear && edit.tone.isIdentity() && edit.lightness.isIdentity())) {
+    const ToneGains gains = toneGains(edit.zones);
+    const bool firstStage = linear || !gains.isIdentity();
+    if (edit.isIdentity() || (gray && !firstStage && edit.tone.isIdentity() && edit.lightness.isIdentity())) {
         return source;
     }
     const int channels = channelsOf(format);
@@ -607,10 +740,10 @@ ImageBuffer applyColor(const ImageBuffer& source, const ColorEdit& edit, const s
             for (int r = 0; r < rows; ++r) {
                 readRow(source, y + r, samples.data() + rowSamples * static_cast<std::size_t>(r));
             }
-            if (linear && gray) {
-                exposeGray(samples, linear->m[0], clip);
-            } else if (linear) {
-                balanceWhite(samples, *linear, luminance, clip, edit.gamutMap);
+            if (firstStage && gray) {
+                throughLinearGray(samples, linear ? linear->m[0] : 1.0, gains, clip);
+            } else if (firstStage) {
+                throughLinear(samples, linear, gains, edit.toneNorm, luminance, clip, edit.gamutMap);
             }
             if (!edit.tone.isIdentity()) {
                 for (float& sample : samples) {

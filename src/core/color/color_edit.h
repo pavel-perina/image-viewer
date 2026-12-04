@@ -35,6 +35,50 @@ Curve levelsCurve(double black, double white, double gamma, double outBlack = 0,
 // alike. The identity gives an empty curve.
 Curve lightnessCurve(double brightness, double contrast, double gamma);
 
+// Tone set in stops, as photo editors set it: gains for zones of a pixel's tone, measured in
+// stops below white in linear light (middle gray, 18 %, is about -2.5), then the contrast and
+// the ends of the range. All of it makes one curve, applied right after white balance and
+// exposure, before anything is clipped, by scaling R, G and B of a pixel together, so tones
+// change and the ratio of the channels does not.
+struct ToneZones {
+    double highlights = 0;  // stops, for the tones about -1 EV
+    double midtones = 0;    // stops, about middle gray
+    double shadows = 0;     // stops, below about -4.5 EV
+    double whites = 0;      // stops, at white and above
+    // -1 to 1: negative sets the black point into the picture, up to 2 % of white, so the
+    // darkest tones become black; positive lifts them along a toe that keeps black at black.
+    double blacks = 0;
+    // -1 to 1: an S-curve about middle gray, from -10 EV to white, that keeps both ends; its
+    // slope at middle gray is 2 to this power.
+    double contrast = 0;
+
+    bool isIdentity() const { return highlights == 0 && midtones == 0 && shadows == 0 && whites == 0 && blacks == 0 && contrast == 0; }
+    bool operator==(const ToneZones&) const = default;
+};
+
+// The zones and whites reach this many stops either way.
+inline constexpr double kMaxZoneStops = 2;
+
+// What a pixel's tone is read from. Luminance treats a saturated blue as dark, as its light is,
+// so lifting the shadows pushes it out of range; the brightest channel treats it by how far it
+// is from white, so a curve that stays under white never pushes any channel past it. Grays are
+// the same either way. Which reads better is still to be settled on photos.
+enum class ToneNorm { Luminance, BrightestChannel };
+
+// The curve ToneZones make, as gains on linear light by the log2 of a pixel's norm, evenly
+// from kToneLowStops to kToneHighStops; beyond either end the gain of that end applies, so
+// black stays black and float values beyond the top keep their order. Empty for the identity.
+inline constexpr double kToneLowStops = -16;
+inline constexpr double kToneHighStops = 8;
+struct ToneGains {
+    std::vector<float> gains;
+
+    bool isIdentity() const { return gains.empty(); }
+    // The gain for a norm in linear light; 0 and below take the lowest.
+    float operator()(double norm) const;
+};
+ToneGains toneGains(const ToneZones& zones, int samples = 16385);
+
 // A 3D lookup table from RGB as stored to RGB, of any size, with red changing fastest, as .cube
 // files hold it. Points between those of the grid are mixed from the four corners of the
 // tetrahedron around them, which keeps grays on the gray diagonal gray.
@@ -56,13 +100,14 @@ ColorCube identityCube(int size);
 Result<ColorCube> parseCube(std::string_view text);
 
 // Colour and tone changes of a picture, as one edit. The stages run in a fixed order, each off
-// unless set: white balance and exposure, one matrix on linear light of the picture's own RGB; a curve on the samples as
+// unless set: white balance and exposure, one matrix on linear light of the picture's own RGB,
+// then tone in stops on the same linear light; a curve on the samples as
 // stored, the same for R, G and B; then in Oklab, a curve on lightness and a gain on chroma;
 // then a cube on the result as stored. The Oklab stages work on planes of a band of rows at a
 // time, which is where changes that look at neighbouring pixels, such as local contrast, are
 // meant to go.
-// Gray pictures take exposure and the curves only: white balance, chroma and the cube would make
-// colour out of them.
+// Gray pictures take exposure, tone and the curves only: white balance, chroma and the cube would
+// make colour out of them.
 // The most chroma an sRGB colour has at an Oklab lightness and hue (radians); 0 at black and
 // white. Found by halving, in the same steps as the shader.
 double maxChroma(double lightness, double hue);
@@ -82,6 +127,8 @@ struct ColorEdit {
     // In stops: linear light times 2 to this power, so +1 is twice the light and black stays
     // black. Part of the white balance stage, as it is a gain in linear light too.
     double exposure = 0;
+    ToneZones zones;
+    ToneNorm toneNorm = ToneNorm::BrightestChannel;
     // The picture's RGB to XYZ, which white balance works in: from its profile, else sRGB. A
     // value, not a reference to the picture, so the edit can be repeated on another.
     Matrix3 workingSpace = rgbToXyz(kSrgbPrimaries);
@@ -104,7 +151,7 @@ struct ColorEdit {
 
     // The cube, unless there is none or none of it is taken.
     const ColorCube* usedCube() const { return cubeStrength > 0 ? cube.get() : nullptr; }
-    bool isIdentity() const { return whiteBalance.isIdentity() && exposure == 0 && tone.isIdentity() && lightness.isIdentity() && chroma == 1 && vibrance == 0 && !usedCube(); }
+    bool isIdentity() const { return whiteBalance.isIdentity() && exposure == 0 && zones.isIdentity() && tone.isIdentity() && lightness.isIdentity() && chroma == 1 && vibrance == 0 && !usedCube(); }
     bool usesOklab() const { return !lightness.isIdentity() || chroma != 1 || vibrance != 0; }
     bool operator==(const ColorEdit& other) const;
 };

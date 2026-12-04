@@ -932,11 +932,14 @@ TEST(ColorPreview, TheShaderShowsWhatApplyingGives) {
     };
     // Levels and the cube.
     compare({{QStringLiteral("black"), 0.1}, {QStringLiteral("white"), 0.9}, {QStringLiteral("gamma"), 1.4}});
-    // Oklab lightness and chroma, then the cube.
-    compare({{QStringLiteral("lightness"), 0.7}, {QStringLiteral("saturation"), 1.6}, {QStringLiteral("contrast"), 1.3}});
+    // Tone in stops, then Oklab chroma, then the cube.
+    compare({{QStringLiteral("midtones"), 0.8}, {QStringLiteral("saturation"), 1.6}, {QStringLiteral("contrast"), 0.5}});
+    compare({{QStringLiteral("shadows"), 1.5}, {QStringLiteral("highlights"), -1.0}, {QStringLiteral("blacks"), -0.5}});
+    compare({{QStringLiteral("whites"), -1.5}, {QStringLiteral("exposure"), 1.5}, {QStringLiteral("contrast"), -0.6}});
+    compare({{QStringLiteral("blacks"), 0.7}, {QStringLiteral("midtones"), -0.6}});
     // Colours pushed far beyond the range, fitted by chroma and clipped.
-    compare({{QStringLiteral("saturation"), 2.0}, {QStringLiteral("brightness"), 0.05}});
-    compare({{QStringLiteral("saturation"), 2.0}, {QStringLiteral("brightness"), 0.05}, {QStringLiteral("gamutMap"), false}});
+    compare({{QStringLiteral("saturation"), 2.0}, {QStringLiteral("whites"), 1.0}});
+    compare({{QStringLiteral("saturation"), 2.0}, {QStringLiteral("whites"), 1.0}, {QStringLiteral("gamutMap"), false}});
     // White balance first, warm and cool, with a tint, then levels and the cube; then with
     // the Oklab stages, and with strong colours clipped rather than fitted.
     compare({{QStringLiteral("temperature"), 3200}, {QStringLiteral("tint"), 25}, {QStringLiteral("black"), 0.05}});
@@ -954,11 +957,11 @@ TEST(ColorPreview, TheShaderShowsWhatApplyingGives) {
     compare({{QStringLiteral("vibrance"), -0.7}, {QStringLiteral("protectSkin"), false}});
     // None of it, with levels and lightness: the shader finds the curves by the cube's size, and
     // at 0 read the cube's slices as curves while the lookup image still held them.
-    compare({{QStringLiteral("cubeStrength"), 0.0}, {QStringLiteral("black"), 0.1}, {QStringLiteral("lightness"), 0.8}});
+    compare({{QStringLiteral("cubeStrength"), 0.0}, {QStringLiteral("black"), 0.1}, {QStringLiteral("midtones"), 0.8}});
     view->clearColorCube();
     // Everything but a cube, with blacks lifted twice over.
     compare({{QStringLiteral("black"), 0.05}, {QStringLiteral("gamma"), 0.8}, {QStringLiteral("outBlack"), 0.1},
-             {QStringLiteral("outWhite"), 0.9}, {QStringLiteral("brightness"), 0.1}, {QStringLiteral("lightness"), 1.2},
+             {QStringLiteral("outWhite"), 0.9}, {QStringLiteral("shadows"), 0.6}, {QStringLiteral("contrast"), 0.4},
              {QStringLiteral("saturation"), 0.3}});
 }
 

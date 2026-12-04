@@ -1164,11 +1164,11 @@ Left out for now:
 
 ### Colour adjustment
 * Edit > Adjust Colours (A) is one edit, `ColorEdit` in `core/color_edit.h`, with stages in a
-  fixed order: white balance and exposure in linear light; a tone curve on the samples as stored, the same for R, G and B (levels: input
+  fixed order: white balance and exposure in linear light, then tone in stops; a tone curve on the samples as stored, the same for R, G and B (levels: input
   black and white, gamma, and the output range, which can lift black to gray); a lightness curve
   and a chroma gain in Oklab; a colour cube; then encoding back.
 * The panel is in sections stacked in the order the stages run, so that reading order is
-  processing order: White balance and exposure, Levels, Lightness and colour in Oklab, Colour table. No tabs,
+  processing order: White balance and exposure, Tone, Levels, Colour in Oklab, Colour table. No tabs,
   which would hide the order. Each section's caption is a `PaneHeader`, as the browser's panes
   have, through `ToolSection`: a click folds it; an arrow resets that section alone, and is
   enabled only while the section is in use (a mark in the accent beside it said the same thing
@@ -1192,7 +1192,7 @@ Left out for now:
 * Each value is a `SliderRow`, on two rows: its name and its number in a box that steps with its
   buttons and can be typed in; then a slider across the width and an arrow that puts the value
   back, enabled while it differs. A slider spreads values as `SliderScale` says: evenly, evenly
-  in their reciprocal (temperature, in mireds) or in their logarithm (Midtones, an exponent).
+  in their reciprocal (temperature, in mireds) or in their logarithm (an exponent).
   Sliders take the keys when clicked or reached by Tab: the arrows take a step of the value,
   Page Up and Down ten, Home and End go to the ends. Boxes show numbers without group separators
   (4200, not 4,200), as they are typed in. Enter in a box or on a slider gives the keys
@@ -1268,10 +1268,29 @@ Left out for now:
   Gamma applies between the two linear maps, on the input range scaled to 0 to 1, so it does
   not depend on the output range. Its handle stands where the output reaches half, at
   0.5^gamma of the way from black to white, and keeps that place when they move.
-* The lightness curve combines a gamma (Midtones), contrast about the middle of the scale and
-  brightness added to every value. The gamma keeps black and white where they are; brightness
-  moves blacks and highlights alike and clips at white, which is what people expect from it.
-  An empty stage costs nothing, and an edit with every stage empty returns the image as it was.
+* Tone is set in stops, as photo editors set it (`adjust-sections.md`, step 5), and replaced
+  Brightness, Contrast and Midtones on Oklab lightness. Brightness added the same to every
+  lightness, so +50 turned black gray and pushed middle gray past white; Contrast was a line
+  through the middle that clipped both ends. Highlights, Midtones, Shadows and Whites, from -2
+  to 2 EV, are gains for zones of a pixel's tone measured below white in linear light, with
+  smooth weights wide enough that no slider alone turns the curve back (what several together
+  might is held rising); Blacks sets the black point, up to 2 % of white, or lifts the darkest
+  tones along a toe that keeps white; Contrast is an S-curve about middle gray from -10 EV to
+  white, two halves of logistic curves with slope 2^c at the pivot and finite slopes at the
+  ends, as powers, the first plan, were flat or vertical at white. All of it is one table of
+  gains by log2 of the pixel's norm (`ToneGains`), from -16 to 8 EV, applied right after the
+  white balance and exposure matrix and before anything is clipped, so Whites can bring back
+  what exposure pushed past white. R, G and B are scaled together, keeping hue; what is still
+  past white is then fitted by chroma or clipped.
+* The norm a pixel's tone is read from is its brightest channel for now: luminance takes a
+  saturated blue for a shadow, as its light is, so lifting the shadows pushed it out of range,
+  while by its brightest channel a curve that stays under white never pushes a channel past it.
+  `ToneNorm` keeps luminance as the other choice, to be settled on photos.
+* In the preview, the gains are a row of the lookup image of 4096 samples, a 170th of a stop
+  each; 256, as the curves have, drew the bends at white visibly off what applying gives.
+* The Oklab lightness curve stays in `ColorEdit`, unused by the panel, for a curve on lightness
+  later. An empty stage costs nothing, and an edit with every stage empty returns the image as
+  it was.
 * Curves are tables of 16385 samples from 0 to 1, read with linear interpolation, so 16-bit
   images keep neighbouring values apart. A gamma is a curve too, not a separate stage.
 * The Oklab stages work on planes of L, a and b for a chunk of rows at a time, inside the usual
@@ -1502,7 +1521,7 @@ a shared component, before a second copy; the dialog, its list and saving.
   whole, as both need the same entropy decoding. The rough preview averages gamma-encoded
   values, so fine detail may brighten a little when the halved level replaces it.
 * Adjust Colours, low priority:
-  * Gamut mapping keeps lightness, so a saturated mid blue that contrast or brightness lifts
+  * Gamut mapping keeps lightness, so a saturated mid blue that a lightness curve lifts
     can turn almost gray: vivid blue exists only at low lightness (pure sRGB blue is near L 0.45),
     and at the lifted lightness little chroma fits. Clipping happens to keep such a sky bluer.
     The known remedy (Ottosson's gamut clipping with a projection towards L 0.5 or the cusp)

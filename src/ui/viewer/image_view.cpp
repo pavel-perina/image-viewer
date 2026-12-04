@@ -305,7 +305,7 @@ struct ImageView::Impl {
     std::optional<ColorEdit> colorPreview;
     QImage colorPreviewLut;
     // What Levels act on while adjusting: the histogram of the picture after the preview's white
-    // balance and exposure, the stage before them. In a group of its own, so that loading tiles
+    // balance, exposure and tone, the stage before them. In a group of its own, so that loading tiles
     // does not cancel it. Null while that stage changes nothing.
     WorkQueue::GroupId levelsGroup = queue.createGroup();
     std::optional<ColorEdit> levelsInput;  // that stage alone, as last asked for
@@ -372,9 +372,11 @@ struct ImageView::Impl {
         ColorEdit edit;
         edit.whiteBalance = {value("temperature", 6500), value("tint", 0)};
         edit.exposure = std::clamp(value("exposure", 0), -kMaxExposure, kMaxExposure);
+        const auto stops = [&](const char* key) { return std::clamp(value(key, 0), -kMaxZoneStops, kMaxZoneStops); };
+        edit.zones = {stops("highlights"), stops("midtones"), stops("shadows"), stops("whites"),
+                      std::clamp(value("blacks", 0), -1.0, 1.0), std::clamp(value("contrast", 0), -1.0, 1.0)};
         edit.workingSpace = workingSpace();
         edit.tone = levelsCurve(value("black", 0), value("white", 1), value("gamma", 1), value("outBlack", 0), value("outWhite", 1));
-        edit.lightness = lightnessCurve(value("brightness", 0), value("contrast", 1), value("lightness", 1));
         edit.chroma = value("saturation", 1);
         edit.vibrance = std::clamp(value("vibrance", 0), -1.0, 1.0);
         edit.protectSkin = settings.value(QStringLiteral("protectSkin"), true).toBool();
@@ -394,7 +396,7 @@ struct ImageView::Impl {
         if (edit == colorPreview) {
             return;
         }
-        const bool newLut = !edit || !colorPreview || edit->tone != colorPreview->tone ||
+        const bool newLut = !edit || !colorPreview || edit->tone != colorPreview->tone || edit->zones != colorPreview->zones ||
                             edit->lightness != colorPreview->lightness || edit->cube != colorPreview->cube;
         colorPreview = std::move(edit);
         if (newLut) {
@@ -406,12 +408,14 @@ struct ImageView::Impl {
 
     // The first stage of the colour preview alone, when it changes anything.
     std::optional<ColorEdit> levelsInputOf() const {
-        if (!colorPreview || !source || !linearStage(*colorPreview, gray())) {
+        if (!colorPreview || !source || (!linearStage(*colorPreview, gray()) && colorPreview->zones.isIdentity())) {
             return std::nullopt;
         }
         ColorEdit stage;
         stage.whiteBalance = colorPreview->whiteBalance;
         stage.exposure = colorPreview->exposure;
+        stage.zones = colorPreview->zones;
+        stage.toneNorm = colorPreview->toneNorm;
         stage.workingSpace = colorPreview->workingSpace;
         stage.gamutMap = colorPreview->gamutMap;
         return stage;
@@ -1339,6 +1343,12 @@ double ImageView::colorPreviewVibrance() const {
 
 bool ImageView::colorPreviewProtectSkin() const {
     return !m_impl->colorPreview || m_impl->colorPreview->protectSkin;
+}
+
+bool ImageView::colorPreviewZones() const { return m_impl->colorPreview && !m_impl->colorPreview->zones.isIdentity(); }
+
+bool ImageView::colorPreviewBrightestNorm() const {
+    return m_impl->colorPreview && m_impl->colorPreview->toneNorm == ToneNorm::BrightestChannel;
 }
 
 bool ImageView::colorPreviewTone() const {

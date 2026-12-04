@@ -14,6 +14,7 @@ add_executable(iv_core_tests
     core/gray_tests.cpp
     core/color_edit_tests.cpp
     core/white_balance_tests.cpp
+    core/tone_tests.cpp
     core/core_tests.cpp
     core/decompress_tests.cpp
     core/format_tests.cpp

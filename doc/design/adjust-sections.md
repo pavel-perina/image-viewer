@@ -3,10 +3,10 @@
 Three steps, each usable on its own: the panel in collapsible sections with nothing new, then
 white balance as the first section, then a strength and an export for the colour table. Steps 1
 and 2 are built, as described in `decisions.md` under Colour adjustment, and the strength of
-step 3; its export is proposed. Step 4, exposure and boxes that show a section's state, is
-built, and of step 6 the histogram under Levels. Proposed are tone in stops as photo editors set
-it, the rest of the histograms that follow the edit, a curve in place of Levels, local tone, and
-masks with a second set of adjustments.
+step 3; its export is proposed. Steps 4 and 5, exposure, boxes that show a section's state and
+tone in stops, are built, and of step 6 the histogram under Levels. Proposed are the rest of the
+histograms that follow the edit, a curve in place of Levels, local tone, and masks with a second
+set of adjustments.
 Where the build differs from what follows:
 
 * The correction scales the picture's R, G and B, normalised to keep a neutral's brightness,
@@ -18,6 +18,9 @@ Where the build differs from what follows:
 * The colour table's Clear is the section's Reset.
 * In use is shown by the section's reset arrow being enabled, not by a mark in the accent, and
   since step 4 by its box too.
+* Contrast in Tone is made of two halves of logistic curves rather than of powers, which were
+  flat or vertical at white. Tone reads a pixel's tone from its brightest channel for now
+  (see "Open: the norm"), and the zones' weights are those in `toneGains`.
 
 ## 1. The panel in sections
 
@@ -315,6 +318,17 @@ Zones are measured in stops below white (0 EV) in linear light; middle gray, 18 
   then fitted or clipped as the option says.
 * Contrast keeps the ends of its range and has the slope it promises at middle gray.
 * The preview matches Apply on the gray ramp and the red patch.
+
+### Open: the norm
+
+What a pixel's tone is read from decides how saturated colours fare; grays are the same either
+way. Luminance takes a saturated blue for a shadow (pure blue is -3.8 EV, a darker one -5.5), so
+lifting the shadows pushes its blue channel past white and fitting then bleaches it; and it
+takes a yellow for a highlight. The brightest channel reads them by how far they are from white,
+and a curve that stays under white then never pushes any channel past it, but it treats
+saturated colours as lighter than they look. A power norm lies between. Built with the brightest
+channel, luminance kept as `ToneNorm::Luminance`; to be settled on photos of a blue sky and
+yellow flowers.
 
 ## 6. Histograms that follow the edit (proposed)
 

@@ -38,6 +38,8 @@ ShaderEffect {
     property matrix4x4 whiteMatrix: view.colorPreviewWhiteMatrix
     property vector4d luminance: view.colorPreviewLuminance
     property real useWhite: view.colorPreviewWhite ? 1 : 0
+    property real useZones: view.colorPreviewZones ? 1 : 0
+    property real brightestNorm: view.colorPreviewBrightestNorm ? 1 : 0
     property real adjust: adjusting ? 1 : 0
     property real ditherStep: ViewSettings.ditherStep
 

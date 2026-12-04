@@ -6,10 +6,10 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import ImageViewer
 
-// White balance and exposure, levels, lightness, saturation and a colour table from a .cube file,
-// shown over the picture by the view's shader while they change and applied as one edit. The
-// sections are stacked in the order they apply; each can be collapsed, reset alone, or switched
-// off while keeping its values. A gray picture takes exposure, the levels and lightness only.
+// White balance and exposure, tone in stops, levels, saturation and a colour table from a .cube
+// file, shown over the picture by the view's shader while they change and applied as one edit.
+// The sections are stacked in the order they apply; each can be collapsed, reset alone, or
+// switched off while keeping its values. A gray picture takes exposure, tone and levels only.
 ToolPanel {
     id: panel
 
@@ -42,10 +42,13 @@ ToolPanel {
     property real gamma: 1
     property real outBlack: 0
     property real outWhite: 255
-    // On Oklab lightness, in percent of its scale.
-    property real brightness: 0
-    property real contrast: 100
-    property real midtones: 1
+    // Tone in stops: gains for zones of tones, in EV; Blacks and Contrast from -100 to 100.
+    property real contrast: 0
+    property real highlights: 0
+    property real midtones: 0
+    property real shadows: 0
+    property real whites: 0
+    property real blacks: 0
     property real saturation: 100  // percent
     // Kept between images, as it is a way of working rather than part of one picture's look.
     property bool gamutMap: true
@@ -53,6 +56,7 @@ ToolPanel {
 
     // Sections switched off keep their values but are left out.
     property bool whiteOn: true
+    property bool toneOn: true
     property bool levelsOn: true
     property bool oklabOn: true
     property bool lookOn: true
@@ -61,22 +65,24 @@ ToolPanel {
     property real cubeStrength: 100
 
     readonly property bool whiteInUse: exposure !== 0 || (!view.grayImage && (temperature !== 6500 || tint !== 0))
+    readonly property bool toneInUse: contrast !== 0 || highlights !== 0 || midtones !== 0 || shadows !== 0
+                                      || whites !== 0 || blacks !== 0
     readonly property bool levelsInUse: black !== 0 || white !== 255 || gamma !== 1 || outBlack !== 0 || outWhite !== 255
-    readonly property bool oklabInUse: brightness !== 0 || contrast !== 100 || midtones !== 1
-                                       || (!view.grayImage && (saturation !== 100 || vibrance !== 0))
+    readonly property bool oklabInUse: !view.grayImage && (saturation !== 100 || vibrance !== 0)
     readonly property bool lookInUse: !view.grayImage && view.colorCubeName !== "" && cubeStrength > 0
 
     // A section switched off gives the values that leave the picture alone.
     readonly property var settings: ({
         temperature: whiteOn ? temperature : 6500, tint: whiteOn ? tint : 0, exposure: whiteOn ? exposure : 0,
+        contrast: toneOn ? contrast / 100 : 0, highlights: toneOn ? highlights : 0, midtones: toneOn ? midtones : 0,
+        shadows: toneOn ? shadows : 0, whites: toneOn ? whites : 0, blacks: toneOn ? blacks / 100 : 0,
         black: levelsOn ? black / 255 : 0, white: levelsOn ? white / 255 : 1, gamma: levelsOn ? gamma : 1,
         outBlack: levelsOn ? outBlack / 255 : 0, outWhite: levelsOn ? outWhite / 255 : 1,
-        brightness: oklabOn ? brightness / 100 : 0, contrast: oklabOn ? contrast / 100 : 1,
-        lightness: oklabOn ? midtones : 1, saturation: oklabOn ? saturation / 100 : 1,
+        saturation: oklabOn ? saturation / 100 : 1,
         vibrance: oklabOn ? vibrance / 100 : 0, protectSkin: protectSkin,
         gamutMap: gamutMap, cube: lookOn, cubeStrength: cubeStrength / 100
     })
-    readonly property bool changes: (whiteOn && whiteInUse) || (levelsOn && levelsInUse) || (oklabOn && oklabInUse)
+    readonly property bool changes: (whiteOn && whiteInUse) || (toneOn && toneInUse) || (levelsOn && levelsInUse) || (oklabOn && oklabInUse)
                                     || (lookOn && lookInUse)
 
     function start() {
@@ -86,10 +92,12 @@ ToolPanel {
 
     function reset() {
         resetWhite()
+        resetTone()
         resetLevels()
         resetOklab()
         resetLook()
         whiteOn = true
+        toneOn = true
         levelsOn = true
         oklabOn = true
         lookOn = true
@@ -103,6 +111,15 @@ ToolPanel {
         pickMessage = ""
     }
 
+    function resetTone() {
+        contrast = 0
+        highlights = 0
+        midtones = 0
+        shadows = 0
+        whites = 0
+        blacks = 0
+    }
+
     function resetLevels() {
         black = 0
         white = 255
@@ -112,9 +129,6 @@ ToolPanel {
     }
 
     function resetOklab() {
-        brightness = 0
-        contrast = 100
-        midtones = 1
         saturation = 100
         vibrance = 0
         protectSkin = true
@@ -187,6 +201,7 @@ ToolPanel {
         id: kept
         category: "Adjust"
         property bool whiteCollapsed: false
+        property bool toneCollapsed: false
         property bool levelsCollapsed: false
         property bool oklabCollapsed: false
         property bool lookCollapsed: false
@@ -311,6 +326,84 @@ ToolPanel {
         }
     }
 
+    // One curve on a pixel's tone, in linear light right after exposure, so what exposure pushed
+    // past white is still there for Whites and Highlights to bring back.
+    ToolSection {
+        objectName: "adjustTone"
+        title: "Tone"
+        collapsed: kept.toneCollapsed
+        onCollapseToggled: kept.toneCollapsed = !kept.toneCollapsed
+        inUse: panel.toneInUse
+        switchable: true
+        on: panel.toneOn
+        switchTip: "Off leaves tone out and keeps its values"
+        onSwitched: (on) => panel.toneOn = on
+        onResetRequested: panel.resetTone()
+
+        SliderRow {
+            objectName: "adjustContrast"
+            label: "Contrast"
+            value: panel.contrast
+            from: -100
+            to: 100
+            onModified: (value) => panel.contrast = value
+            onDoneEditing: panel.doneEditing()
+        }
+        SliderRow {
+            objectName: "adjustHighlights"
+            label: "Highlights (EV)"
+            value: panel.highlights
+            from: -2
+            to: 2
+            stepSize: 0.01
+            decimals: 2
+            onModified: (value) => panel.highlights = value
+            onDoneEditing: panel.doneEditing()
+        }
+        SliderRow {
+            objectName: "adjustMidtones"
+            label: "Midtones (EV)"
+            value: panel.midtones
+            from: -2
+            to: 2
+            stepSize: 0.01
+            decimals: 2
+            onModified: (value) => panel.midtones = value
+            onDoneEditing: panel.doneEditing()
+        }
+        SliderRow {
+            objectName: "adjustShadows"
+            label: "Shadows (EV)"
+            value: panel.shadows
+            from: -2
+            to: 2
+            stepSize: 0.01
+            decimals: 2
+            onModified: (value) => panel.shadows = value
+            onDoneEditing: panel.doneEditing()
+        }
+        SliderRow {
+            objectName: "adjustWhites"
+            label: "Whites (EV)"
+            value: panel.whites
+            from: -2
+            to: 2
+            stepSize: 0.01
+            decimals: 2
+            onModified: (value) => panel.whites = value
+            onDoneEditing: panel.doneEditing()
+        }
+        SliderRow {
+            objectName: "adjustBlacks"
+            label: "Blacks (%)"
+            value: panel.blacks
+            from: -100
+            to: 100
+            onModified: (value) => panel.blacks = value
+            onDoneEditing: panel.doneEditing()
+        }
+    }
+
     ToolSection {
         objectName: "adjustLevels"
         title: "Levels"
@@ -347,9 +440,11 @@ ToolPanel {
 
     ToolSection {
         objectName: "adjustOklab"
-        title: "Lightness and colour"
+        title: "Colour"
         collapsed: kept.oklabCollapsed
         onCollapseToggled: kept.oklabCollapsed = !kept.oklabCollapsed
+        available: !panel.view.grayImage
+        unavailableText: "Not for gray pictures"
         inUse: panel.oklabInUse
         switchable: true
         on: panel.oklabOn
@@ -357,39 +452,6 @@ ToolPanel {
         onSwitched: (on) => panel.oklabOn = on
         onResetRequested: panel.resetOklab()
 
-        SliderRow {
-            objectName: "adjustBrightness"
-            label: "Brightness"
-            value: panel.brightness
-            from: -50
-            to: 50
-            onModified: (value) => panel.brightness = value
-            onDoneEditing: panel.doneEditing()
-        }
-        SliderRow {
-            objectName: "adjustContrast"
-            label: "Contrast (%)"
-            value: panel.contrast
-            defaultValue: 100
-            from: 0
-            to: 200
-            onModified: (value) => panel.contrast = value
-            onDoneEditing: panel.doneEditing()
-        }
-        // An exponent from 1/4 to 4, even steps either side of 1.
-        SliderRow {
-            objectName: "adjustMidtones"
-            label: "Midtones"
-            value: panel.midtones
-            defaultValue: 1
-            from: 0.25
-            to: 4
-            stepSize: 0.01
-            decimals: 2
-            kind: SliderScale.Logarithmic
-            onModified: (value) => panel.midtones = value
-            onDoneEditing: panel.doneEditing()
-        }
         SliderRow {
             objectName: "adjustSaturation"
             label: "Saturation (%)"

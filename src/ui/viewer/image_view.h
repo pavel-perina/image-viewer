@@ -62,8 +62,8 @@ class ImageView : public QQuickItem {
     Q_PROPERTY(bool histogramEnabled READ histogramEnabled WRITE setHistogramEnabled NOTIFY histogramChanged)
     // Opaque; meant for HistogramView.histogram. Empty until computed.
     Q_PROPERTY(QVariant histogram READ histogram NOTIFY histogramChanged)
-    // What Levels act on while adjusting: the picture after the colour preview's white balance
-    // and exposure, measured as histogram is; histogram itself while those change nothing.
+    // What Levels act on while adjusting: the picture after the colour preview's white balance,
+    // exposure and tone, measured as histogram is; histogram itself while those change nothing.
     Q_PROPERTY(QVariant levelsHistogram READ levelsHistogram NOTIFY levelsHistogramChanged)
     // Whether to draw through ResampledView where that helps. The rest describes how, for that
     // item, and resampleActive says whether it applies now: it needs the GPU, and some zooms
@@ -97,6 +97,9 @@ class ImageView : public QQuickItem {
     Q_PROPERTY(double colorPreviewVibrance READ colorPreviewVibrance NOTIFY colorPreviewChanged)
     Q_PROPERTY(bool colorPreviewProtectSkin READ colorPreviewProtectSkin NOTIFY colorPreviewChanged)
     Q_PROPERTY(bool colorPreviewTone READ colorPreviewTone NOTIFY colorPreviewChanged)
+    // Tone in stops, and whether its norm is a pixel's brightest channel rather than luminance.
+    Q_PROPERTY(bool colorPreviewZones READ colorPreviewZones NOTIFY colorPreviewChanged)
+    Q_PROPERTY(bool colorPreviewBrightestNorm READ colorPreviewBrightestNorm NOTIFY colorPreviewChanged)
     Q_PROPERTY(bool colorPreviewLightness READ colorPreviewLightness NOTIFY colorPreviewChanged)
     Q_PROPERTY(bool colorPreviewGamutMap READ colorPreviewGamutMap NOTIFY colorPreviewChanged)
     Q_PROPERTY(QVector4D colorPreviewDomainMin READ colorPreviewDomainMin NOTIFY colorPreviewChanged)
@@ -175,6 +178,8 @@ public:
     double colorPreviewVibrance() const;
     bool colorPreviewProtectSkin() const;
     bool colorPreviewTone() const;
+    bool colorPreviewZones() const;
+    bool colorPreviewBrightestNorm() const;
     bool colorPreviewLightness() const;
     bool colorPreviewGamutMap() const;
     QVector4D colorPreviewDomainMin() const;
@@ -230,11 +235,11 @@ public:
     // Colour adjustment, from a map in which every key is optional. White balance first:
     // temperature in kelvins, 6500 leaving it, and tint from -100 to 100, 0 leaving it, in the
     // picture's own RGB, with exposure in stops, -5 to 5, 0 leaving it, also for gray pictures.
-    // Levels: black and white, from
+    // Tone in stops: highlights, midtones, shadows and whites from -2 to 2, blacks and contrast
+    // from -1 to 1, 0 leaving each. Levels: black and white, from
     // 0 to 1 of the samples as stored, gamma above 1 lightening their midtones, and outBlack and
-    // outWhite, the range they map to. In Oklab, keeping colours: brightness added to lightness,
-    // contrast scaling it about the middle, lightness a gamma for it, and saturation scaling
-    // chroma, 1 leaving it; gamutMap, true unless given, fits colours beyond the range by
+    // outWhite, the range they map to. In Oklab, keeping colours: saturation scaling chroma, 1
+    // leaving it; gamutMap, true unless given, fits colours beyond the range by
     // chroma instead of clipping them. A loaded cube comes last, unless cube is false. previewColors shows them by the shader until
     // endColorPreview or another picture is shown; adjustColors applies them, and the preview
     // stays until the result replaces it.

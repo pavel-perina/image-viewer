@@ -1302,7 +1302,7 @@ TEST(Adjust, LoadingAColourTableOpensOneChooser) {
     ASSERT_TRUE(waitUntil([&] { return choosers.first()->property("opened").toBool(); }));
 }
 
-TEST(Adjust, AGrayPictureTakesExposureLevelsAndLightnessOnly) {
+TEST(Adjust, AGrayPictureTakesExposureToneAndLevelsOnly) {
     QTemporaryDir dir;
     const QString path = dir.filePath(QStringLiteral("gray.png"));
     const iv::ImageBuffer gray = iv::ImageBuffer::create({60, 40}, iv::PixelFormat::Gray8);
@@ -1353,7 +1353,7 @@ TEST(Adjust, AGrayPictureTakesExposureLevelsAndLightnessOnly) {
     EXPECT_NEAR(image->colorPreviewWhiteMatrix()(0, 1), 0, 1e-6);
 
     panel->setProperty("midtones", 1.5);
-    EXPECT_TRUE(image->colorPreviewLightness());
+    EXPECT_TRUE(image->colorPreviewZones());
     QMetaObject::invokeMethod(page, "applyAdjust");
     ASSERT_TRUE(waitUntil([&] { return image->status() == ImageView::Status::Ready && image->modified(); }));
     EXPECT_TRUE(image->grayImage()) << "still one channel";
@@ -1366,7 +1366,7 @@ TEST(Adjust, LevelsHandlesDragOnTheGradients) {
     QQuickView view;
     view.setInitialProperties({{QStringLiteral("context"), QVariant::fromValue(&context)}, {QStringLiteral("active"), true}, {QStringLiteral("fullScreen"), false}});
     view.setResizeMode(QQuickView::SizeRootObjectToView);
-    view.resize(900, 700);
+    view.resize(900, 1100);  // tall enough for Levels below white balance and tone
     view.loadFromModule("ImageViewer", "ViewerPage");
     view.show();
     QObject* page = view.rootObject();
@@ -1606,7 +1606,7 @@ struct AdjustFixture {
                                    {QStringLiteral("active"), true},
                                    {QStringLiteral("fullScreen"), false}});
         view.setResizeMode(QQuickView::SizeRootObjectToView);
-        view.resize(900, 1100);  // the whole panel in view, every section open
+        view.resize(900, 1400);  // the whole panel in view, every section open
         view.loadFromModule("ImageViewer", "ViewerPage");
         view.show();
         page = view.rootObject();
@@ -1832,6 +1832,44 @@ TEST(Adjust, ExposureIsAppliedAsPreviewedAndMovesTheLevelsHistogram) {
     ASSERT_TRUE(probed.wait());
     const QColor colour = probed.first().first().toMap().value(QStringLiteral("color")).value<QColor>();
     EXPECT_NEAR(colour.green(), encoded(2), 1);
+}
+
+// Why: tone comes right after exposure, so the Levels handles see it too, and it is applied as
+// previewed; switched off, it is left out. Input: a TIFF of middle gray, 118 of 255 (18 % of
+// the light), and +1 EV of Midtones; the section switched off and on; then applied. The truth:
+// tone in the preview, the Levels histogram about a stop brighter (twice the light is 161),
+// nothing of it while off, and the applied gray as bright.
+TEST(Adjust, ToneIsPreviewedShownToLevelsAndApplied) {
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("gray.tif"));
+    iv::test::writeTiff(QFileInfo(path).filesystemFilePath(),
+                        {{.width = 40, .height = 30, .pixel = [](int, int) { return Rgb{118, 118, 118}; }}});
+    AdjustFixture f(path);
+    ASSERT_TRUE(settled(f.image));
+    QMetaObject::invokeMethod(f.page, "startAdjust");
+    ASSERT_TRUE(waitUntil([&] { return bool(histogramOf(*f.image)); }));
+    const auto levels = [&] { return f.image->levelsHistogram().value<std::shared_ptr<const iv::Histogram>>(); };
+
+    f.panel->setProperty("midtones", 1);
+    EXPECT_TRUE(f.image->colorPreviewZones());
+    EXPECT_TRUE(f.named("adjustToneHeader")->property("inUse").toBool());
+    ASSERT_TRUE(waitUntil([&] { return levels() != histogramOf(*f.image); }));
+    const auto& counts = levels()->channels[0];
+    const auto brightest = std::find_if(counts.rbegin(), counts.rend(), [](std::uint64_t n) { return n > 0; });
+    EXPECT_GT(counts.rend() - brightest - 1, 150) << "middle gray, about a stop brighter";
+
+    f.click(f.in("adjustToneHeader", "paneHeaderSwitch"));
+    EXPECT_FALSE(f.image->colorPreviewZones());
+    EXPECT_EQ(levels(), histogramOf(*f.image));
+    f.click(f.in("adjustToneHeader", "paneHeaderSwitch"));
+    EXPECT_TRUE(f.image->colorPreviewZones());
+
+    QMetaObject::invokeMethod(f.page, "applyAdjust");
+    ASSERT_TRUE(waitUntil([&] { return f.image->status() == ImageView::Status::Ready && f.image->modified(); }));
+    QSignalSpy probed(f.image, &ImageView::probed);
+    f.image->probe(QPointF(5, 5));
+    ASSERT_TRUE(probed.wait());
+    EXPECT_GT(probed.first().first().toMap().value(QStringLiteral("color")).value<QColor>().green(), 150);
 }
 
 // Why: Pick gray is how most people will set white balance: click something neutral, or drag
@@ -2209,7 +2247,7 @@ TEST(Adjust, ALooksStrengthTonesItDown) {
     EXPECT_EQ(f.image->colorPreviewCubeSize(), 2);
     f.panel->setProperty("cubeStrength", 0);
     EXPECT_EQ(f.image->colorPreviewCubeSize(), 0) << "none of the table taken";
-    EXPECT_EQ(f.image->colorPreviewLut().height(), 2) << "the curves alone, where the shader looks for them";
+    EXPECT_EQ(f.image->colorPreviewLut().height(), 3) << "the curves and tone alone, where the shader looks for them";
     EXPECT_FALSE(f.named("adjustLookHeader")->property("inUse").toBool());
 
     f.panel->setProperty("cubeStrength", 40);
