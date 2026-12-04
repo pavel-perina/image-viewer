@@ -114,7 +114,6 @@ color_settings.h
 color_settings.cpp
 qimage_bridge.h
 ImageScrollBars.qml
-LevelsControl.qml
 # Tools
 image_overlay.h
 image_overlay.cpp

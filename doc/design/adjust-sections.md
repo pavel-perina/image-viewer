@@ -4,9 +4,10 @@ Three steps, each usable on its own: the panel in collapsible sections with noth
 white balance as the first section, then a strength and an export for the colour table. Steps 1
 and 2 are built, as described in `decisions.md` under Colour adjustment, and the strength of
 step 3; its export is proposed. Steps 4 and 5, exposure, boxes that show a section's state and
-tone in stops, are built, and of step 6 the histogram under Levels. Proposed are the rest of the
-histograms that follow the edit, a curve in place of Levels, local tone, and masks with a second
-set of adjustments.
+tone in stops, are built, with a graph of the tone curve over the picture's tones; Levels, and
+with them the histogram of step 6 under their handles, were then removed. Proposed are the
+info panel's histogram following the edit, a free curve when one is missed, local tone, and
+masks with a second set of adjustments.
 Where the build differs from what follows:
 
 * The correction scales the picture's R, G and B, normalised to keep a neutral's brightness,
@@ -406,7 +407,11 @@ the sliders: both show the picture as it was. Each should show what it is used f
 * A burst of slider changes ends with the histogram of the last one; older requests are
   cancelled, not finished.
 
-## 7. A curve in place of Levels (proposed)
+## 7. A free curve (proposed, when missed)
+
+Levels are already gone (see the graph under step 5, and `decisions.md`), so the curve no longer
+replaces them; it is made when something is missing that Tone does not do. What follows was
+written while it was to replace them.
 
 With Exposure, Whites and Blacks, photos need Levels little. What remains is precise work on
 the samples: the black and white points of 16-bit, float and gray data, the output range,
@@ -521,7 +526,7 @@ Each part can be used on its own, in this order:
    visibly moves the picture, the histogram under the black and white handles moves with it.
 2. The section boxes that show their state (the rest of step 4).
 3. Tone (step 5), with Brightness, Contrast and Midtones gone from the Oklab section.
-4. The graph of Tone (below), then its zones set further apart, then Levels removed.
+4. The graph of Tone (below), then its zones set further apart, then Levels removed: built.
 5. The info panel's histogram following the edit, with Original (hold) (the rest of step 6).
 6. A free curve (step 7), once something is missing that Tone does not do.
 7. Local tone (step 8), after a decision on edits that look at neighbouring pixels.

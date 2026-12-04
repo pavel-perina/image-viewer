@@ -111,7 +111,6 @@ qt_add_qml_module(iv_ui
         viewer/ImageSurface.qml
         window/JpegMenu.qml
         files/MetadataDialog.qml
-        tools/adjust/LevelsControl.qml
         viewer/InfoPanel.qml
         window/Main.qml
         browse/PathBar.qml

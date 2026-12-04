@@ -765,8 +765,7 @@ the question before leaving an edited image. Still planned lists the rest.
   scrim and shadow of a dialog, the carets, the scroll handles over the image, the glyph of a
   message box, and through `OverlayStyle` the surround and grid of straighten's result and the
   pattern standing in for a pixelated box. The pattern and the dialog frame changed a shade by
-  taking colours that were already there. Left where they are, on purpose: black, gray and
-  white in the levels control, which are the tones it sets and not its look; the magnifying
+  taking colours that were already there. Left where they are, on purpose: the magnifying
   glass cursor, black and white like a system cursor; and the number on a numbered point,
   dark or light by the colour under it, which is drawn into the picture.
 * What is drawn on pictures does not follow a light or dark palette: it has to show on
@@ -1181,7 +1180,7 @@ Left out for now:
   black and white, gamma, and the output range, which can lift black to gray); a lightness curve
   and a chroma gain in Oklab; a colour cube; then encoding back.
 * The panel is in sections stacked in the order the stages run, so that reading order is
-  processing order: White balance, Exposure and tone, Levels, Colour in Oklab, Colour table. Exposure
+  processing order: White balance, Exposure and tone, Colour in Oklab, Colour table. Exposure
   is applied with white balance, in one matrix, but set in the section of tone (2026-12-04): the
   graph there shows exposure and tone as one curve, it is light rather than colour, and a gray
   picture then has the whole section of white balance unavailable rather than one live slider
@@ -1273,19 +1272,17 @@ Left out for now:
   in the preview's `mat3` or on the CPU, and both stay one stage. A gray picture takes it alone,
   as the matrix scaled from the identity. What it pushes past white is fitted or clipped as
   white balance's colours are, and floats keep it.
-* The histogram under the Levels handles is of what they act on: the picture after white balance
-  and exposure, measured on the same level as the picture's histogram, through the same edit
-  (`computeHistogram` with an edit), and the picture's own while that stage changes nothing. It
-  is computed in a work group of its own, so that loading tiles does not cancel it, and a newer
-  request cancels an older one; the last stays shown until the next arrives, so dragging does
-  not flicker.
 * Automatic white balance is left for later: simple estimates each fail on some scenes, and a
   suggestion that sets the controls, never applied unasked, is the form it would take.
-* Levels are set as in other editors: handles on a gray gradient under the histogram of their
-  input (above), black, gamma and white for the input and two more for the output range.
-  Gamma applies between the two linear maps, on the input range scaled to 0 to 1, so it does
-  not depend on the output range. Its handle stands where the output reaches half, at
-  0.5^gamma of the way from black to white, and keeps that place when they move.
+* Levels were removed (2026-12-04), with their histogram of the picture after white balance
+  and exposure: Exposure and Whites set the input white, Blacks the input black, Midtones the
+  gamma, and the graph of tone shows what the handles' histogram showed. What nothing replaces
+  is the output range, a faded black, which a slider would give if it is missed, and a black
+  point past 2 % of white for data that fills little of its range, which a free curve would
+  (`adjust-sections.md`, step 7), made when something is missing that Tone does not do. The
+  stage of a curve on the samples as stored stays in core and the shader, and `colorEditFor`
+  still reads its keys, for that curve; `computeHistogram` with an edit stays for a histogram
+  of the result.
 * Tone is set in stops, as photo editors set it (`adjust-sections.md`, step 5), and replaced
   Brightness, Contrast and Midtones on Oklab lightness. Brightness added the same to every
   lightness, so +50 turned black gray and pushed middle gray past white; Contrast was a line
@@ -1575,8 +1572,6 @@ a shared component, before a second copy; the dialog, its list and saving.
   * The preview is approximate for images with more than 8 bits shown with auto contrast: the
     shader applies levels to the stretched display values, and the display range is worked out
     again after applying. Composing the preview's tone curve with the display range would fix it.
-  * Levels handles step in 1/255 of the full stored range, coarse for 12-bit data in 16-bit
-    samples. The bars could follow the histogram's fit range.
   * The preview is exact only for sRGB or unmanaged images, as it runs after the display
     transform. Applying is exact for all.
   * Many film-look `.cube` files expect camera log footage and look too bright and contrasty on

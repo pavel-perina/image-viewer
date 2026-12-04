@@ -304,13 +304,6 @@ struct ImageView::Impl {
     QString colorCubeName;
     std::optional<ColorEdit> colorPreview;
     QImage colorPreviewLut;
-    // What Levels act on while adjusting: the histogram of the picture after the preview's white
-    // balance, exposure and tone, the stage before them. In a group of its own, so that loading tiles
-    // does not cancel it. Null while that stage changes nothing.
-    WorkQueue::GroupId levelsGroup = queue.createGroup();
-    std::optional<ColorEdit> levelsInput;  // that stage alone, as last asked for
-    std::uint64_t levelsRequest = 0;
-    std::shared_ptr<const Histogram> levelsHistogram;
     // The graph of Tone: the tones it starts from are measured in a group of their own, again
     // only when the picture, its white balance or the norm changes; the graph itself is redrawn
     // from them at once for every change of exposure or tone.
@@ -412,7 +405,6 @@ struct ImageView::Impl {
             colorPreviewLut = colorPreview ? colorLutImage(*colorPreview) : QImage();
         }
         emit q->colorPreviewChanged();
-        updateLevelsHistogram();
         updateToneGraph();
     }
 
@@ -477,60 +469,6 @@ struct ImageView::Impl {
         }
         toneGraph = std::make_shared<const ToneGraph>(iv::toneGraph(*toneBefore, graphedEdit()));
         emit q->toneGraphChanged();
-    }
-
-    // The first stage of the colour preview alone, when it changes anything.
-    std::optional<ColorEdit> levelsInputOf() const {
-        if (!colorPreview || !source || (!linearStage(*colorPreview, gray()) && colorPreview->zones.isIdentity())) {
-            return std::nullopt;
-        }
-        ColorEdit stage;
-        stage.whiteBalance = colorPreview->whiteBalance;
-        stage.exposure = colorPreview->exposure;
-        stage.zones = colorPreview->zones;
-        stage.toneNorm = colorPreview->toneNorm;
-        stage.workingSpace = colorPreview->workingSpace;
-        stage.gamutMap = colorPreview->gamutMap;
-        return stage;
-    }
-
-    // Measures what Levels see, once for each first stage; the last histogram stays up until
-    // the next arrives, so dragging does not flicker. A newer request cancels an older one.
-    void updateLevelsHistogram(bool pictureChanged = false) {
-        std::optional<ColorEdit> input = levelsInputOf();
-        if (input == levelsInput && !pictureChanged) {
-            return;
-        }
-        levelsInput = input;
-        queue.cancelGroup(levelsGroup);
-        const std::uint64_t request = ++levelsRequest;
-        if (!input) {
-            if (levelsHistogram) {
-                levelsHistogram.reset();
-                emit q->levelsHistogramChanged();
-            }
-            return;
-        }
-        queue.submit(levelsGroup, kHistogramPriority, [this, source = source, page = page, stage = *input, request](std::stop_token stop) {
-            Result<std::shared_ptr<const Histogram>> result = std::unexpected("cancelled");
-            try {
-                auto computed = computeHistogram(*source, page, stop, &stage);
-                if (computed) {
-                    result = std::make_shared<const Histogram>(std::move(*computed));
-                } else {
-                    result = std::unexpected(computed.error());
-                }
-            } catch (const std::bad_alloc&) {
-                result = std::unexpected("not enough memory for histogram");
-            }
-            QMetaObject::invokeMethod(q, [this, request, result = std::move(result)] {
-                if (request != levelsRequest || (!result && result.error() == "cancelled")) {
-                    return;
-                }
-                levelsHistogram = result ? *result : nullptr;
-                emit q->levelsHistogramChanged();
-            });
-        });
     }
 
     Size shownSize() const { return source ? displaySize(fullSize, subimage().orientation) : Size{}; }
@@ -919,7 +857,6 @@ struct ImageView::Impl {
             fileModified = loaded->fileModified;
         }
         updateDetails();
-        updateLevelsHistogram(true);
         updateToneGraph(true);
         histogramValid = false;
         if (histogramEnabled) {
@@ -1069,10 +1006,6 @@ struct ImageView::Impl {
         histogramPending = false;
         ++histogramRequest;
         histogram.reset();
-        queue.cancelGroup(levelsGroup);
-        levelsInput.reset();
-        ++levelsRequest;
-        levelsHistogram.reset();
         queue.cancelGroup(toneGroup);
         toneMeasuredFor.reset();
         ++toneRequest;
@@ -1208,17 +1141,13 @@ ImageView::ImageView(QQuickItem* parent) : QQuickItem(parent), m_impl(std::make_
     setFlag(ItemHasContents, true);
     setAcceptedMouseButtons(Qt::LeftButton);
     connect(ColorSettings::instance(), &ColorSettings::changed, this, [this] { m_impl->colorSettingsChanged(); });
-    // levelsHistogram is histogram itself while the first stage changes nothing.
-    connect(this, &ImageView::histogramChanged, this, &ImageView::levelsHistogramChanged);
 }
 
 ImageView::~ImageView() {
     // Running tasks post their results to this object, so they must finish first.
     m_impl->queue.cancelGroup(m_impl->group);
-    m_impl->queue.cancelGroup(m_impl->levelsGroup);
     m_impl->queue.cancelGroup(m_impl->toneGroup);
     m_impl->queue.waitGroup(m_impl->group);
-    m_impl->queue.waitGroup(m_impl->levelsGroup);
     m_impl->queue.waitGroup(m_impl->toneGroup);
 }
 
@@ -1353,10 +1282,6 @@ void ImageView::setToneGraphEnabled(bool enabled) {
 
 QVariant ImageView::toneGraph() const {
     return m_impl->toneGraph ? QVariant::fromValue(m_impl->toneGraph) : QVariant();
-}
-
-QVariant ImageView::levelsHistogram() const {
-    return m_impl->levelsHistogram ? QVariant::fromValue(m_impl->levelsHistogram) : histogram();
 }
 
 bool ImageView::resampling() const { return m_impl->resampling; }

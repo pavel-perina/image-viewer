@@ -6,10 +6,10 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import ImageViewer
 
-// White balance, exposure and tone in stops, levels, saturation and a colour table from a .cube
+// White balance, exposure and tone in stops, saturation and a colour table from a .cube
 // file, shown over the picture by the view's shader while they change and applied as one edit.
 // The sections are stacked in the order they apply; each can be collapsed, reset alone, or
-// switched off while keeping its values. A gray picture takes exposure, tone and levels only.
+// switched off while keeping its values. A gray picture takes exposure and tone only.
 ToolPanel {
     id: panel
 
@@ -35,13 +35,6 @@ ToolPanel {
     property int patchSize: kept.patchSize
     property string pickMessage: ""
 
-    // Levels from 0 to 255 of the samples as stored, whatever their depth: the input range that
-    // becomes the output range, which can turn black gray or white darker.
-    property real black: 0
-    property real white: 255
-    property real gamma: 1
-    property real outBlack: 0
-    property real outWhite: 255
     // Tone in stops: gains for zones of tones, in EV; Blacks and Contrast from -100 to 100.
     property real contrast: 0
     property real highlights: 0
@@ -57,7 +50,6 @@ ToolPanel {
     // Sections switched off keep their values but are left out.
     property bool whiteOn: true
     property bool toneOn: true
-    property bool levelsOn: true
     property bool oklabOn: true
     property bool lookOn: true
     property real vibrance: 0
@@ -67,7 +59,6 @@ ToolPanel {
     readonly property bool whiteInUse: !view.grayImage && (temperature !== 6500 || tint !== 0)
     readonly property bool toneInUse: exposure !== 0 || contrast !== 0 || highlights !== 0 || midtones !== 0 || shadows !== 0
                                       || whites !== 0 || blacks !== 0
-    readonly property bool levelsInUse: black !== 0 || white !== 255 || gamma !== 1 || outBlack !== 0 || outWhite !== 255
     readonly property bool oklabInUse: !view.grayImage && (saturation !== 100 || vibrance !== 0)
     readonly property bool lookInUse: !view.grayImage && view.colorCubeName !== "" && cubeStrength > 0
 
@@ -76,13 +67,11 @@ ToolPanel {
         temperature: whiteOn ? temperature : 6500, tint: whiteOn ? tint : 0, exposure: toneOn ? exposure : 0,
         contrast: toneOn ? contrast / 100 : 0, highlights: toneOn ? highlights : 0, midtones: toneOn ? midtones : 0,
         shadows: toneOn ? shadows : 0, whites: toneOn ? whites : 0, blacks: toneOn ? blacks / 100 : 0,
-        black: levelsOn ? black / 255 : 0, white: levelsOn ? white / 255 : 1, gamma: levelsOn ? gamma : 1,
-        outBlack: levelsOn ? outBlack / 255 : 0, outWhite: levelsOn ? outWhite / 255 : 1,
         saturation: oklabOn ? saturation / 100 : 1,
         vibrance: oklabOn ? vibrance / 100 : 0, protectSkin: protectSkin,
         gamutMap: gamutMap, cube: lookOn, cubeStrength: cubeStrength / 100
     })
-    readonly property bool changes: (whiteOn && whiteInUse) || (toneOn && toneInUse) || (levelsOn && levelsInUse) || (oklabOn && oklabInUse)
+    readonly property bool changes: (whiteOn && whiteInUse) || (toneOn && toneInUse) || (oklabOn && oklabInUse)
                                     || (lookOn && lookInUse)
 
     function start() {
@@ -93,12 +82,10 @@ ToolPanel {
     function reset() {
         resetWhite()
         resetTone()
-        resetLevels()
         resetOklab()
         resetLook()
         whiteOn = true
         toneOn = true
-        levelsOn = true
         oklabOn = true
         lookOn = true
         picking = false
@@ -118,14 +105,6 @@ ToolPanel {
         shadows = 0
         whites = 0
         blacks = 0
-    }
-
-    function resetLevels() {
-        black = 0
-        white = 255
-        gamma = 1
-        outBlack = 0
-        outWhite = 255
     }
 
     function resetOklab() {
@@ -208,7 +187,6 @@ ToolPanel {
         category: "Adjust"
         property bool whiteCollapsed: false
         property bool toneCollapsed: false
-        property bool levelsCollapsed: false
         property bool oklabCollapsed: false
         property bool lookCollapsed: false
         property int patchSize: 5
@@ -424,40 +402,6 @@ ToolPanel {
             to: 100
             onModified: (value) => panel.blacks = value
             onDoneEditing: panel.doneEditing()
-        }
-    }
-
-    ToolSection {
-        objectName: "adjustLevels"
-        title: "Levels"
-        collapsed: kept.levelsCollapsed
-        onCollapseToggled: kept.levelsCollapsed = !kept.levelsCollapsed
-        inUse: panel.levelsInUse
-        switchable: true
-        on: panel.levelsOn
-        switchTip: "Off leaves levels out and keeps their values"
-        onSwitched: (on) => panel.levelsOn = on
-        onResetRequested: panel.resetLevels()
-
-        LevelsControl {
-            objectName: "levels"
-            Layout.fillWidth: true
-            // What the handles act on: the picture after white balance and exposure.
-            histogram: panel.view.levelsHistogram
-            black: panel.black
-            white: panel.white
-            gamma: panel.gamma
-            outBlack: panel.outBlack
-            outWhite: panel.outWhite
-            onInputPicked: (black, gamma, white) => {
-                panel.black = black
-                panel.gamma = gamma
-                panel.white = white
-            }
-            onOutputPicked: (outBlack, outWhite) => {
-                panel.outBlack = outBlack
-                panel.outWhite = outWhite
-            }
         }
     }
 

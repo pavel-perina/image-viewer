@@ -62,9 +62,6 @@ class ImageView : public QQuickItem {
     Q_PROPERTY(bool histogramEnabled READ histogramEnabled WRITE setHistogramEnabled NOTIFY histogramChanged)
     // Opaque; meant for HistogramView.histogram. Empty until computed.
     Q_PROPERTY(QVariant histogram READ histogram NOTIFY histogramChanged)
-    // What Levels act on while adjusting: the picture after the colour preview's white balance,
-    // exposure and tone, measured as histogram is; histogram itself while those change nothing.
-    Q_PROPERTY(QVariant levelsHistogram READ levelsHistogram NOTIFY levelsHistogramChanged)
     // The graph of exposure and tone with the picture's tones before and after, while enabled,
     // as Adjust is open. Opaque; meant for ToneGraphView.graph. Empty until measured.
     Q_PROPERTY(bool toneGraphEnabled READ toneGraphEnabled WRITE setToneGraphEnabled NOTIFY toneGraphChanged)
@@ -156,7 +153,6 @@ public:
     bool histogramEnabled() const;
     void setHistogramEnabled(bool enabled);
     QVariant histogram() const;
-    QVariant levelsHistogram() const;
     bool toneGraphEnabled() const;
     void setToneGraphEnabled(bool enabled);
     QVariant toneGraph() const;
@@ -243,7 +239,8 @@ public:
     // temperature in kelvins, 6500 leaving it, and tint from -100 to 100, 0 leaving it, in the
     // picture's own RGB, with exposure in stops, -3 to 3, 0 leaving it, also for gray pictures.
     // Tone in stops: highlights, midtones, shadows and whites from -2 to 2, blacks and contrast
-    // from -1 to 1, 0 leaving each. Levels: black and white, from
+    // from -1 to 1, 0 leaving each. Levels, which Adjust no longer offers but a free curve
+    // may take up: black and white, from
     // 0 to 1 of the samples as stored, gamma above 1 lightening their midtones, and outBlack and
     // outWhite, the range they map to. In Oklab, keeping colours: saturation scaling chroma, 1
     // leaving it; gamutMap, true unless given, fits colours beyond the range by
@@ -307,7 +304,6 @@ signals:
     void pageChanged();
     void detailsChanged();
     void histogramChanged();
-    void levelsHistogramChanged();
     void toneGraphChanged();
     void resampleChanged();
     void wheelNavigatesChanged();

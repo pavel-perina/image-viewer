@@ -92,8 +92,8 @@ Every edit can be undone and redone, and leaving an edited picture asks first.
   the side. Lines are drawn along edges that should be vertical or horizontal, or found by
   Detect, and the result keeps the largest rectangle with no empty corners.
 * **Adjust Colours:** white balance, exposure, tone in stops (highlights, midtones, shadows,
-  whites, blacks, contrast), levels, saturation and vibrance in the Oklab colour space, and
-  colour tables from `.cube` files, previewed live on the GPU.
+  whites, blacks, contrast) with a graph of the curve, saturation and vibrance in the Oklab
+  colour space, and colour tables from `.cube` files, previewed live on the GPU.
 * **Annotate** with lines, arrows, rectangles, ellipses, highlighter, pixelated boxes, text and
   numbered points, each movable and restyled until applied.
 * **Frame** with up to three borders and a soft shadow.
