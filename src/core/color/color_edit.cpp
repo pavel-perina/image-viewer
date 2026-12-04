@@ -708,6 +708,97 @@ ToneGains toneGains(const ToneZones& zones, int samples) {
     return result;
 }
 
+StopsHistogram stopsHistogramOf(std::span<const ImageBuffer> tiles, const ColorEdit& edit) {
+    StopsHistogram histogram;
+    ColorEdit balance;
+    balance.whiteBalance = edit.whiteBalance;
+    balance.workingSpace = edit.workingSpace;
+    const std::array<double, 3> luminance{edit.workingSpace.m[3], edit.workingSpace.m[4], edit.workingSpace.m[5]};
+    const auto add = [&](double norm) {
+        const double bin = norm > 0 ? (std::log2(norm) - StopsHistogram::kLowStops) / (StopsHistogram::kHighStops - StopsHistogram::kLowStops) *
+                                          StopsHistogram::kBins
+                                    : 0;
+        ++histogram.counts[static_cast<std::size_t>(std::clamp(bin, 0.0, StopsHistogram::kBins - 1.0))];
+    };
+    std::vector<float> samples;
+    for (const ImageBuffer& tile : tiles) {
+        const bool gray = isGray(tile.format());
+        const std::optional<Matrix3> matrix = linearStage(balance, gray);
+        const int channels = channelsOf(tile.format());
+        samples.resize(static_cast<std::size_t>(tile.width()) * static_cast<std::size_t>(channels));
+        for (int y = 0; y < tile.height(); ++y) {
+            readRow(tile, y, samples.data());
+            if (gray) {
+                for (const float sample : samples) {
+                    add(srgbDecode(sample));
+                }
+                continue;
+            }
+            for (std::size_t i = 0; i < samples.size(); i += 3) {
+                std::array<double, 3> rgb{srgbDecode(samples[i]), srgbDecode(samples[i + 1]), srgbDecode(samples[i + 2])};
+                if (matrix) {
+                    rgb = *matrix * rgb;
+                }
+                add(edit.toneNorm == ToneNorm::Luminance ? luminance[0] * rgb[0] + luminance[1] * rgb[1] + luminance[2] * rgb[2]
+                                                         : std::max({rgb[0], rgb[1], rgb[2]}));
+            }
+        }
+    }
+    return histogram;
+}
+
+StopsHistogram remapped(const StopsHistogram& histogram, const std::function<double(double)>& stops) {
+    StopsHistogram result;
+    std::vector<double> spread(StopsHistogram::kBins, 0);
+    const auto binOf = [](double s) {
+        return (s - StopsHistogram::kLowStops) / (StopsHistogram::kHighStops - StopsHistogram::kLowStops) * StopsHistogram::kBins;
+    };
+    for (int i = 0; i < StopsHistogram::kBins; ++i) {
+        const auto count = static_cast<double>(histogram.counts[static_cast<std::size_t>(i)]);
+        if (count == 0) {
+            continue;
+        }
+        const double from = std::clamp(binOf(stops(StopsHistogram::stopsAt(i))), 0.0, double(StopsHistogram::kBins));
+        const double to = std::clamp(binOf(stops(StopsHistogram::stopsAt(i + 1))), 0.0, double(StopsHistogram::kBins));
+        if (to - from < 1e-9) {
+            spread[static_cast<std::size_t>(std::min(from, StopsHistogram::kBins - 1.0))] += count;
+            continue;
+        }
+        for (auto bin = static_cast<int>(from); bin < StopsHistogram::kBins && bin < to; ++bin) {
+            const double overlap = std::min(to, bin + 1.0) - std::max(from, double(bin));
+            spread[static_cast<std::size_t>(bin)] += count * overlap / (to - from);
+        }
+    }
+    // Rounded so that the total is kept: what each bin leaves is carried to the next.
+    double carried = 0;
+    for (int i = 0; i < StopsHistogram::kBins; ++i) {
+        const double value = spread[static_cast<std::size_t>(i)] + carried;
+        const double whole = std::floor(value + 0.5);
+        result.counts[static_cast<std::size_t>(i)] = static_cast<std::uint64_t>(std::max(whole, 0.0));
+        carried = value - whole;
+    }
+    return result;
+}
+
+double tonedStops(const ColorEdit& edit, const ToneGains& gains, double stops) {
+    const double exposed = stops + edit.exposure;
+    return exposed + std::log2(std::max(gains(std::exp2(exposed)), 1e-30F));
+}
+
+ToneGraph toneGraph(const StopsHistogram& before, const ColorEdit& edit, int curvePoints) {
+    ToneGraph graph;
+    const ToneGains gains = toneGains(edit.zones);
+    graph.curve.resize(static_cast<std::size_t>(std::max(curvePoints, 2)));
+    for (std::size_t i = 0; i < graph.curve.size(); ++i) {
+        const double stops = ToneGraph::kGraphLowStops +
+                             (ToneGraph::kGraphHighStops - ToneGraph::kGraphLowStops) * static_cast<double>(i) / static_cast<double>(graph.curve.size() - 1);
+        graph.curve[i] = tonedStops(edit, gains, stops);
+    }
+    graph.before = before;
+    graph.after = edit.exposure == 0 && gains.isIdentity() ? before : remapped(before, [&](double s) { return tonedStops(edit, gains, s); });
+    return graph;
+}
+
 ImageBuffer applyColor(const ImageBuffer& source, const ColorEdit& edit, const std::stop_token& stop) {
     const PixelFormat format = source.format();
     const bool gray = isGray(format);

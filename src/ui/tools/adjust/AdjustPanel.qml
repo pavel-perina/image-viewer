@@ -178,6 +178,12 @@ ToolPanel {
     }
 
     onSettingsChanged: preview()
+    // The graph of tone is measured only while the panel is open.
+    Binding {
+        target: panel.view
+        property: "toneGraphEnabled"
+        value: panel.active
+    }
     onActiveChanged: if (!active) picking = false
 
     Connections {
@@ -340,6 +346,13 @@ ToolPanel {
         onSwitched: (on) => panel.toneOn = on
         onResetRequested: panel.resetTone()
 
+        // Exposure and tone as one curve, in stops, over the tones before and after.
+        ToneGraphView {
+            objectName: "toneGraph"
+            Layout.fillWidth: true
+            Layout.preferredHeight: 110
+            graph: panel.view.toneGraph
+        }
         SliderRow {
             objectName: "adjustContrast"
             label: "Contrast"

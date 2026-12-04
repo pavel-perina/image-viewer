@@ -65,6 +65,10 @@ class ImageView : public QQuickItem {
     // What Levels act on while adjusting: the picture after the colour preview's white balance,
     // exposure and tone, measured as histogram is; histogram itself while those change nothing.
     Q_PROPERTY(QVariant levelsHistogram READ levelsHistogram NOTIFY levelsHistogramChanged)
+    // The graph of exposure and tone with the picture's tones before and after, while enabled,
+    // as Adjust is open. Opaque; meant for ToneGraphView.graph. Empty until measured.
+    Q_PROPERTY(bool toneGraphEnabled READ toneGraphEnabled WRITE setToneGraphEnabled NOTIFY toneGraphChanged)
+    Q_PROPERTY(QVariant toneGraph READ toneGraph NOTIFY toneGraphChanged)
     // Whether to draw through ResampledView where that helps. The rest describes how, for that
     // item, and resampleActive says whether it applies now: it needs the GPU, and some zooms
     // show pixels as they are.
@@ -153,6 +157,9 @@ public:
     void setHistogramEnabled(bool enabled);
     QVariant histogram() const;
     QVariant levelsHistogram() const;
+    bool toneGraphEnabled() const;
+    void setToneGraphEnabled(bool enabled);
+    QVariant toneGraph() const;
     bool resampling() const;
     void setResampling(bool enabled);
     bool resampleActive() const;
@@ -301,6 +308,7 @@ signals:
     void detailsChanged();
     void histogramChanged();
     void levelsHistogramChanged();
+    void toneGraphChanged();
     void resampleChanged();
     void wheelNavigatesChanged();
     void keepAutoContrastChanged();

@@ -311,6 +311,15 @@ struct ImageView::Impl {
     std::optional<ColorEdit> levelsInput;  // that stage alone, as last asked for
     std::uint64_t levelsRequest = 0;
     std::shared_ptr<const Histogram> levelsHistogram;
+    // The graph of Tone: the tones it starts from are measured in a group of their own, again
+    // only when the picture, its white balance or the norm changes; the graph itself is redrawn
+    // from them at once for every change of exposure or tone.
+    bool toneGraphEnabled = false;
+    WorkQueue::GroupId toneGroup = queue.createGroup();
+    std::optional<ColorEdit> toneMeasuredFor;
+    std::uint64_t toneRequest = 0;
+    std::shared_ptr<const StopsHistogram> toneBefore;
+    std::shared_ptr<const ToneGraph> toneGraph;
 
     // Comparing: the view that follows this one's zoom and scroll, and back.
     QPointer<ImageView> linked;
@@ -404,6 +413,70 @@ struct ImageView::Impl {
         }
         emit q->colorPreviewChanged();
         updateLevelsHistogram();
+        updateToneGraph();
+    }
+
+    // The edit the graph shows: the preview's, or none.
+    ColorEdit graphedEdit() const {
+        if (colorPreview) {
+            return *colorPreview;
+        }
+        ColorEdit none;
+        none.workingSpace = workingSpace();
+        return none;
+    }
+
+    void updateToneGraph(bool pictureChanged = false) {
+        if (!toneGraphEnabled || !source) {
+            queue.cancelGroup(toneGroup);
+            ++toneRequest;
+            toneMeasuredFor.reset();
+            toneBefore.reset();
+            if (toneGraph) {
+                toneGraph.reset();
+                emit q->toneGraphChanged();
+            }
+            return;
+        }
+        const ColorEdit edit = graphedEdit();
+        ColorEdit measured;
+        measured.whiteBalance = gray() ? WhiteBalance{} : edit.whiteBalance;
+        measured.workingSpace = edit.workingSpace;
+        measured.toneNorm = edit.toneNorm;
+        if (measured != toneMeasuredFor || pictureChanged) {
+            toneMeasuredFor = measured;
+            queue.cancelGroup(toneGroup);
+            const std::uint64_t request = ++toneRequest;
+            queue.submit(toneGroup, kHistogramPriority, [this, source = source, page = page, measured, request](std::stop_token stop) {
+                Result<std::shared_ptr<const StopsHistogram>> result = std::unexpected("cancelled");
+                try {
+                    auto computed = computeStopsHistogram(*source, page, stop, measured);
+                    if (computed) {
+                        result = std::make_shared<const StopsHistogram>(std::move(*computed));
+                    } else {
+                        result = std::unexpected(computed.error());
+                    }
+                } catch (const std::bad_alloc&) {
+                    result = std::unexpected("not enough memory for histogram");
+                }
+                QMetaObject::invokeMethod(q, [this, request, result = std::move(result)] {
+                    if (request != toneRequest || !result) {
+                        return;
+                    }
+                    toneBefore = *result;
+                    redrawToneGraph();
+                });
+            });
+        }
+        redrawToneGraph();  // with the tones measured last until the new ones arrive
+    }
+
+    void redrawToneGraph() {
+        if (!toneBefore) {
+            return;
+        }
+        toneGraph = std::make_shared<const ToneGraph>(iv::toneGraph(*toneBefore, graphedEdit()));
+        emit q->toneGraphChanged();
     }
 
     // The first stage of the colour preview alone, when it changes anything.
@@ -847,6 +920,7 @@ struct ImageView::Impl {
         }
         updateDetails();
         updateLevelsHistogram(true);
+        updateToneGraph(true);
         histogramValid = false;
         if (histogramEnabled) {
             requestHistogram();  // the old one stays up until this arrives, without a flicker
@@ -999,6 +1073,12 @@ struct ImageView::Impl {
         levelsInput.reset();
         ++levelsRequest;
         levelsHistogram.reset();
+        queue.cancelGroup(toneGroup);
+        toneMeasuredFor.reset();
+        ++toneRequest;
+        toneBefore.reset();
+        toneGraph.reset();
+        emit q->toneGraphChanged();
         emit q->pageChanged();
         emit q->zoomChanged();
         emit q->detailsChanged();
@@ -1136,8 +1216,10 @@ ImageView::~ImageView() {
     // Running tasks post their results to this object, so they must finish first.
     m_impl->queue.cancelGroup(m_impl->group);
     m_impl->queue.cancelGroup(m_impl->levelsGroup);
+    m_impl->queue.cancelGroup(m_impl->toneGroup);
     m_impl->queue.waitGroup(m_impl->group);
     m_impl->queue.waitGroup(m_impl->levelsGroup);
+    m_impl->queue.waitGroup(m_impl->toneGroup);
 }
 
 QString ImageView::source() const { return m_impl->path; }
@@ -1256,6 +1338,21 @@ void ImageView::setHistogramEnabled(bool enabled) {
 
 QVariant ImageView::histogram() const {
     return m_impl->histogram ? QVariant::fromValue(m_impl->histogram) : QVariant();
+}
+
+bool ImageView::toneGraphEnabled() const { return m_impl->toneGraphEnabled; }
+
+void ImageView::setToneGraphEnabled(bool enabled) {
+    if (enabled == m_impl->toneGraphEnabled) {
+        return;
+    }
+    m_impl->toneGraphEnabled = enabled;
+    emit toneGraphChanged();
+    m_impl->updateToneGraph();
+}
+
+QVariant ImageView::toneGraph() const {
+    return m_impl->toneGraph ? QVariant::fromValue(m_impl->toneGraph) : QVariant();
 }
 
 QVariant ImageView::levelsHistogram() const {

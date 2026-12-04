@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -209,4 +210,91 @@ TEST(Tone, TheNormDecidesWhetherASaturatedBlueIsAShadow) {
     EXPECT_GT(linearOf(applyColor(floatPixel({0, 0, 0.3}), edit))[2], 0.6);
     edit.toneNorm = ToneNorm::BrightestChannel;
     EXPECT_LT(linearOf(applyColor(floatPixel({0, 0, 0.3}), edit))[2], 0.33);
+}
+
+namespace {
+
+std::uint64_t totalOf(const StopsHistogram& histogram) {
+    std::uint64_t total = 0;
+    for (const std::uint64_t n : histogram.counts) {
+        total += n;
+    }
+    return total;
+}
+
+// The bin with the most pixels.
+int peakOf(const StopsHistogram& histogram) {
+    return static_cast<int>(std::max_element(histogram.counts.begin(), histogram.counts.end()) - histogram.counts.begin());
+}
+
+int binOfStops(double stops) {
+    return static_cast<int>((stops - StopsHistogram::kLowStops) / (StopsHistogram::kHighStops - StopsHistogram::kLowStops) * StopsHistogram::kBins);
+}
+
+}  // namespace
+
+// Why: the graph of Tone draws the picture's tones in stops, read as Tone reads them. Input:
+// a float picture of middle gray (18 % of the light) and of black, then a saturated blue at 0.3,
+// read by the brightest channel and by luminance. The truth: the gray in the bin of -2.47 EV,
+// black in the first bin; the blue at -1.74 EV by its brightest channel, -5.5 EV by luminance.
+TEST(ToneGraph, CountsTonesInStopsAsToneReadsThem) {
+    const ImageBuffer image = ImageBuffer::create({2, 1}, PixelFormat::Rgba32F);
+    auto* p = reinterpret_cast<float*>(image.row(0));
+    const auto gray = static_cast<float>(srgbEncode(0.18));
+    p[0] = p[1] = p[2] = gray;
+    p[3] = 1;
+    p[4] = p[5] = p[6] = 0;
+    p[7] = 1;
+    const StopsHistogram tones = stopsHistogramOf(std::array{image}, ColorEdit{});
+    EXPECT_EQ(tones.counts[static_cast<std::size_t>(binOfStops(std::log2(0.18)))], 1u);
+    EXPECT_EQ(tones.counts[0], 1u);
+
+    const ImageBuffer blue = floatPixel({0, 0, 0.3});
+    EXPECT_EQ(peakOf(stopsHistogramOf(std::array{blue}, ColorEdit{})), binOfStops(std::log2(0.3)));
+    ColorEdit byLuminance;
+    byLuminance.toneNorm = ToneNorm::Luminance;
+    EXPECT_EQ(peakOf(stopsHistogramOf(std::array{blue}, byLuminance)), binOfStops(std::log2(0.3 * 0.0722)));
+}
+
+// Why: the tones after Tone are drawn by moving the tones before along its curve, without
+// reading the picture again; a stretch must leave no gaps and nothing may be lost. Input: tones
+// spread over two stops, moved by a stop, and stretched to twice their width. The truth: the
+// total kept both times, the peak a stop up, and no empty bin inside the stretched range.
+TEST(ToneGraph, MovesTonesAlongACurveKeepingTheTotal) {
+    StopsHistogram before;
+    for (int bin = binOfStops(-4); bin < binOfStops(-2); ++bin) {
+        before.counts[static_cast<std::size_t>(bin)] = 100 + bin;
+    }
+    const StopsHistogram shifted = remapped(before, [](double s) { return s + 1; });
+    EXPECT_EQ(totalOf(shifted), totalOf(before));
+    EXPECT_NEAR(peakOf(shifted), peakOf(before) + 20, 1);
+    const StopsHistogram stretched = remapped(before, [](double s) { return -3 + 2 * (s + 3); });
+    EXPECT_EQ(totalOf(stretched), totalOf(before));
+    for (int bin = binOfStops(-5) + 1; bin < binOfStops(-1) - 1; ++bin) {
+        EXPECT_GT(stretched.counts[static_cast<std::size_t>(bin)], 0u) << bin;
+    }
+}
+
+// Why: the graph shows exposure and tone together, and with neither it must show the tones as
+// they are. Input: middle gray tones, no edit, then +1 EV, then +1 EV of Midtones. The truth: no
+// edit gives the identity and the same tones; exposure moves the curve and the tones a stop up;
+// the curve agrees with what applying gives a gray.
+TEST(ToneGraph, ShowsExposureAndToneTogether) {
+    StopsHistogram before;
+    before.counts[static_cast<std::size_t>(binOfStops(std::log2(0.18)))] = 1000;
+    const ToneGraph none = toneGraph(before, ColorEdit{}, 13);
+    EXPECT_EQ(none.after, before);
+    for (std::size_t i = 0; i < none.curve.size(); ++i) {
+        EXPECT_NEAR(none.curve[i], ToneGraph::kGraphLowStops + static_cast<double>(i), 1e-9);
+    }
+    ColorEdit exposed;
+    exposed.exposure = 1;
+    const ToneGraph brighter = toneGraph(before, exposed, 13);
+    EXPECT_NEAR(brighter.curve[4], -6 + 1, 1e-6);
+    EXPECT_NEAR(peakOf(brighter.after), peakOf(before) + 20, 1);
+
+    const ColorEdit toned = toneEdit({.midtones = 1});
+    const ToneGraph graph = toneGraph(before, toned, 241);
+    const double applied = linearOf(applyColor(floatPixel({std::exp2(-3.0), std::exp2(-3.0), std::exp2(-3.0)}), toned))[0];
+    EXPECT_NEAR(graph.curve[140], std::log2(applied), 1e-3) << "-3 EV is point 140 of 241 from -10 to 2";
 }

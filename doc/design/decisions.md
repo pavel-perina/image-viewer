@@ -1288,6 +1288,12 @@ Left out for now:
   saturated blue for a shadow, as its light is, so lifting the shadows pushed it out of range,
   while by its brightest channel a curve that stays under white never pushes a channel past it.
   `ToneNorm` keeps luminance as the other choice, to be settled on photos.
+* Tone has a graph (`ToneGraphView`) of exposure and tone as one curve on axes in stops, over
+  the picture's tones before, as an area, and after, as an outline. The tones are counted by
+  Tone's norm after white balance, in a work group of its own, only when the picture, its white
+  balance or the norm changes; the tones after are moved along the curve, exact for the norm,
+  so the graph follows a dragged slider at once. Its colours are fixed grays on a dark field,
+  as `HistogramView`'s are, not the theme's.
 * In the preview, the gains are a row of the lookup image of 4096 samples, a 170th of a stop
   each; 256, as the curves have, drew the bends at white visibly off what applying gives.
 * The Oklab lightness curve stays in `ColorEdit`, unused by the panel, for a curve on lightness

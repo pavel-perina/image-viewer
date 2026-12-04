@@ -319,6 +319,24 @@ Zones are measured in stops below white (0 EV) in linear light; middle gray, 18 
 * Contrast keeps the ends of its range and has the slope it promises at middle gray.
 * The preview matches Apply on the gray ramp and the red patch.
 
+### The graph
+
+At the top of Tone, a graph of exposure and tone as one curve, on axes in stops: the input
+from -10 to +2 EV across, the output up to a stop and a half above white, white as a line and
+what lies above it shaded, as what will be clipped. Axes in stops give every zone the same
+width and show contrast as an S; on axes from 0 to 1 all the shadows would fit in the first
+few pixels. Behind the curve, the picture's tones before, as a gray area, and after, as an
+outline, along the same axis, so one sees where they went, as Lightroom and Capture One draw a
+curve over the histogram of its input.
+
+* The tones are counted by the norm Tone reads, in stops, after white balance and before
+  exposure (`StopsHistogram`), on the level histograms measure, and again only when the
+  picture, its white balance or the norm changes. The tones after are those moved along the
+  curve, each bin spread over where its ends go, which is exact for the norm and costs
+  nothing, so the graph follows a dragged slider at once.
+* The curve's points come from the same `ToneGains` that applying uses, so the graph shows
+  what is computed.
+
 ### Open: the norm
 
 What a pixel's tone is read from decides how saturated colours fare; grays are the same either
@@ -498,7 +516,8 @@ Each part can be used on its own, in this order:
    visibly moves the picture, the histogram under the black and white handles moves with it.
 2. The section boxes that show their state (the rest of step 4).
 3. Tone (step 5), with Brightness, Contrast and Midtones gone from the Oklab section.
-4. The info panel's histogram following the edit, with Original (hold) (the rest of step 6).
-5. The Curve in place of Levels (step 7).
-6. Local tone (step 8), after a decision on edits that look at neighbouring pixels.
-7. Masks and a second set of adjustments (step 9), when wanted.
+4. The graph of Tone (below), then its zones set further apart, then Levels removed.
+5. The info panel's histogram following the edit, with Original (hold) (the rest of step 6).
+6. A free curve (step 7), once something is missing that Tone does not do.
+7. Local tone (step 8), after a decision on edits that look at neighbouring pixels.
+8. Masks and a second set of adjustments (step 9), when wanted.

@@ -33,6 +33,9 @@ int histogramLevel(std::span<const LevelInfo> levels);
 Result<Histogram> computeHistogram(ImageSource& source, int subimage, const std::stop_token& stop,
                                    const ColorEdit* edit = nullptr);
 
+// The tones Tone starts from, as stopsHistogramOf counts them, on the same level.
+Result<StopsHistogram> computeStopsHistogram(ImageSource& source, int subimage, const std::stop_token& stop, const ColorEdit& edit);
+
 // The same for pixels already in memory. All buffers must have the same format.
 Histogram histogramOf(std::span<const ImageBuffer> tiles);
 

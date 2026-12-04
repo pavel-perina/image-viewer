@@ -1,7 +1,10 @@
 #pragma once
 
 #include <array>
+#include <cstdint>
+#include <functional>
 #include <memory>
+#include <span>
 #include <optional>
 #include <stop_token>
 #include <string_view>
@@ -159,6 +162,42 @@ struct ColorEdit {
 // The first stage, white balance and exposure, as one matrix on linear RGB of the working space,
 // or none when it changes nothing. A gray picture takes the exposure alone.
 std::optional<Matrix3> linearStage(const ColorEdit& edit, bool gray);
+
+// How many pixels have each tone, in stops below white of the norm Tone reads them by, in bins of
+// a twentieth of a stop from kLowStops to kHighStops: what the graph of Tone draws behind its
+// curve. Darker tones and black count in the first bin, brighter ones in the last.
+struct StopsHistogram {
+    static constexpr double kLowStops = -14;
+    static constexpr double kHighStops = 4;
+    static constexpr int kBins = 360;
+    std::vector<std::uint64_t> counts = std::vector<std::uint64_t>(kBins, 0);
+
+    static double stopsAt(double bin) { return kLowStops + (kHighStops - kLowStops) * bin / kBins; }
+    bool operator==(const StopsHistogram&) const = default;
+};
+
+// The tones of pixels as the edit's white balance leaves them, before exposure and tone, read
+// by the edit's norm: what the curve of Tone starts from. Gray pictures count their value.
+StopsHistogram stopsHistogramOf(std::span<const ImageBuffer> tiles, const ColorEdit& edit);
+
+// The same tones after a rising map in stops, each bin's count spread evenly over the bins its
+// two ends are mapped to, so a stretch leaves no gaps and the total is kept.
+StopsHistogram remapped(const StopsHistogram& histogram, const std::function<double(double)>& stops);
+
+// Where exposure and tone take a tone, in stops: exact for grays, and for the norm of colours
+// before what passes white is fitted or clipped.
+double tonedStops(const ColorEdit& edit, const ToneGains& gains, double stops);
+
+// The graph of the first stage's tone: its curve from kGraphLowStops to kGraphHighStops of the
+// input, as stops out at evenly spaced stops in, and the tones before and after it.
+struct ToneGraph {
+    static constexpr double kGraphLowStops = -10;
+    static constexpr double kGraphHighStops = 2;
+    std::vector<double> curve;
+    StopsHistogram before;
+    StopsHistogram after;
+};
+ToneGraph toneGraph(const StopsHistogram& before, const ColorEdit& edit, int curvePoints = 241);
 
 // The picture with the edit applied, in the same format, with alpha as it was. Colours that leave the range of an
 // integer format are fitted as gamutMap says, then clipped in linear light. A stop request gives up between rows and returns an empty buffer.

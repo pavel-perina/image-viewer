@@ -3,6 +3,7 @@
 #include "core/color/oklab.h"
 #include "core/color/white_balance.h"
 #include "ui/tools/adjust/color_table_list.h"
+#include "ui/tools/adjust/tone_graph_view.h"
 #include "ui/settings/preferences.h"
 #include "kit/controls/slider_scale.h"
 
@@ -1606,7 +1607,7 @@ struct AdjustFixture {
                                    {QStringLiteral("active"), true},
                                    {QStringLiteral("fullScreen"), false}});
         view.setResizeMode(QQuickView::SizeRootObjectToView);
-        view.resize(900, 1400);  // the whole panel in view, every section open
+        view.resize(900, 1600);  // the whole panel in view, every section open
         view.loadFromModule("ImageViewer", "ViewerPage");
         view.show();
         page = view.rootObject();
@@ -1727,6 +1728,40 @@ TEST(Adjust, ASectionsBoxShowsWhetherItChangesThePicture) {
     f.click(box);
     f.click(box);
     EXPECT_TRUE(ticked()) << "the box follows the section after clicks too";
+}
+
+// Why: the graph must draw the curve where the edit takes each tone, on axes in stops. Input:
+// the graph of +1 EV on tones of middle gray, drawn 240 by 110. The truth: the curve bright at
+// -4 EV in, -3 out, and nothing bright where the unchanged tone would be; the tones before
+// drawn at the bottom near middle gray.
+TEST(ToneGraphView, DrawsTheCurveWhereTheEditTakesEachTone) {
+    iv::StopsHistogram tones;
+    tones.counts[static_cast<std::size_t>((std::log2(0.18) - iv::StopsHistogram::kLowStops) /
+                                          (iv::StopsHistogram::kHighStops - iv::StopsHistogram::kLowStops) * iv::StopsHistogram::kBins)] = 500;
+    iv::ColorEdit edit;
+    edit.exposure = 1;
+    const auto graph = std::make_shared<const iv::ToneGraph>(iv::toneGraph(tones, edit));
+    QQuickWindow window;
+    window.resize(240, 110);
+    auto* view = new iv::ToneGraphView(window.contentItem());
+    view->setSize(QSizeF(240, 110));
+    view->setGraph(QVariant::fromValue(graph));
+    window.show();
+    waitUntil([] { return false; }, 150);
+    const QImage image = window.grabWindow();
+    ASSERT_FALSE(image.isNull());
+    const auto brightest = [&](double x, double y) {
+        int most = 0;
+        for (int dy = -2; dy <= 2; ++dy) {
+            for (int dx = -1; dx <= 1; ++dx) {
+                most = std::max(most, qGray(image.pixel(static_cast<int>(x) + dx, static_cast<int>(y) + dy)));
+            }
+        }
+        return most;
+    };
+    EXPECT_GT(brightest(view->xOf(-4), view->yOf(-3)), 180);
+    EXPECT_LT(brightest(view->xOf(-4), view->yOf(-4.5)), 120);
+    EXPECT_GT(qGray(image.pixel(static_cast<int>(view->xOf(std::log2(0.18))), 108)), 40) << "the tones before";
 }
 
 // Why: a slider should make about the same change for the same distance everywhere: the
@@ -1870,6 +1905,42 @@ TEST(Adjust, ToneIsPreviewedShownToLevelsAndApplied) {
     f.image->probe(QPointF(5, 5));
     ASSERT_TRUE(probed.wait());
     EXPECT_GT(probed.first().first().toMap().value(QStringLiteral("color")).value<QColor>().green(), 150);
+}
+
+// Why: the graph of tone must follow the sliders at once, as they are dragged, without reading
+// the picture again, and the tones it starts from must be the picture's. Input: a TIFF of middle
+// gray; Adjust opened; +1 EV of exposure; Adjust closed. The truth: the tones before at -2.47
+// EV; after +1 EV, at once, the curve a stop up and the tones after a stop higher, the tones
+// before the same measurement; no graph once Adjust is closed.
+TEST(Adjust, TheToneGraphFollowsExposureAndToneAtOnce) {
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("gray.tif"));
+    iv::test::writeTiff(QFileInfo(path).filesystemFilePath(),
+                        {{.width = 40, .height = 30, .pixel = [](int, int) { return Rgb{118, 118, 118}; }}});
+    AdjustFixture f(path);
+    ASSERT_TRUE(settled(f.image));
+    const auto graphOf = [&] { return f.image->toneGraph().value<std::shared_ptr<const iv::ToneGraph>>(); };
+    EXPECT_FALSE(graphOf()) << "only while adjusting";
+    QMetaObject::invokeMethod(f.page, "startAdjust");
+    ASSERT_TRUE(waitUntil([&] { return bool(graphOf()); }));
+    const auto peak = [](const iv::StopsHistogram& tones) {
+        const auto at = std::max_element(tones.counts.begin(), tones.counts.end()) - tones.counts.begin();
+        return iv::StopsHistogram::stopsAt(static_cast<double>(at) + 0.5);
+    };
+    EXPECT_NEAR(peak(graphOf()->before), std::log2(0.18), 0.1);
+    EXPECT_EQ(graphOf()->after, graphOf()->before);
+    QQuickItem* view = f.named("toneGraph");
+    ASSERT_NE(view, nullptr);
+    EXPECT_EQ(view->property("graph").value<std::shared_ptr<const iv::ToneGraph>>(), graphOf());
+
+    const iv::StopsHistogram before = graphOf()->before;
+    f.panel->setProperty("exposure", 1);
+    EXPECT_NEAR(peak(graphOf()->after), std::log2(0.18) + 1, 0.1) << "at once, not after a measurement";
+    EXPECT_EQ(graphOf()->before, before);
+    EXPECT_NEAR(graphOf()->curve.front(), iv::ToneGraph::kGraphLowStops + 1, 1e-6);
+
+    QMetaObject::invokeMethod(f.page, "cancelAdjust");
+    ASSERT_TRUE(waitUntil([&] { return !graphOf(); }));
 }
 
 // Why: Pick gray is how most people will set white balance: click something neutral, or drag
