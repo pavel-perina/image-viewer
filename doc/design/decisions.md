@@ -1181,7 +1181,11 @@ Left out for now:
   black and white, gamma, and the output range, which can lift black to gray); a lightness curve
   and a chroma gain in Oklab; a colour cube; then encoding back.
 * The panel is in sections stacked in the order the stages run, so that reading order is
-  processing order: White balance and exposure, Tone, Levels, Colour in Oklab, Colour table. No tabs,
+  processing order: White balance, Exposure and tone, Levels, Colour in Oklab, Colour table. Exposure
+  is applied with white balance, in one matrix, but set in the section of tone (2026-12-04): the
+  graph there shows exposure and tone as one curve, it is light rather than colour, and a gray
+  picture then has the whole section of white balance unavailable rather than one live slider
+  among greyed ones; switching the section off or resetting it takes exposure with tone. No tabs,
   which would hide the order. Each section's caption is a `PaneHeader`, as the browser's panes
   have, through `ToolSection`: a click folds it; an arrow resets that section alone, and is
   enabled only while the section is in use (a mark in the accent beside it said the same thing

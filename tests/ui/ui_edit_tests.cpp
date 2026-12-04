@@ -1332,11 +1332,12 @@ TEST(Adjust, AGrayPictureTakesExposureToneAndLevelsOnly) {
     QMetaObject::invokeMethod(page, "startAdjust");
     EXPECT_FALSE(saturation->isEnabled());
     EXPECT_FALSE(load->isEnabled());
-    // White balance does not apply, exposure does: its section stays, with temperature, tint
-    // and Pick gray disabled.
+    // White balance does not apply, its whole section is unavailable; exposure, in the section
+    // of tone, does.
     QQuickItem* white = page->findChild<QQuickItem*>(QStringLiteral("adjustWhiteHeader"));
+    QQuickItem* tone = page->findChild<QQuickItem*>(QStringLiteral("adjustToneHeader"));
     ASSERT_NE(white, nullptr);
-    EXPECT_TRUE(white->isEnabled());
+    ASSERT_NE(tone, nullptr);
     EXPECT_FALSE(page->findChild<QQuickItem*>(QStringLiteral("adjustTemperature"))->isEnabled());
     EXPECT_FALSE(page->findChild<QQuickItem*>(QStringLiteral("adjustPickGray"))->isEnabled());
     EXPECT_TRUE(page->findChild<QQuickItem*>(QStringLiteral("adjustExposure"))->isEnabled());
@@ -1346,9 +1347,11 @@ TEST(Adjust, AGrayPictureTakesExposureToneAndLevelsOnly) {
     EXPECT_FALSE(image->colorPreviewWhite()) << "and white balance";
     EXPECT_FALSE(panel->property("changes").toBool());
     EXPECT_FALSE(findNamed(white, QStringLiteral("paneHeaderSwitch"))->isEnabled()) << "nothing to leave out";
+    EXPECT_FALSE(findNamed(tone, QStringLiteral("paneHeaderSwitch"))->isEnabled());
     panel->setProperty("exposure", 1);
     EXPECT_TRUE(panel->property("changes").toBool());
-    EXPECT_TRUE(findNamed(white, QStringLiteral("paneHeaderSwitch"))->isEnabled());
+    EXPECT_FALSE(findNamed(white, QStringLiteral("paneHeaderSwitch"))->isEnabled()) << "still nothing";
+    EXPECT_TRUE(findNamed(tone, QStringLiteral("paneHeaderSwitch"))->isEnabled());
     ASSERT_TRUE(image->colorPreviewWhite());
     EXPECT_FLOAT_EQ(image->colorPreviewWhiteMatrix()(0, 0), 2) << "a stop, and no white balance";
     EXPECT_NEAR(image->colorPreviewWhiteMatrix()(0, 1), 0, 1e-6);
@@ -1889,7 +1892,8 @@ TEST(Adjust, ExposureIsAppliedAsPreviewedAndMovesTheLevelsHistogram) {
     f.panel->setProperty("exposure", 2);
     ASSERT_TRUE(f.image->colorPreviewWhite());
     EXPECT_NEAR(f.image->colorPreviewWhiteMatrix()(0, 0), 4, 1e-5);
-    EXPECT_TRUE(f.named("adjustWhiteHeader")->property("inUse").toBool());
+    EXPECT_TRUE(f.named("adjustToneHeader")->property("inUse").toBool()) << "exposure is set with tone";
+    EXPECT_FALSE(f.named("adjustWhiteHeader")->property("inUse").toBool());
     ASSERT_TRUE(waitUntil([&] { return levelsOf(levels->property("histogram")) != histogramOf(*f.image); }));
     const auto exposed = levelsOf(levels->property("histogram"));
     ASSERT_TRUE(exposed);

@@ -176,12 +176,13 @@ in %). This step adds exposure; step 5 replaces the rest of the tone controls.
 
 ```
 +- Adjust Colours ----------------------------------------+
-| [x] White balance and exposure                     (<-) |
+| [x] White balance                                  (<-) |
 |       Temperature        -------o--------    6500 K     |
 |       Tint               -------o--------       0       |
 |       Pick gray  [5 px v]                               |
+| [x] Exposure and tone                              (<-) |
+|       (graph of the curve over the tones)               |
 |       Exposure           -------o--------   +0.00 EV    |
-| [x] Tone                                           (<-) |
 |       Contrast           -------o--------       0       |
 |       Whites             -------o--------   +0.00 EV    |
 |       Highlights         -------o--------   +0.00 EV    |
