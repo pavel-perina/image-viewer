@@ -214,9 +214,9 @@ TEST(Tone, TheNormDecidesWhetherASaturatedBlueIsAShadow) {
 
 namespace {
 
-std::uint64_t totalOf(const StopsHistogram& histogram) {
-    std::uint64_t total = 0;
-    for (const std::uint64_t n : histogram.counts) {
+double totalOf(const StopsHistogram& histogram) {
+    double total = 0;
+    for (const double n : histogram.counts) {
         total += n;
     }
     return total;
@@ -246,8 +246,8 @@ TEST(ToneGraph, CountsTonesInStopsAsToneReadsThem) {
     p[4] = p[5] = p[6] = 0;
     p[7] = 1;
     const StopsHistogram tones = stopsHistogramOf(std::array{image}, ColorEdit{});
-    EXPECT_EQ(tones.counts[static_cast<std::size_t>(binOfStops(std::log2(0.18)))], 1u);
-    EXPECT_EQ(tones.counts[0], 1u);
+    EXPECT_DOUBLE_EQ(tones.counts[static_cast<std::size_t>(binOfStops(std::log2(0.18)))], 1);
+    EXPECT_DOUBLE_EQ(tones.counts[0], 1);
 
     const ImageBuffer blue = floatPixel({0, 0, 0.3});
     EXPECT_EQ(peakOf(stopsHistogramOf(std::array{blue}, ColorEdit{})), binOfStops(std::log2(0.3)));
@@ -266,12 +266,12 @@ TEST(ToneGraph, MovesTonesAlongACurveKeepingTheTotal) {
         before.counts[static_cast<std::size_t>(bin)] = 100 + bin;
     }
     const StopsHistogram shifted = remapped(before, [](double s) { return s + 1; });
-    EXPECT_EQ(totalOf(shifted), totalOf(before));
+    EXPECT_NEAR(totalOf(shifted), totalOf(before), 1e-6);
     EXPECT_NEAR(peakOf(shifted), peakOf(before) + 20, 1);
     const StopsHistogram stretched = remapped(before, [](double s) { return -3 + 2 * (s + 3); });
-    EXPECT_EQ(totalOf(stretched), totalOf(before));
+    EXPECT_NEAR(totalOf(stretched), totalOf(before), 1e-6);
     for (int bin = binOfStops(-5) + 1; bin < binOfStops(-1) - 1; ++bin) {
-        EXPECT_GT(stretched.counts[static_cast<std::size_t>(bin)], 0u) << bin;
+        EXPECT_GT(stretched.counts[static_cast<std::size_t>(bin)], 0) << bin;
     }
 }
 
@@ -297,4 +297,21 @@ TEST(ToneGraph, ShowsExposureAndToneTogether) {
     const ToneGraph graph = toneGraph(before, toned, 241);
     const double applied = linearOf(applyColor(floatPixel({std::exp2(-3.0), std::exp2(-3.0), std::exp2(-3.0)}), toned))[0];
     EXPECT_NEAR(graph.curve[140], std::log2(applied), 1e-3) << "-3 EV is point 140 of 241 from -10 to 2";
+}
+
+// Why: in the shadows, neighbouring 8-bit values lie further apart than a bin, and counting
+// each at one point drew the graph as a comb with empty bins between the values. Input: an 8-bit
+// gray ramp of every value from 0 to 255. The truth: no empty bin from -12 EV (value 1) to white,
+// and every pixel counted.
+TEST(ToneGraph, EightBitShadowsLeaveNoEmptyBins) {
+    const ImageBuffer ramp = ImageBuffer::create({256, 1}, PixelFormat::Gray8);
+    auto* p = reinterpret_cast<std::uint8_t*>(ramp.row(0));
+    for (int x = 0; x < 256; ++x) {
+        p[x] = static_cast<std::uint8_t>(x);
+    }
+    const StopsHistogram tones = stopsHistogramOf(std::array{ramp}, ColorEdit{});
+    EXPECT_NEAR(totalOf(tones), 256, 1e-6);
+    for (int bin = binOfStops(-12); bin < binOfStops(0); ++bin) {
+        EXPECT_GT(tones.counts[static_cast<std::size_t>(bin)], 0) << StopsHistogram::stopsAt(bin) << " EV";
+    }
 }

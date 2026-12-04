@@ -1764,6 +1764,27 @@ TEST(ToneGraphView, DrawsTheCurveWhereTheEditTakesEachTone) {
     EXPECT_GT(qGray(image.pixel(static_cast<int>(view->xOf(std::log2(0.18))), 108)), 40) << "the tones before";
 }
 
+// Why: the graph is wider than its bins, and putting each bin in one column left every few
+// columns empty, so even tones looked like a comb. Input: the same count in every bin, drawn 280
+// wide. The truth: every column from -10 to +2 EV has its bar at the bottom.
+TEST(ToneGraphView, EvenTonesLeaveNoEmptyColumns) {
+    iv::StopsHistogram tones;
+    std::fill(tones.counts.begin(), tones.counts.end(), 100);
+    const auto graph = std::make_shared<const iv::ToneGraph>(iv::toneGraph(tones, iv::ColorEdit{}));
+    QQuickWindow window;
+    window.resize(280, 110);
+    auto* view = new iv::ToneGraphView(window.contentItem());
+    view->setSize(QSizeF(280, 110));
+    view->setGraph(QVariant::fromValue(graph));
+    window.show();
+    waitUntil([] { return false; }, 150);
+    const QImage image = window.grabWindow();
+    ASSERT_FALSE(image.isNull());
+    for (int x = 1; x < 279; ++x) {
+        EXPECT_GT(qGray(image.pixel(x, 105)), 40) << x;
+    }
+}
+
 // Why: a slider should make about the same change for the same distance everywhere: the
 // temperature evenly in mireds, so the warm end, where most corrections are, is not squeezed,
 // and an exponent evenly either side of 1. Input: the scales' ends, middles and values beyond

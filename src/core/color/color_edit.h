@@ -165,12 +165,13 @@ std::optional<Matrix3> linearStage(const ColorEdit& edit, bool gray);
 
 // How many pixels have each tone, in stops below white of the norm Tone reads them by, in bins of
 // a twentieth of a stop from kLowStops to kHighStops: what the graph of Tone draws behind its
-// curve. Darker tones and black count in the first bin, brighter ones in the last.
+// curve. Darker tones and black count in the first bin, brighter ones in the last. Counts are
+// fractions, as a pixel is spread over the tones it stands for.
 struct StopsHistogram {
     static constexpr double kLowStops = -14;
     static constexpr double kHighStops = 4;
     static constexpr int kBins = 360;
-    std::vector<std::uint64_t> counts = std::vector<std::uint64_t>(kBins, 0);
+    std::vector<double> counts = std::vector<double>(kBins, 0);
 
     static double stopsAt(double bin) { return kLowStops + (kHighStops - kLowStops) * bin / kBins; }
     bool operator==(const StopsHistogram&) const = default;

@@ -1304,7 +1304,11 @@ Left out for now:
   Tone's norm after white balance, in a work group of its own, only when the picture, its white
   balance or the norm changes; the tones after are moved along the curve, exact for the norm,
   so the graph follows a dragged slider at once. Its colours are fixed grays on a dark field,
-  as `HistogramView`'s are, not the theme's.
+  as `HistogramView`'s are, not the theme's. A stored value stands for all within half a step
+  of it, so each pixel of 8- or 16-bit data is spread over the tones it stands for, and counts
+  are fractions: in the shadows, 8-bit steps are wider than a bin (below about -4 EV), and
+  whole counts at one point drew a comb. The graph shares each bin among the columns it covers,
+  as its bins and its pixels are not the same width.
 * In the preview, the gains are a row of the lookup image of 4096 samples, a 170th of a stop
   each; 256, as the curves have, drew the bends at white visibly off what applying gives.
 * The Oklab lightness curve stays in `ColorEdit`, unused by the panel, for a curve on lightness

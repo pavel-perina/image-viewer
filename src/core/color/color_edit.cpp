@@ -708,39 +708,82 @@ ToneGains toneGains(const ToneZones& zones, int samples) {
     return result;
 }
 
+namespace {
+
+double binOfStops(double stops) {
+    return (stops - StopsHistogram::kLowStops) / (StopsHistogram::kHighStops - StopsHistogram::kLowStops) * StopsHistogram::kBins;
+}
+
+// Adds count spread evenly from one place to another in bins, clamped to the table; a span
+// narrower than a millionth of a bin goes whole into its bin.
+void spreadOver(std::vector<double>& spread, double from, double to, double count) {
+    from = std::clamp(from, 0.0, double(StopsHistogram::kBins));
+    to = std::clamp(to, 0.0, double(StopsHistogram::kBins));
+    if (to - from < 1e-6) {
+        spread[static_cast<std::size_t>(std::min(from, StopsHistogram::kBins - 1.0))] += count;
+        return;
+    }
+    for (auto bin = static_cast<int>(from); bin < StopsHistogram::kBins && bin < to; ++bin) {
+        const double overlap = std::min(to, bin + 1.0) - std::max(from, double(bin));
+        spread[static_cast<std::size_t>(bin)] += count * overlap / (to - from);
+    }
+}
+
+// Half the step between neighbouring sample values, as read from 0 to 1; none for floats.
+float halfStepOf(PixelFormat format) {
+    switch (format) {
+    case PixelFormat::Bgrx8:
+    case PixelFormat::Gray8:
+        return 0.5F / 255;
+    case PixelFormat::Rgba16:
+    case PixelFormat::Gray16:
+        return 0.5F / 65535;
+    default:
+        return 0;
+    }
+}
+
+}  // namespace
+
 StopsHistogram stopsHistogramOf(std::span<const ImageBuffer> tiles, const ColorEdit& edit) {
-    StopsHistogram histogram;
     ColorEdit balance;
     balance.whiteBalance = edit.whiteBalance;
     balance.workingSpace = edit.workingSpace;
     const std::array<double, 3> luminance{edit.workingSpace.m[3], edit.workingSpace.m[4], edit.workingSpace.m[5]};
-    const auto add = [&](double norm) {
-        const double bin = norm > 0 ? (std::log2(norm) - StopsHistogram::kLowStops) / (StopsHistogram::kHighStops - StopsHistogram::kLowStops) *
-                                          StopsHistogram::kBins
-                                    : 0;
-        ++histogram.counts[static_cast<std::size_t>(std::clamp(bin, 0.0, StopsHistogram::kBins - 1.0))];
+    StopsHistogram histogram;
+    // A stored value stands for every value within half a step of it, so a pixel is spread over
+    // the tones its lowest and highest stand for: in the shadows, the steps of 8-bit samples are
+    // wider than a bin, and counting each at one point would leave every other bin empty.
+    const auto add = [&](double low, double high) {
+        const auto at = [](double norm) { return norm > 0 ? binOfStops(std::log2(norm)) : 0.0; };
+        spreadOver(histogram.counts, at(std::min(low, high)), at(std::max(low, high)), 1);
     };
     std::vector<float> samples;
     for (const ImageBuffer& tile : tiles) {
         const bool gray = isGray(tile.format());
         const std::optional<Matrix3> matrix = linearStage(balance, gray);
         const int channels = channelsOf(tile.format());
+        const float half = halfStepOf(tile.format());
+        const auto decoded = [](float sample) { return srgbDecode(std::max(sample, 0.0F)); };
+        const auto norm = [&](const float* p, float offset) {
+            std::array<double, 3> rgb{decoded(p[0] + offset), decoded(p[1] + offset), decoded(p[2] + offset)};
+            if (matrix) {
+                rgb = *matrix * rgb;
+            }
+            return edit.toneNorm == ToneNorm::Luminance ? luminance[0] * rgb[0] + luminance[1] * rgb[1] + luminance[2] * rgb[2]
+                                                        : std::max({rgb[0], rgb[1], rgb[2]});
+        };
         samples.resize(static_cast<std::size_t>(tile.width()) * static_cast<std::size_t>(channels));
         for (int y = 0; y < tile.height(); ++y) {
             readRow(tile, y, samples.data());
             if (gray) {
                 for (const float sample : samples) {
-                    add(srgbDecode(sample));
+                    add(decoded(sample - half), decoded(sample + half));
                 }
                 continue;
             }
             for (std::size_t i = 0; i < samples.size(); i += 3) {
-                std::array<double, 3> rgb{srgbDecode(samples[i]), srgbDecode(samples[i + 1]), srgbDecode(samples[i + 2])};
-                if (matrix) {
-                    rgb = *matrix * rgb;
-                }
-                add(edit.toneNorm == ToneNorm::Luminance ? luminance[0] * rgb[0] + luminance[1] * rgb[1] + luminance[2] * rgb[2]
-                                                         : std::max({rgb[0], rgb[1], rgb[2]}));
+                add(norm(&samples[i], -half), norm(&samples[i], half));
             }
         }
     }
@@ -749,33 +792,12 @@ StopsHistogram stopsHistogramOf(std::span<const ImageBuffer> tiles, const ColorE
 
 StopsHistogram remapped(const StopsHistogram& histogram, const std::function<double(double)>& stops) {
     StopsHistogram result;
-    std::vector<double> spread(StopsHistogram::kBins, 0);
-    const auto binOf = [](double s) {
-        return (s - StopsHistogram::kLowStops) / (StopsHistogram::kHighStops - StopsHistogram::kLowStops) * StopsHistogram::kBins;
-    };
+    std::fill(result.counts.begin(), result.counts.end(), 0.0);
     for (int i = 0; i < StopsHistogram::kBins; ++i) {
-        const auto count = static_cast<double>(histogram.counts[static_cast<std::size_t>(i)]);
-        if (count == 0) {
-            continue;
+        const double count = histogram.counts[static_cast<std::size_t>(i)];
+        if (count > 0) {
+            spreadOver(result.counts, binOfStops(stops(StopsHistogram::stopsAt(i))), binOfStops(stops(StopsHistogram::stopsAt(i + 1))), count);
         }
-        const double from = std::clamp(binOf(stops(StopsHistogram::stopsAt(i))), 0.0, double(StopsHistogram::kBins));
-        const double to = std::clamp(binOf(stops(StopsHistogram::stopsAt(i + 1))), 0.0, double(StopsHistogram::kBins));
-        if (to - from < 1e-9) {
-            spread[static_cast<std::size_t>(std::min(from, StopsHistogram::kBins - 1.0))] += count;
-            continue;
-        }
-        for (auto bin = static_cast<int>(from); bin < StopsHistogram::kBins && bin < to; ++bin) {
-            const double overlap = std::min(to, bin + 1.0) - std::max(from, double(bin));
-            spread[static_cast<std::size_t>(bin)] += count * overlap / (to - from);
-        }
-    }
-    // Rounded so that the total is kept: what each bin leaves is carried to the next.
-    double carried = 0;
-    for (int i = 0; i < StopsHistogram::kBins; ++i) {
-        const double value = spread[static_cast<std::size_t>(i)] + carried;
-        const double whole = std::floor(value + 0.5);
-        result.counts[static_cast<std::size_t>(i)] = static_cast<std::uint64_t>(std::max(whole, 0.0));
-        carried = value - whole;
     }
     return result;
 }

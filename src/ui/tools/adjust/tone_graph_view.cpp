@@ -75,16 +75,23 @@ void ToneGraphView::paint(QPainter* painter) {
         return;
     }
 
-    // Both sets of tones, one column a pixel wide, scaled together; the first bin, which holds
-    // black and all below the table, and the last do not set the height, as a clipped end would
-    // flatten the rest.
+    // Both sets of tones, one column a pixel wide, scaled together. Each bin is shared among the
+    // columns it covers by how much of it each covers, so bins narrower or wider than a pixel
+    // leave no empty columns. The first bin, which holds black and all below the table, and the
+    // last are left out, as a clipped end would flatten the rest.
     const int columns = std::max(1, static_cast<int>(w));
     const auto toColumns = [&](const StopsHistogram& tones) {
         std::vector<double> sums(static_cast<std::size_t>(columns), 0);
         for (int bin = 1; bin < StopsHistogram::kBins - 1; ++bin) {
-            const double x = xOf(StopsHistogram::stopsAt(bin + 0.5));
-            if (x >= 0 && x < columns) {
-                sums[static_cast<std::size_t>(x)] += static_cast<double>(tones.counts[static_cast<std::size_t>(bin)]);
+            const double count = tones.counts[static_cast<std::size_t>(bin)];
+            const double from = xOf(StopsHistogram::stopsAt(bin));
+            const double to = xOf(StopsHistogram::stopsAt(bin + 1));
+            if (count == 0 || to <= 0 || from >= columns) {
+                continue;
+            }
+            for (auto x = static_cast<int>(std::max(from, 0.0)); x < columns && x < to; ++x) {
+                const double overlap = std::min(to, x + 1.0) - std::max(from, double(x));
+                sums[static_cast<std::size_t>(x)] += count * overlap / (to - from);
             }
         }
         return sums;
