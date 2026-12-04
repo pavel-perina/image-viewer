@@ -1171,10 +1171,14 @@ Left out for now:
   processing order: White balance and exposure, Levels, Lightness and colour in Oklab, Colour table. No tabs,
   which would hide the order. Each section's caption is a `PaneHeader`, as the browser's panes
   have, through `ToolSection`: a click folds it; an arrow resets that section alone, and is
-  enabled only while the section is in use, so it shows that also when folded (a mark in the
-  accent beside it said the same thing twice and drew the eye); and a box switches it off while keeping its
-  values, to see whether it helps; its controls then show their values greyed, rather than
-  folding away, as they are what is being compared. A section switched off gives the values that
+  enabled only while the section is in use (a mark in the accent beside it said the same thing
+  twice and drew the eye); and a box shows the section's state, so that the column of boxes
+  tells at a glance which sections change the picture, also folded: ticked while it does, empty
+  and greyed at its defaults, where there is nothing to leave out, and empty but enabled once
+  unticked, which switches it off while keeping its values, to see whether it helps. Its
+  controls then show their values greyed, rather than folding away, as they are what is being
+  compared. A section back at its defaults, by its reset, is on again, so that the next change
+  shows; at first every box was ticked, at defaults too, and said nothing. A section switched off gives the values that
   change nothing, in the preview and in what Apply applies. Which sections are folded is
   remembered as tool state, not a preference; switching off is not, as it is a way of comparing.
   The caption stands on a band in the colours of a card, raised a little from the panel, so that

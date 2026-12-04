@@ -3,9 +3,9 @@
 Three steps, each usable on its own: the panel in collapsible sections with nothing new, then
 white balance as the first section, then a strength and an export for the colour table. Steps 1
 and 2 are built, as described in `decisions.md` under Colour adjustment, and the strength of
-step 3; its export is proposed. Exposure (step 4) and the histogram under Levels (step 6) are
-built; the rest of steps 4 to 9 is proposed: exposure, tone in stops as photo
-editors set it, histograms that follow the edit, a curve in place of Levels, local tone, and
+step 3; its export is proposed. Step 4, exposure and boxes that show a section's state, is
+built, and of step 6 the histogram under Levels. Proposed are tone in stops as photo editors set
+it, the rest of the histograms that follow the edit, a curve in place of Levels, local tone, and
 masks with a second set of adjustments.
 Where the build differs from what follows:
 
@@ -16,7 +16,8 @@ Where the build differs from what follows:
   the picture's RGB, not in Oklab, which assumes sRGB.
 * The patch is outlined once picked and while dragging, not under the hovering mouse.
 * The colour table's Clear is the section's Reset.
-* In use is shown by the section's reset arrow being enabled, not by a mark in the accent.
+* In use is shown by the section's reset arrow being enabled, not by a mark in the accent, and
+  since step 4 by its box too.
 
 ## 1. The panel in sections
 

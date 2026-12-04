@@ -1336,7 +1336,6 @@ TEST(Adjust, AGrayPictureTakesExposureLevelsAndLightnessOnly) {
     QQuickItem* white = page->findChild<QQuickItem*>(QStringLiteral("adjustWhiteHeader"));
     ASSERT_NE(white, nullptr);
     EXPECT_TRUE(white->isEnabled());
-    EXPECT_TRUE(findNamed(white, QStringLiteral("paneHeaderSwitch"))->isEnabled());
     EXPECT_FALSE(page->findChild<QQuickItem*>(QStringLiteral("adjustTemperature"))->isEnabled());
     EXPECT_FALSE(page->findChild<QQuickItem*>(QStringLiteral("adjustPickGray"))->isEnabled());
     EXPECT_TRUE(page->findChild<QQuickItem*>(QStringLiteral("adjustExposure"))->isEnabled());
@@ -1345,8 +1344,10 @@ TEST(Adjust, AGrayPictureTakesExposureLevelsAndLightnessOnly) {
     EXPECT_DOUBLE_EQ(image->colorPreviewChroma(), 1) << "the preview leaves chroma alone";
     EXPECT_FALSE(image->colorPreviewWhite()) << "and white balance";
     EXPECT_FALSE(panel->property("changes").toBool());
+    EXPECT_FALSE(findNamed(white, QStringLiteral("paneHeaderSwitch"))->isEnabled()) << "nothing to leave out";
     panel->setProperty("exposure", 1);
     EXPECT_TRUE(panel->property("changes").toBool());
+    EXPECT_TRUE(findNamed(white, QStringLiteral("paneHeaderSwitch"))->isEnabled());
     ASSERT_TRUE(image->colorPreviewWhite());
     EXPECT_FLOAT_EQ(image->colorPreviewWhiteMatrix()(0, 0), 2) << "a stop, and no white balance";
     EXPECT_NEAR(image->colorPreviewWhiteMatrix()(0, 1), 0, 1e-6);
@@ -1681,6 +1682,51 @@ TEST(Adjust, SectionsShowWhatIsInUseResetAloneAndSwitchOff) {
     AdjustFixture again(dir.path(), true);
     EXPECT_TRUE(again.named("adjustOklabHeader")->property("collapsed").toBool());
     EXPECT_FALSE(again.named("adjustLevelsHeader")->property("collapsed").toBool());
+}
+
+// Why: the column of section boxes shows at a glance which sections change the picture, also
+// folded: ticked while one does, empty and greyed at its defaults, empty but enabled while left
+// out with its values kept. Input: the Oklab section at its defaults; saturation changed; the
+// box clicked off; the section reset while off; saturation changed again. The truth: greyed
+// and empty, then ticked, then empty and enabled with the value kept and left out of the
+// preview, then greyed and on again after the reset, so the next change is ticked and shows.
+TEST(Adjust, ASectionsBoxShowsWhetherItChangesThePicture) {
+    QTemporaryDir dir;
+    writeTiltedJpeg(dir);
+    AdjustFixture f(dir.path());
+    ASSERT_TRUE(settled(f.image));
+    QMetaObject::invokeMethod(f.page, "startAdjust");
+    waitUntil([] { return false; }, 300);  // the panel slides in
+    QQuickItem* box = f.in("adjustOklabHeader", "paneHeaderSwitch");
+    ASSERT_NE(box, nullptr);
+    const auto ticked = [&] { return box->property("checked").toBool(); };
+    EXPECT_FALSE(ticked());
+    EXPECT_FALSE(box->isEnabled()) << "at its defaults";
+
+    f.panel->setProperty("saturation", 50);
+    EXPECT_TRUE(ticked());
+    EXPECT_TRUE(box->isEnabled());
+
+    f.click(box);
+    EXPECT_FALSE(ticked());
+    EXPECT_TRUE(box->isEnabled()) << "left out, not at its defaults";
+    EXPECT_FALSE(f.panel->property("oklabOn").toBool());
+    EXPECT_DOUBLE_EQ(f.image->colorPreviewChroma(), 1);
+    EXPECT_DOUBLE_EQ(f.panel->property("saturation").toDouble(), 50);
+
+    f.click(f.in("adjustOklabHeader", "paneHeaderReset"));
+    EXPECT_FALSE(ticked());
+    EXPECT_FALSE(box->isEnabled());
+    EXPECT_TRUE(f.panel->property("oklabOn").toBool()) << "on again, for the next change";
+    EXPECT_TRUE(f.named("adjustSaturation")->isEnabled());
+
+    f.panel->setProperty("saturation", 150);
+    EXPECT_TRUE(ticked());
+    EXPECT_DOUBLE_EQ(f.image->colorPreviewChroma(), 1.5);
+
+    f.click(box);
+    f.click(box);
+    EXPECT_TRUE(ticked()) << "the box follows the section after clicks too";
 }
 
 // Why: a slider should make about the same change for the same distance everywhere: the
