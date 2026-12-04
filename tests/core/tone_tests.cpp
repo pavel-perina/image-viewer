@@ -105,6 +105,26 @@ TEST(Tone, MidtonesRaiseMiddleGrayByAStopAndTheEndsMuchLess) {
 // clipped. Input: gray float patches at 0.375 and 0.75 raised by +2 EV to 1.5 and 3.0, then
 // Whites at -2 EV, and Highlights at -2 EV alone. The truth: with Whites both under white and
 // still in order; Highlights, fading out by white, lowers each less than Whites does.
+// Why: each slider should move its own tones and leave its neighbours' mostly alone, or two
+// sliders do one job and neither can be set apart. Input: each zone at +2 EV, and where it
+// takes a tone in the middle of a neighbour. The truth, in stops moved: Whites at the centre of
+// Highlights (-1.25 EV) under 0.25; Highlights at +1.5 EV, what Whites pulls back, under 0.5;
+// Shadows at 0.3 % of white (-8.4 EV), Blacks' tones, under 0.25; Highlights at the centre of
+// Shadows and Shadows at white barely, under 0.05; and each zone moves its own centre by 1.9 or
+// more.
+TEST(Tone, EachZoneLeavesItsNeighboursTonesMostlyAlone) {
+    const auto moved = [](const ToneZones& zones, double stops) { return std::log2(toneGains(zones)(std::exp2(stops))); };
+    EXPECT_LT(moved({.whites = 2}, -1.25), 0.25);
+    EXPECT_LT(moved({.highlights = 2}, 1.5), 0.5);
+    EXPECT_LT(moved({.shadows = 2}, std::log2(0.003)), 0.25);
+    EXPECT_LT(moved({.highlights = 2}, -5), 0.05);
+    EXPECT_LT(moved({.shadows = 2}, 0), 0.05);
+    EXPECT_GE(moved({.whites = 2}, 2), 1.9);
+    EXPECT_GE(moved({.highlights = 2}, -1.25), 1.9);
+    EXPECT_GE(moved({.midtones = 2}, -2.5), 1.9);
+    EXPECT_GE(moved({.shadows = 2}, -5), 1.9);
+}
+
 TEST(Tone, WhitesBringWhatExposurePushedPastWhiteBackUnderIt) {
     const auto through = [](const ToneZones& zones, double value) {
         ColorEdit edit = toneEdit(zones);

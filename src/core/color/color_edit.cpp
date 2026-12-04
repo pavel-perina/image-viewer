@@ -663,12 +663,20 @@ ToneGains toneGains(const ToneZones& zones, int samples) {
     if (zones.isIdentity() || samples < 2) {
         return {};
     }
-    // Where each zone acts, in stops below white: smooth and wide enough that no slider alone
-    // turns the curve back; what several together might turn back is held rising below.
-    const auto shadows = [](double x) { return 0.5 * (1 - std::tanh((x + 4.5) / 1.2)); };
-    const auto midtones = [](double x) { return std::exp(-0.5 * std::pow((x + 2.5) / 1.5, 2)); };
-    const auto highlights = [](double x) { return std::exp(-0.5 * std::pow((x + 1) / 1.3, 2)); };
-    const auto whites = [](double x) { return 0.5 * (1 + std::tanh((x + 0.5) / 1.2)); };
+    // Where each zone acts, in stops below white. A zone that moves its tones 2 EV while its
+    // neighbours stay must be wide enough not to turn the curve back: a bell's steepest slope is
+    // 0.61 of its height over its width, so at 2 EV the width is at least 1.3 EV. Within that,
+    // the zones are kept apart: Whites from white up, Highlights about -1.25 EV, Midtones about
+    // middle gray, Shadows about -5 EV and gone before the darkest tones, which are Blacks'.
+    // What several together might turn back is held rising below.
+    const auto bell = [](double x, double centre, double below, double above) {
+        const double d = (x - centre) / (x < centre ? below : above);
+        return std::exp(-0.5 * d * d);
+    };
+    const auto shadows = [&](double x) { return bell(x, -5, 1.5, 1.3); };
+    const auto midtones = [&](double x) { return bell(x, -2.5, 1.3, 1.3); };
+    const auto highlights = [&](double x) { return bell(x, -1.25, 1.3, 1.3); };
+    const auto whites = [](double x) { return 0.5 * (1 + std::tanh(x / 1.1)); };
     // Contrast acts from the darkest zone to white, about middle gray.
     constexpr double kContrastLow = -10;
     const double gray = (std::log2(0.18) - kContrastLow) / -kContrastLow;

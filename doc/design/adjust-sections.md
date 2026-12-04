@@ -183,10 +183,10 @@ in %). This step adds exposure; step 5 replaces the rest of the tone controls.
 |       Exposure           -------o--------   +0.00 EV    |
 | [x] Tone                                           (<-) |
 |       Contrast           -------o--------       0       |
+|       Whites             -------o--------   +0.00 EV    |
 |       Highlights         -------o--------   +0.00 EV    |
 |       Midtones           -------o--------   +0.00 EV    |
 |       Shadows            -------o--------   +0.00 EV    |
-|       Whites             -------o--------   +0.00 EV    |
 |       Blacks             -------o--------       0 %     |
 |       [ ] Local   Radius ---o----              (step 8) |
 | [.] Curve                                 (step 7) (<-) |
@@ -262,11 +262,13 @@ Zones are measured in stops below white (0 EV) in linear light; middle gray, 18 
 -2.5 EV.
 
 * **Highlights**, **Midtones**, **Shadows**, from -2 to +2 EV: a gain for the tones of one
-  zone, centred at about -1, -2.5 and -5 EV, fading out towards its neighbours. Highlights fades
-  out by white; Shadows keeps its full weight below its centre, down to black.
-* **Whites**, from -2 to +2 EV: a gain that rises from nothing at the top of the Highlights zone
-  to its full weight at white and keeps it above, so it sets where the brightest parts of the
-  picture end. Lowering it brings tones past white back under it, which does what a separate
+  zone, centred at about -1.25, -2.5 and -5 EV, fading out towards its neighbours. Shadows
+  fades out below its centre too, leaving the darkest tones to Blacks. Highlights cannot fade
+  out by white: a zone that moves 2 EV while its neighbours stay needs about 1.3 EV of width,
+  or the curve turns back, so it keeps about 0.6 of its weight at white.
+* **Whites**, from -2 to +2 EV: a gain that rises about white, from little at the centre of
+  Highlights to half at white and nearly all a stop above, so it sets where the brightest parts
+  of the picture end. Lowering it brings tones past white back under it, which does what a separate
   highlight compression would.
 * **Blacks**, from -100 to +100 %: the darkest tones. Negative values set the black point into
   the picture, so the darkest tones become black; positive values lift them along a toe that

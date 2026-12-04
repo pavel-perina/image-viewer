@@ -1295,6 +1295,17 @@ Left out for now:
   white balance and exposure matrix and before anything is clipped, so Whites can bring back
   what exposure pushed past white. R, G and B are scaled together, keeping hue; what is still
   past white is then fitted by chroma or clipped.
+* The zones are set apart as far as keeping the curve rising allows (2026-12-04). At first
+  Highlights had 0.74 of its weight at white, where Whites had 0.5, and Shadows its full
+  weight down to black, so each pair did one job. Now Whites rises about white (tanh of x over
+  1.1 EV), Highlights, Midtones and Shadows are bells about -1.25, -2.5 and -5 EV, and Shadows
+  falls off below its centre over 1.5 EV, leaving the darkest tones to Blacks: at 2 EV, Whites
+  moves the centre of Highlights 0.19 EV, and Shadows 0.3 % of white 0.15 EV. They cannot be
+  apart altogether: a zone that moves its tones 2 EV while its neighbours stay needs a width of
+  1.3 EV or the curve turns back, a bell's steepest slope being 0.61 of its height over its
+  width, so Highlights keeps 0.63 of its weight at white. Narrower zones would need smaller
+  ranges. The sliders stand from the lightest zone to the darkest, Whites first, as the
+  zones lie along the graph, rather than Lightroom's order of how often each is used.
 * The norm a pixel's tone is read from is its brightest channel for now: luminance takes a
   saturated blue for a shadow, as its light is, so lifting the shadows pushed it out of range,
   while by its brightest channel a curve that stays under white never pushes a channel past it.
