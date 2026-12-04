@@ -3,7 +3,8 @@
 Three steps, each usable on its own: the panel in collapsible sections with nothing new, then
 white balance as the first section, then a strength and an export for the colour table. Steps 1
 and 2 are built, as described in `decisions.md` under Colour adjustment, and the strength of
-step 3; its export is proposed. Steps 4 to 9 are proposed: exposure, tone in stops as photo
+step 3; its export is proposed. Exposure (step 4) and the histogram under Levels (step 6) are
+built; the rest of steps 4 to 9 is proposed: exposure, tone in stops as photo
 editors set it, histograms that follow the edit, a curve in place of Levels, local tone, and
 masks with a second set of adjustments.
 Where the build differs from what follows:

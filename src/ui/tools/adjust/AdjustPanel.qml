@@ -6,10 +6,10 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import ImageViewer
 
-// White balance, levels, lightness, saturation and a colour table from a .cube file, shown over
-// the picture by the view's shader while they change and applied as one edit. The sections are
-// stacked in the order they apply; each can be collapsed, reset alone, or switched off while
-// keeping its values. A gray picture takes the levels and lightness only.
+// White balance and exposure, levels, lightness, saturation and a colour table from a .cube file,
+// shown over the picture by the view's shader while they change and applied as one edit. The
+// sections are stacked in the order they apply; each can be collapsed, reset alone, or switched
+// off while keeping its values. A gray picture takes exposure, the levels and lightness only.
 ToolPanel {
     id: panel
 
@@ -28,6 +28,8 @@ ToolPanel {
     // sees about the same change for each.
     property real temperature: 6500
     property real tint: 0
+    // In stops, linear light times 2 to this power; for gray pictures too.
+    property real exposure: 0
     // Picking something neutral on the picture, and the patch a click takes, in pixels.
     property bool picking: false
     property int patchSize: kept.patchSize
@@ -58,7 +60,7 @@ ToolPanel {
     property bool protectSkin: true
     property real cubeStrength: 100
 
-    readonly property bool whiteInUse: !view.grayImage && (temperature !== 6500 || tint !== 0)
+    readonly property bool whiteInUse: exposure !== 0 || (!view.grayImage && (temperature !== 6500 || tint !== 0))
     readonly property bool levelsInUse: black !== 0 || white !== 255 || gamma !== 1 || outBlack !== 0 || outWhite !== 255
     readonly property bool oklabInUse: brightness !== 0 || contrast !== 100 || midtones !== 1
                                        || (!view.grayImage && (saturation !== 100 || vibrance !== 0))
@@ -66,7 +68,7 @@ ToolPanel {
 
     // A section switched off gives the values that leave the picture alone.
     readonly property var settings: ({
-        temperature: whiteOn ? temperature : 6500, tint: whiteOn ? tint : 0,
+        temperature: whiteOn ? temperature : 6500, tint: whiteOn ? tint : 0, exposure: whiteOn ? exposure : 0,
         black: levelsOn ? black / 255 : 0, white: levelsOn ? white / 255 : 1, gamma: levelsOn ? gamma : 1,
         outBlack: levelsOn ? outBlack / 255 : 0, outWhite: levelsOn ? outWhite / 255 : 1,
         brightness: oklabOn ? brightness / 100 : 0, contrast: oklabOn ? contrast / 100 : 1,
@@ -97,6 +99,7 @@ ToolPanel {
     function resetWhite() {
         temperature = 6500
         tint = 0
+        exposure = 0
         pickMessage = ""
     }
 
@@ -221,15 +224,13 @@ ToolPanel {
 
     ToolSection {
         objectName: "adjustWhite"
-        title: "White balance"
-        available: !panel.view.grayImage
-        unavailableText: "Not for gray pictures"
+        title: "White balance and exposure"
         collapsed: kept.whiteCollapsed
         onCollapseToggled: kept.whiteCollapsed = !kept.whiteCollapsed
         inUse: panel.whiteInUse
         switchable: true
         on: panel.whiteOn
-        switchTip: "Off leaves white balance out and keeps its values"
+        switchTip: "Off leaves white balance and exposure out and keeps their values"
         onSwitched: (on) => panel.whiteOn = on
         onResetRequested: panel.resetWhite()
 
@@ -237,6 +238,7 @@ ToolPanel {
         SliderRow {
             objectName: "adjustTemperature"
             label: "Temperature (K)"
+            enabled: !panel.view.grayImage
             value: panel.temperature
             defaultValue: 6500
             from: 2000
@@ -249,6 +251,7 @@ ToolPanel {
         SliderRow {
             objectName: "adjustTint"
             label: "Tint"
+            enabled: !panel.view.grayImage
             value: panel.tint
             from: -100
             to: 100
@@ -258,6 +261,7 @@ ToolPanel {
         }
         RowLayout {
             Layout.fillWidth: true
+            enabled: !panel.view.grayImage
             Button {
                 objectName: "adjustPickGray"
                 focusPolicy: Qt.NoFocus
@@ -293,6 +297,18 @@ ToolPanel {
             wrapMode: Text.WordWrap
             Layout.fillWidth: true
         }
+        // A gain in linear light, as a camera's: +1 is twice the light, black stays black.
+        SliderRow {
+            objectName: "adjustExposure"
+            label: "Exposure (EV)"
+            value: panel.exposure
+            from: -5
+            to: 5
+            stepSize: 0.01
+            decimals: 2
+            onModified: (value) => panel.exposure = value
+            onDoneEditing: panel.doneEditing()
+        }
     }
 
     ToolSection {
@@ -310,7 +326,8 @@ ToolPanel {
         LevelsControl {
             objectName: "levels"
             Layout.fillWidth: true
-            histogram: panel.view.histogram
+            // What the handles act on: the picture after white balance and exposure.
+            histogram: panel.view.levelsHistogram
             black: panel.black
             white: panel.white
             gamma: panel.gamma

@@ -244,3 +244,82 @@ TEST(WhiteBalance, EightBitGraysComeBackNeutral) {
     EXPECT_NEAR(q[1], q[2], 1);
 }
 
+
+// Why: exposure shares the white balance stage, and an untouched stage must cost nothing.
+// Input: an edit with white balance at its defaults and 0 EV. The truth: no stage, and the same
+// buffer back, not a copy.
+TEST(Exposure, NoneWithWhiteBalanceAtItsDefaultsLeavesThePictureUntouched) {
+    const ColorEdit none = balanceEdit({6500, 0});
+    EXPECT_FALSE(linearStage(none, false));
+    EXPECT_FALSE(linearStage(none, true));
+    const ImageBuffer image = floatPixel({0.2, 0.4, 0.6});
+    EXPECT_EQ(applyColor(image, none).data(), image.data());
+}
+
+// Why: a stop is twice the light, as on a camera, and floats keep what lies past white.
+// Input: a float pixel in linear light, one channel past white after the gain, at +1 and -1 EV.
+// The truth: every channel doubled or halved, within float precision.
+TEST(Exposure, AStopDoublesOrHalvesLinearLightAndFloatsKeepWhatPassesWhite) {
+    const Rgb linear{0.1, 0.3, 0.8};
+    for (const double stops : {1.0, -1.0}) {
+        ColorEdit edit = balanceEdit({6500, 0});
+        edit.exposure = stops;
+        const Rgb out = linearOf(applyColor(floatPixel(linear), edit));
+        for (std::size_t c = 0; c < 3; ++c) {
+            EXPECT_NEAR(out[c], linear[c] * std::exp2(stops), 1e-5) << stops << " EV, channel " << c;
+        }
+    }
+}
+
+// Why: exposure is the same kind of gain as white balance, so the two are one matrix, in the
+// preview's mat3 as in applying. Input: a white balance with +1 EV. The truth: twice the white
+// balance matrix; a gray picture takes the gain alone.
+TEST(Exposure, IsFoldedIntoTheWhiteBalanceMatrix) {
+    ColorEdit edit = balanceEdit({4000, 20});
+    edit.exposure = 1;
+    const Matrix3 white = whiteBalanceMatrix(edit.whiteBalance, kSrgb);
+    const auto stage = linearStage(edit, false);
+    ASSERT_TRUE(stage);
+    for (std::size_t i = 0; i < 9; ++i) {
+        EXPECT_NEAR(stage->m[i], 2 * white.m[i], 1e-12) << i;
+    }
+    const auto grayStage = linearStage(edit, true);
+    ASSERT_TRUE(grayStage);
+    EXPECT_EQ(*grayStage, (Matrix3{{2, 0, 0, 0, 2, 0, 0, 0, 2}}));
+}
+
+// Why: integer pictures cannot hold light past white. Input: an 8-bit pixel of black, a gray and
+// a light gray at +2 EV. The truth: black stays 0, the gray is four times the light, and the light
+// gray, past white, is clipped to 255.
+TEST(Exposure, EightBitKeepsBlackAndClipsWhatPassesWhite) {
+    const ImageBuffer image = ImageBuffer::create({3, 1}, PixelFormat::Bgrx8);
+    auto* p = reinterpret_cast<std::uint8_t*>(image.row(0));
+    const std::uint8_t levels[] = {0, 60, 200};
+    for (int x = 0; x < 3; ++x) {
+        std::memset(p + x * 4, levels[x], 3);
+    }
+    ColorEdit edit = balanceEdit({6500, 0});
+    edit.exposure = 2;
+    const ImageBuffer out = applyColor(image, edit);
+    const auto* q = reinterpret_cast<const std::uint8_t*>(out.row(0));
+    EXPECT_EQ(q[0], 0);
+    const double expected = srgbEncode(srgbDecode(60 / 255.0) * 4) * 255;
+    EXPECT_NEAR(q[4], expected, 1);
+    EXPECT_EQ(q[8], 255);
+    EXPECT_EQ(q[9], 255);
+    EXPECT_EQ(q[10], 255);
+}
+
+// Why: a gray picture has no white to correct, but can be exposed. Input: an 8-bit gray pixel,
+// a strong white balance and +1 EV. The truth: one channel, twice the light, untouched by the
+// white balance.
+TEST(Exposure, AGrayPictureTakesExposureAndNotWhiteBalance) {
+    const ImageBuffer gray = ImageBuffer::create({1, 1}, PixelFormat::Gray8);
+    *reinterpret_cast<std::uint8_t*>(gray.row(0)) = 100;
+    ColorEdit edit = balanceEdit({3000, 50});
+    edit.exposure = 1;
+    const ImageBuffer out = applyColor(gray, edit);
+    EXPECT_EQ(out.format(), PixelFormat::Gray8);
+    const double expected = srgbEncode(srgbDecode(100 / 255.0) * 2) * 255;
+    EXPECT_NEAR(*reinterpret_cast<const std::uint8_t*>(out.row(0)), expected, 1);
+}

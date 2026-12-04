@@ -2,6 +2,7 @@
 
 #include <array>
 #include <memory>
+#include <optional>
 #include <stop_token>
 #include <string_view>
 #include <vector>
@@ -55,12 +56,13 @@ ColorCube identityCube(int size);
 Result<ColorCube> parseCube(std::string_view text);
 
 // Colour and tone changes of a picture, as one edit. The stages run in a fixed order, each off
-// unless set: white balance in linear light of the picture's own RGB; a curve on the samples as
+// unless set: white balance and exposure, one matrix on linear light of the picture's own RGB; a curve on the samples as
 // stored, the same for R, G and B; then in Oklab, a curve on lightness and a gain on chroma;
 // then a cube on the result as stored. The Oklab stages work on planes of a band of rows at a
 // time, which is where changes that look at neighbouring pixels, such as local contrast, are
 // meant to go.
-// Gray pictures take the curves only: chroma and the cube would make colour out of them.
+// Gray pictures take exposure and the curves only: white balance, chroma and the cube would make
+// colour out of them.
 // The most chroma an sRGB colour has at an Oklab lightness and hue (radians); 0 at black and
 // white. Found by halving, in the same steps as the shader.
 double maxChroma(double lightness, double hue);
@@ -72,8 +74,14 @@ double skinWeight(double chroma, double hueDegrees);
 // lowering, the strong lose most and the dull little. Order is kept either way.
 double vibrantChroma(double lightness, double chroma, double hue, double vibrance, bool protectSkin);
 
+// Exposure reaches this many stops either way.
+inline constexpr double kMaxExposure = 5;
+
 struct ColorEdit {
     WhiteBalance whiteBalance;
+    // In stops: linear light times 2 to this power, so +1 is twice the light and black stays
+    // black. Part of the white balance stage, as it is a gain in linear light too.
+    double exposure = 0;
     // The picture's RGB to XYZ, which white balance works in: from its profile, else sRGB. A
     // value, not a reference to the picture, so the edit can be repeated on another.
     Matrix3 workingSpace = rgbToXyz(kSrgbPrimaries);
@@ -96,10 +104,14 @@ struct ColorEdit {
 
     // The cube, unless there is none or none of it is taken.
     const ColorCube* usedCube() const { return cubeStrength > 0 ? cube.get() : nullptr; }
-    bool isIdentity() const { return whiteBalance.isIdentity() && tone.isIdentity() && lightness.isIdentity() && chroma == 1 && vibrance == 0 && !usedCube(); }
+    bool isIdentity() const { return whiteBalance.isIdentity() && exposure == 0 && tone.isIdentity() && lightness.isIdentity() && chroma == 1 && vibrance == 0 && !usedCube(); }
     bool usesOklab() const { return !lightness.isIdentity() || chroma != 1 || vibrance != 0; }
     bool operator==(const ColorEdit& other) const;
 };
+
+// The first stage, white balance and exposure, as one matrix on linear RGB of the working space,
+// or none when it changes nothing. A gray picture takes the exposure alone.
+std::optional<Matrix3> linearStage(const ColorEdit& edit, bool gray);
 
 // The picture with the edit applied, in the same format, with alpha as it was. Colours that leave the range of an
 // integer format are fitted as gamutMap says, then clipped in linear light. A stop request gives up between rows and returns an empty buffer.

@@ -304,6 +304,13 @@ struct ImageView::Impl {
     QString colorCubeName;
     std::optional<ColorEdit> colorPreview;
     QImage colorPreviewLut;
+    // What Levels act on while adjusting: the histogram of the picture after the preview's white
+    // balance and exposure, the stage before them. In a group of its own, so that loading tiles
+    // does not cancel it. Null while that stage changes nothing.
+    WorkQueue::GroupId levelsGroup = queue.createGroup();
+    std::optional<ColorEdit> levelsInput;  // that stage alone, as last asked for
+    std::uint64_t levelsRequest = 0;
+    std::shared_ptr<const Histogram> levelsHistogram;
 
     // Comparing: the view that follows this one's zoom and scroll, and back.
     QPointer<ImageView> linked;
@@ -364,6 +371,7 @@ struct ImageView::Impl {
         };
         ColorEdit edit;
         edit.whiteBalance = {value("temperature", 6500), value("tint", 0)};
+        edit.exposure = std::clamp(value("exposure", 0), -kMaxExposure, kMaxExposure);
         edit.workingSpace = workingSpace();
         edit.tone = levelsCurve(value("black", 0), value("white", 1), value("gamma", 1), value("outBlack", 0), value("outWhite", 1));
         edit.lightness = lightnessCurve(value("brightness", 0), value("contrast", 1), value("lightness", 1));
@@ -393,6 +401,59 @@ struct ImageView::Impl {
             colorPreviewLut = colorPreview ? colorLutImage(*colorPreview) : QImage();
         }
         emit q->colorPreviewChanged();
+        updateLevelsHistogram();
+    }
+
+    // The first stage of the colour preview alone, when it changes anything.
+    std::optional<ColorEdit> levelsInputOf() const {
+        if (!colorPreview || !source || !linearStage(*colorPreview, gray())) {
+            return std::nullopt;
+        }
+        ColorEdit stage;
+        stage.whiteBalance = colorPreview->whiteBalance;
+        stage.exposure = colorPreview->exposure;
+        stage.workingSpace = colorPreview->workingSpace;
+        stage.gamutMap = colorPreview->gamutMap;
+        return stage;
+    }
+
+    // Measures what Levels see, once for each first stage; the last histogram stays up until
+    // the next arrives, so dragging does not flicker. A newer request cancels an older one.
+    void updateLevelsHistogram(bool pictureChanged = false) {
+        std::optional<ColorEdit> input = levelsInputOf();
+        if (input == levelsInput && !pictureChanged) {
+            return;
+        }
+        levelsInput = input;
+        queue.cancelGroup(levelsGroup);
+        const std::uint64_t request = ++levelsRequest;
+        if (!input) {
+            if (levelsHistogram) {
+                levelsHistogram.reset();
+                emit q->levelsHistogramChanged();
+            }
+            return;
+        }
+        queue.submit(levelsGroup, kHistogramPriority, [this, source = source, page = page, stage = *input, request](std::stop_token stop) {
+            Result<std::shared_ptr<const Histogram>> result = std::unexpected("cancelled");
+            try {
+                auto computed = computeHistogram(*source, page, stop, &stage);
+                if (computed) {
+                    result = std::make_shared<const Histogram>(std::move(*computed));
+                } else {
+                    result = std::unexpected(computed.error());
+                }
+            } catch (const std::bad_alloc&) {
+                result = std::unexpected("not enough memory for histogram");
+            }
+            QMetaObject::invokeMethod(q, [this, request, result = std::move(result)] {
+                if (request != levelsRequest || (!result && result.error() == "cancelled")) {
+                    return;
+                }
+                levelsHistogram = result ? *result : nullptr;
+                emit q->levelsHistogramChanged();
+            });
+        });
     }
 
     Size shownSize() const { return source ? displaySize(fullSize, subimage().orientation) : Size{}; }
@@ -781,6 +842,7 @@ struct ImageView::Impl {
             fileModified = loaded->fileModified;
         }
         updateDetails();
+        updateLevelsHistogram(true);
         histogramValid = false;
         if (histogramEnabled) {
             requestHistogram();  // the old one stays up until this arrives, without a flicker
@@ -929,6 +991,10 @@ struct ImageView::Impl {
         histogramPending = false;
         ++histogramRequest;
         histogram.reset();
+        queue.cancelGroup(levelsGroup);
+        levelsInput.reset();
+        ++levelsRequest;
+        levelsHistogram.reset();
         emit q->pageChanged();
         emit q->zoomChanged();
         emit q->detailsChanged();
@@ -1058,12 +1124,16 @@ ImageView::ImageView(QQuickItem* parent) : QQuickItem(parent), m_impl(std::make_
     setFlag(ItemHasContents, true);
     setAcceptedMouseButtons(Qt::LeftButton);
     connect(ColorSettings::instance(), &ColorSettings::changed, this, [this] { m_impl->colorSettingsChanged(); });
+    // levelsHistogram is histogram itself while the first stage changes nothing.
+    connect(this, &ImageView::histogramChanged, this, &ImageView::levelsHistogramChanged);
 }
 
 ImageView::~ImageView() {
     // Running tasks post their results to this object, so they must finish first.
     m_impl->queue.cancelGroup(m_impl->group);
+    m_impl->queue.cancelGroup(m_impl->levelsGroup);
     m_impl->queue.waitGroup(m_impl->group);
+    m_impl->queue.waitGroup(m_impl->levelsGroup);
 }
 
 QString ImageView::source() const { return m_impl->path; }
@@ -1184,6 +1254,10 @@ QVariant ImageView::histogram() const {
     return m_impl->histogram ? QVariant::fromValue(m_impl->histogram) : QVariant();
 }
 
+QVariant ImageView::levelsHistogram() const {
+    return m_impl->levelsHistogram ? QVariant::fromValue(m_impl->levelsHistogram) : histogram();
+}
+
 bool ImageView::resampling() const { return m_impl->resampling; }
 
 void ImageView::setResampling(bool enabled) {
@@ -1299,7 +1373,7 @@ QVector4D ImageView::colorPreviewDomainMax() const {
 
 bool ImageView::colorPreviewWhite() const {
     const auto& preview = m_impl->colorPreview;
-    return preview && !grayImage() && !preview->whiteBalance.isIdentity();
+    return preview && linearStage(*preview, grayImage());
 }
 
 QMatrix4x4 ImageView::colorPreviewWhiteMatrix() const {
@@ -1307,11 +1381,12 @@ QMatrix4x4 ImageView::colorPreviewWhiteMatrix() const {
         return {};
     }
     // The correction made in the picture's RGB, carried over into the RGB the shader sees, so
-    // that the preview matches what applying gives also when the two differ.
+    // that the preview matches what applying gives also when the two differ. Exposure is a
+    // gain on all three, the same in either.
     const auto& preview = *m_impl->colorPreview;
     const Matrix3& picture = preview.workingSpace;
     const Matrix3 shown = m_impl->previewSpace();
-    const auto m = (shown.inverse() * picture * whiteBalanceMatrix(preview.whiteBalance, picture) * picture.inverse() * shown).m;
+    const auto m = (shown.inverse() * picture * *linearStage(preview, grayImage()) * picture.inverse() * shown).m;
     return QMatrix4x4(static_cast<float>(m[0]), static_cast<float>(m[1]), static_cast<float>(m[2]), 0,
                       static_cast<float>(m[3]), static_cast<float>(m[4]), static_cast<float>(m[5]), 0,
                       static_cast<float>(m[6]), static_cast<float>(m[7]), static_cast<float>(m[8]), 0, 0, 0, 0, 1);

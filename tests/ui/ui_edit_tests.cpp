@@ -8,6 +8,7 @@
 
 #include <QMatrix4x4>
 #include <QVector3D>
+#include <numeric>
 
 TEST(LosslessJpeg, IsOfferedOnlyWhenEveryFileIsAJpeg) {
     BrowseContext context;
@@ -1301,7 +1302,7 @@ TEST(Adjust, LoadingAColourTableOpensOneChooser) {
     ASSERT_TRUE(waitUntil([&] { return choosers.first()->property("opened").toBool(); }));
 }
 
-TEST(Adjust, AGrayPictureTakesLevelsAndLightnessOnly) {
+TEST(Adjust, AGrayPictureTakesExposureLevelsAndLightnessOnly) {
     QTemporaryDir dir;
     const QString path = dir.filePath(QStringLiteral("gray.png"));
     const iv::ImageBuffer gray = iv::ImageBuffer::create({60, 40}, iv::PixelFormat::Gray8);
@@ -1330,19 +1331,25 @@ TEST(Adjust, AGrayPictureTakesLevelsAndLightnessOnly) {
     QMetaObject::invokeMethod(page, "startAdjust");
     EXPECT_FALSE(saturation->isEnabled());
     EXPECT_FALSE(load->isEnabled());
-    // White balance does not apply, but its caption still folds and says why.
+    // White balance does not apply, exposure does: its section stays, with temperature, tint
+    // and Pick gray disabled.
     QQuickItem* white = page->findChild<QQuickItem*>(QStringLiteral("adjustWhiteHeader"));
     ASSERT_NE(white, nullptr);
     EXPECT_TRUE(white->isEnabled());
-    EXPECT_EQ(white->property("detail").toString(), QStringLiteral("Not for gray pictures"));
-    EXPECT_FALSE(findNamed(white, QStringLiteral("paneHeaderSwitch"))->isEnabled());
+    EXPECT_TRUE(findNamed(white, QStringLiteral("paneHeaderSwitch"))->isEnabled());
     EXPECT_FALSE(page->findChild<QQuickItem*>(QStringLiteral("adjustTemperature"))->isEnabled());
-    QMetaObject::invokeMethod(white, "toggled");
-    EXPECT_TRUE(white->property("collapsed").toBool());
-    QMetaObject::invokeMethod(white, "toggled");
+    EXPECT_FALSE(page->findChild<QQuickItem*>(QStringLiteral("adjustPickGray"))->isEnabled());
+    EXPECT_TRUE(page->findChild<QQuickItem*>(QStringLiteral("adjustExposure"))->isEnabled());
     panel->setProperty("saturation", 0);
+    panel->setProperty("temperature", 3000);
     EXPECT_DOUBLE_EQ(image->colorPreviewChroma(), 1) << "the preview leaves chroma alone";
+    EXPECT_FALSE(image->colorPreviewWhite()) << "and white balance";
     EXPECT_FALSE(panel->property("changes").toBool());
+    panel->setProperty("exposure", 1);
+    EXPECT_TRUE(panel->property("changes").toBool());
+    ASSERT_TRUE(image->colorPreviewWhite());
+    EXPECT_FLOAT_EQ(image->colorPreviewWhiteMatrix()(0, 0), 2) << "a stop, and no white balance";
+    EXPECT_NEAR(image->colorPreviewWhiteMatrix()(0, 1), 0, 1e-6);
 
     panel->setProperty("midtones", 1.5);
     EXPECT_TRUE(image->colorPreviewLightness());
@@ -1735,6 +1742,50 @@ TEST(Adjust, TemperatureMovesEvenlyInMiredsAndTungstenMakesItBluer) {
     ASSERT_TRUE(probed.wait());
     const QColor colour = probed.first().first().toMap().value(QStringLiteral("color")).value<QColor>();
     EXPECT_GT(colour.blue(), colour.red() + 10);
+}
+
+// Why: exposure is a gain in linear light, shown by the preview's matrix and applied as shown,
+// and the histogram under the Levels handles is of the picture after it, which is what they act
+// on. Input: a gray TIFF at 60 of 255; +2 EV, then 0, then +1 applied. The truth: a gain of 4 in
+// the preview's matrix; the Levels histogram where +2 EV puts 60, the plain histogram again at 0;
+// and +1 EV applied gives twice the light.
+TEST(Adjust, ExposureIsAppliedAsPreviewedAndMovesTheLevelsHistogram) {
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("gray.tif"));
+    iv::test::writeTiff(QFileInfo(path).filesystemFilePath(),
+                        {{.width = 40, .height = 30, .pixel = [](int, int) { return Rgb{60, 60, 60}; }}});
+    AdjustFixture f(path);
+    ASSERT_TRUE(settled(f.image));
+    QMetaObject::invokeMethod(f.page, "startAdjust");
+    ASSERT_TRUE(waitUntil([&] { return bool(histogramOf(*f.image)); }));
+    const auto levelsOf = [](const QVariant& value) { return value.value<std::shared_ptr<const iv::Histogram>>(); };
+    QQuickItem* levels = f.named("levels");
+    ASSERT_NE(levels, nullptr);
+    EXPECT_EQ(levelsOf(levels->property("histogram")), histogramOf(*f.image)) << "no exposure: the picture's own";
+
+    const auto encoded = [](double gain) { return static_cast<int>(std::lround(iv::srgbEncode(iv::srgbDecode(60 / 255.0) * gain) * 255)); };
+    f.panel->setProperty("exposure", 2);
+    ASSERT_TRUE(f.image->colorPreviewWhite());
+    EXPECT_NEAR(f.image->colorPreviewWhiteMatrix()(0, 0), 4, 1e-5);
+    EXPECT_TRUE(f.named("adjustWhiteHeader")->property("inUse").toBool());
+    ASSERT_TRUE(waitUntil([&] { return levelsOf(levels->property("histogram")) != histogramOf(*f.image); }));
+    const auto exposed = levelsOf(levels->property("histogram"));
+    ASSERT_TRUE(exposed);
+    const std::uint64_t all = std::accumulate(exposed->channels[0].begin(), exposed->channels[0].end(), std::uint64_t{0});
+    const auto at = static_cast<std::size_t>(encoded(4));
+    EXPECT_EQ(exposed->channels[0][at - 1] + exposed->channels[0][at] + exposed->channels[0][at + 1], all);
+
+    f.panel->setProperty("exposure", 0);
+    EXPECT_EQ(levelsOf(levels->property("histogram")), histogramOf(*f.image));
+
+    f.panel->setProperty("exposure", 1);
+    QMetaObject::invokeMethod(f.page, "applyAdjust");
+    ASSERT_TRUE(waitUntil([&] { return f.image->status() == ImageView::Status::Ready && f.image->modified(); }));
+    QSignalSpy probed(f.image, &ImageView::probed);
+    f.image->probe(QPointF(5, 5));
+    ASSERT_TRUE(probed.wait());
+    const QColor colour = probed.first().first().toMap().value(QStringLiteral("color")).value<QColor>();
+    EXPECT_NEAR(colour.green(), encoded(2), 1);
 }
 
 // Why: Pick gray is how most people will set white balance: click something neutral, or drag

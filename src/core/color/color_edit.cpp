@@ -254,9 +254,9 @@ void throughOklab(std::vector<float>& samples, int channels, bool clip, OklabPla
     }
 }
 
-// White balance on R, G, B samples as stored: decoded, through the matrix, and encoded again.
-// Integer formats have what leaves the range fitted by chroma when gamutMap is on, and clipped
-// in linear light otherwise, as the preview does; floats keep it.
+// White balance and exposure on R, G, B samples as stored: decoded, through the matrix, and
+// encoded again. Integer formats have what leaves the range fitted by chroma when gamutMap is
+// on, and clipped in linear light otherwise, as the preview does; floats keep it.
 void balanceWhite(std::vector<float>& samples, const Matrix3& matrix, const std::array<double, 3>& luminance, bool clip,
                   bool gamutMap) {
     for (std::size_t i = 0; i < samples.size(); i += 3) {
@@ -273,6 +273,15 @@ void balanceWhite(std::vector<float>& samples, const Matrix3& matrix, const std:
         p[0] = static_cast<float>(srgbEncode(rgb[0]));
         p[1] = static_cast<float>(srgbEncode(rgb[1]));
         p[2] = static_cast<float>(srgbEncode(rgb[2]));
+    }
+}
+
+// Exposure on gray samples as stored: the matrix is a gain alone there, as a gray picture takes
+// no white balance.
+void exposeGray(std::vector<float>& samples, double gain, bool clip) {
+    for (float& sample : samples) {
+        const double linear = srgbDecode(sample) * gain;
+        sample = static_cast<float>(srgbEncode(clip ? std::clamp(linear, 0.0, 1.0) : linear));
     }
 }
 
@@ -551,24 +560,36 @@ double vibrantChroma(double lightness, double chroma, double hue, double vibranc
 
 bool ColorEdit::operator==(const ColorEdit& other) const {
     const bool sameCube = cube == other.cube || (cube && other.cube && *cube == *other.cube);
-    return sameCube && cubeStrength == other.cubeStrength && whiteBalance == other.whiteBalance && workingSpace == other.workingSpace && tone == other.tone && lightness == other.lightness && chroma == other.chroma &&
+    return sameCube && cubeStrength == other.cubeStrength && whiteBalance == other.whiteBalance && exposure == other.exposure && workingSpace == other.workingSpace && tone == other.tone && lightness == other.lightness && chroma == other.chroma &&
            vibrance == other.vibrance && protectSkin == other.protectSkin && gamutMap == other.gamutMap;
+}
+
+std::optional<Matrix3> linearStage(const ColorEdit& edit, bool gray) {
+    const bool balance = !gray && !edit.whiteBalance.isIdentity();
+    if (!balance && edit.exposure == 0) {
+        return std::nullopt;
+    }
+    Matrix3 matrix = balance ? whiteBalanceMatrix(edit.whiteBalance, edit.workingSpace) : Matrix3{};
+    const double gain = std::exp2(edit.exposure);
+    for (double& m : matrix.m) {
+        m *= gain;
+    }
+    return matrix;
 }
 
 ImageBuffer applyColor(const ImageBuffer& source, const ColorEdit& edit, const std::stop_token& stop) {
     const PixelFormat format = source.format();
     const bool gray = isGray(format);
-    if (edit.isIdentity() || (gray && edit.tone.isIdentity() && edit.lightness.isIdentity())) {
+    const std::optional<Matrix3> linear = linearStage(edit, gray);
+    if (edit.isIdentity() || (gray && !linear && edit.tone.isIdentity() && edit.lightness.isIdentity())) {
         return source;
     }
-    const bool balance = !gray && !edit.whiteBalance.isIdentity();
     const int channels = channelsOf(format);
     const bool clip = format != PixelFormat::Rgba32F && format != PixelFormat::Gray32F;
     const bool oklab = gray ? !edit.lightness.isIdentity() : edit.usesOklab();
     const ColorCube* cube = gray ? nullptr : edit.usedCube();
     const auto strength = static_cast<float>(std::min(edit.cubeStrength, 1.0));
     const ImageBuffer target = ImageBuffer::create(source.size(), format).withAlpha(source.hasAlpha());  // alpha is copied as it is
-    const Matrix3 white = balance ? whiteBalanceMatrix(edit.whiteBalance, edit.workingSpace) : Matrix3{};
     const std::array<double, 3> luminance{edit.workingSpace.m[3], edit.workingSpace.m[4], edit.workingSpace.m[5]};
     const int width = source.width();
     std::atomic<bool> stopped = false;
@@ -586,8 +607,10 @@ ImageBuffer applyColor(const ImageBuffer& source, const ColorEdit& edit, const s
             for (int r = 0; r < rows; ++r) {
                 readRow(source, y + r, samples.data() + rowSamples * static_cast<std::size_t>(r));
             }
-            if (balance) {
-                balanceWhite(samples, white, luminance, clip, edit.gamutMap);
+            if (linear && gray) {
+                exposeGray(samples, linear->m[0], clip);
+            } else if (linear) {
+                balanceWhite(samples, *linear, luminance, clip, edit.gamutMap);
             }
             if (!edit.tone.isIdentity()) {
                 for (float& sample : samples) {

@@ -91,7 +91,7 @@ Every edit can be undone and redone, and leaving an edited picture asks first.
 * **Straighten** levels a horizon and corrects converging verticals or a board photographed from
   the side. Lines are drawn along edges that should be vertical or horizontal, or found by
   Detect, and the result keeps the largest rectangle with no empty corners.
-* **Adjust Colours:** white balance, levels, brightness, contrast, saturation and vibrance in the Oklab colour space, and
+* **Adjust Colours:** white balance, exposure, levels, brightness, contrast, saturation and vibrance in the Oklab colour space, and
   colour tables from `.cube` files, previewed live on the GPU.
 * **Annotate** with lines, arrows, rectangles, ellipses, highlighter, pixelated boxes, text and
   numbered points, each movable and restyled until applied.

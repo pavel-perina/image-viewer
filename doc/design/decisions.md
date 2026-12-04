@@ -1164,11 +1164,11 @@ Left out for now:
 
 ### Colour adjustment
 * Edit > Adjust Colours (A) is one edit, `ColorEdit` in `core/color_edit.h`, with stages in a
-  fixed order: white balance in linear light; a tone curve on the samples as stored, the same for R, G and B (levels: input
+  fixed order: white balance and exposure in linear light; a tone curve on the samples as stored, the same for R, G and B (levels: input
   black and white, gamma, and the output range, which can lift black to gray); a lightness curve
   and a chroma gain in Oklab; a colour cube; then encoding back.
 * The panel is in sections stacked in the order the stages run, so that reading order is
-  processing order: White balance, Levels, Lightness and colour in Oklab, Colour table. No tabs,
+  processing order: White balance and exposure, Levels, Lightness and colour in Oklab, Colour table. No tabs,
   which would hide the order. Each section's caption is a `PaneHeader`, as the browser's panes
   have, through `ToolSection`: a click folds it; an arrow resets that section alone, and is
   enabled only while the section is in use, so it shows that also when folded (a mark in the
@@ -1179,8 +1179,9 @@ Left out for now:
   remembered as tool state, not a preference; switching off is not, as it is a way of comparing.
   The caption stands on a band in the colours of a card, raised a little from the panel, so that
   sections read apart from their controls; the browser's captions have none. A section that
-  does not apply to what is open (white balance and the colour table on a gray picture) keeps a
-  caption that folds and says why, with its box and controls disabled.
+  does not apply to what is open (the colour table on a gray picture) keeps a caption that folds
+  and says why, with its box and controls disabled. White balance on a gray picture disables
+  its own controls only, as exposure in the same section still applies.
 * Pick Gray is a mode: the button shows it pressed and stops it when clicked again, and Esc
   stops it before Esc would leave Adjust, as Esc in Annotate lets go of a shape first. Picking
   stays on after a pick, so that another place can be tried.
@@ -1243,10 +1244,23 @@ Left out for now:
   The temperature is found by searching the locus in mireds, the tint by projecting onto its
   normal there; a white beyond the range is set to the nearest values, with a word saying so.
   The patch is outlined by `GrayPickOverlay`; the probe stays a reader of one pixel.
+* Exposure, in stops from -5 to 5, multiplies linear light by 2 to that power, as a camera's
+  exposure does: +1 is twice the light and black stays black. It replaces adding to lightness as
+  the way to brighten a photo (`adjust-sections.md`, step 4). Being a gain in linear light like
+  white balance, it is folded into that stage's matrix (`linearStage`), so it costs nothing more
+  in the preview's `mat3` or on the CPU, and both stay one stage. A gray picture takes it alone,
+  as the matrix scaled from the identity. What it pushes past white is fitted or clipped as
+  white balance's colours are, and floats keep it.
+* The histogram under the Levels handles is of what they act on: the picture after white balance
+  and exposure, measured on the same level as the picture's histogram, through the same edit
+  (`computeHistogram` with an edit), and the picture's own while that stage changes nothing. It
+  is computed in a work group of its own, so that loading tiles does not cancel it, and a newer
+  request cancels an older one; the last stays shown until the next arrives, so dragging does
+  not flicker.
 * Automatic white balance is left for later: simple estimates each fail on some scenes, and a
   suggestion that sets the controls, never applied unasked, is the form it would take.
-* Levels are set as in other editors: handles on a gray gradient under the histogram of the
-  picture as it was, black, gamma and white for the input and two more for the output range.
+* Levels are set as in other editors: handles on a gray gradient under the histogram of their
+  input (above), black, gamma and white for the input and two more for the output range.
   Gamma applies between the two linear maps, on the input range scaled to 0 to 1, so it does
   not depend on the output range. Its handle stands where the output reaches half, at
   0.5^gamma of the way from black to white, and keeps that place when they move.

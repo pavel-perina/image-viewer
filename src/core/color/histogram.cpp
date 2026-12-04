@@ -161,7 +161,8 @@ Histogram histogramOf(std::span<const ImageBuffer> tiles) {
     return histogram;
 }
 
-Result<Histogram> computeHistogram(ImageSource& source, int subimage, const std::stop_token& stop) {
+Result<Histogram> computeHistogram(ImageSource& source, int subimage, const std::stop_token& stop,
+                                   const ColorEdit* edit) {
     const auto subimages = source.subimages();
     if (subimage < 0 || subimage >= std::ssize(subimages)) {
         return std::unexpected("page does not exist");
@@ -178,7 +179,13 @@ Result<Histogram> computeHistogram(ImageSource& source, int subimage, const std:
     for (int row = 0; row < rows; ++row) {
         for (int col = 0; col < cols; ++col) {
             auto tile = source.readTile({subimage, levelIndex, col, row}, stop);
-            if (tile) {
+            if (tile && edit) {
+                ImageBuffer edited = applyColor(flattened(*tile), *edit, stop);
+                if (edited.isNull()) {
+                    return std::unexpected("cancelled");
+                }
+                tiles.push_back(std::move(edited));
+            } else if (tile) {
                 tiles.push_back(flattened(*tile));  // counted as shown, until transparency is
             } else if (tile.error() == "cancelled") {
                 return std::unexpected(tile.error());
