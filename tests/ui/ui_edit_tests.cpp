@@ -1871,8 +1871,9 @@ TEST(Adjust, TemperatureMovesEvenlyInMiredsAndTungstenMakesItBluer) {
 
 // Why: exposure is a gain in linear light, shown by the preview's matrix and applied as shown,
 // and the histogram under the Levels handles is of the picture after it, which is what they act
-// on. Input: a gray TIFF at 60 of 255; +2 EV, then 0, then +1 applied. The truth: a gain of 4 in
-// the preview's matrix; the Levels histogram where +2 EV puts 60, the plain histogram again at 0;
+// on. Input: a gray TIFF at 60 of 255; +5 EV, past the range; +2 EV, then 0, then +1 applied.
+// The truth: +5 held to 3 EV, a gain of 8, as the slider ends there; a gain of 4 in the
+// preview's matrix; the Levels histogram where +2 EV puts 60, the plain histogram again at 0;
 // and +1 EV applied gives twice the light.
 TEST(Adjust, ExposureIsAppliedAsPreviewedAndMovesTheLevelsHistogram) {
     QTemporaryDir dir;
@@ -1889,6 +1890,10 @@ TEST(Adjust, ExposureIsAppliedAsPreviewedAndMovesTheLevelsHistogram) {
     EXPECT_EQ(levelsOf(levels->property("histogram")), histogramOf(*f.image)) << "no exposure: the picture's own";
 
     const auto encoded = [](double gain) { return static_cast<int>(std::lround(iv::srgbEncode(iv::srgbDecode(60 / 255.0) * gain) * 255)); };
+    f.panel->setProperty("exposure", 5);
+    ASSERT_TRUE(f.image->colorPreviewWhite());
+    EXPECT_NEAR(f.image->colorPreviewWhiteMatrix()(0, 0), 8, 1e-5) << "held to 3 EV";
+    EXPECT_DOUBLE_EQ(f.named("adjustExposure")->property("to").toDouble(), 3);
     f.panel->setProperty("exposure", 2);
     ASSERT_TRUE(f.image->colorPreviewWhite());
     EXPECT_NEAR(f.image->colorPreviewWhiteMatrix()(0, 0), 4, 1e-5);

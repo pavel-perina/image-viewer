@@ -1265,7 +1265,8 @@ Left out for now:
   The temperature is found by searching the locus in mireds, the tint by projecting onto its
   normal there; a white beyond the range is set to the nearest values, with a word saying so.
   The patch is outlined by `GrayPickOverlay`; the probe stays a reader of one pixel.
-* Exposure, in stops from -5 to 5, multiplies linear light by 2 to that power, as a camera's
+* Exposure, in stops from -3 to 3 (at first -5 to 5, more than a photo needs and so coarser
+  to drag; 2026-12-04), multiplies linear light by 2 to that power, as a camera's
   exposure does: +1 is twice the light and black stays black. It replaces adding to lightness as
   the way to brighten a photo (`adjust-sections.md`, step 4). Being a gain in linear light like
   white balance, it is folded into that stage's matrix (`linearStage`), so it costs nothing more

@@ -209,8 +209,8 @@ in %). This step adds exposure; step 5 replaces the rest of the tone controls.
 
 ### What changes
 
-* **Exposure**, in EV, from -5 to +5, in the first section, which becomes White balance and
-  exposure. It multiplies the picture's linear RGB by 2 to the power of the value: +1 EV is
+* **Exposure**, in EV, from -3 to +3, set in the section of tone, under its graph, and
+  applied with white balance. It multiplies the picture's linear RGB by 2 to the power of the value: +1 EV is
   twice the light. Black stays black. What goes past white is kept, as the stage works in
   floats, for Tone (step 5) to bring under white; see "Clipping" below.
   It is the same kind of operation as white balance, a gain in linear light, so it is folded
@@ -294,8 +294,8 @@ Zones are measured in stops below white (0 EV) in linear light; middle gray, 18 
 * What is still past white after Tone, a bright saturated colour with one channel over, is then
   fitted by chroma or clipped as the option says. "Under white" is promised for luminance, not
   for each channel.
-* The curve is a table on log luminance: 16385 samples from -16 EV to +8 EV on the CPU, 256 in
-  the shader's lookup image, read with linear interpolation. The upper end leaves room for +5 EV
+* The curve is a table on log luminance: 16385 samples from -16 EV to +8 EV on the CPU, 4096 in
+  the shader's lookup image, read with linear interpolation. The upper end leaves room for +3 EV
   of exposure on a white that white balance raises further. Beyond either end the gain of that
   end applies: darker than the lowest point black stays black, brighter than the highest the
   curve goes on as a line through the origin, so it stays monotonic and float values beyond it

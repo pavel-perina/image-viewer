@@ -241,7 +241,7 @@ public:
     QImage drawPreview(const Shape& shape, QRect* where) const;
     // Colour adjustment, from a map in which every key is optional. White balance first:
     // temperature in kelvins, 6500 leaving it, and tint from -100 to 100, 0 leaving it, in the
-    // picture's own RGB, with exposure in stops, -5 to 5, 0 leaving it, also for gray pictures.
+    // picture's own RGB, with exposure in stops, -3 to 3, 0 leaving it, also for gray pictures.
     // Tone in stops: highlights, midtones, shadows and whites from -2 to 2, blacks and contrast
     // from -1 to 1, 0 leaving each. Levels: black and white, from
     // 0 to 1 of the samples as stored, gamma above 1 lightening their midtones, and outBlack and

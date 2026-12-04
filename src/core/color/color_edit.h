@@ -44,9 +44,9 @@ Curve lightnessCurve(double brightness, double contrast, double gamma);
 // exposure, before anything is clipped, by scaling R, G and B of a pixel together, so tones
 // change and the ratio of the channels does not.
 struct ToneZones {
-    double highlights = 0;  // stops, for the tones about -1 EV
+    double highlights = 0;  // stops, for the tones about -1.25 EV
     double midtones = 0;    // stops, about middle gray
-    double shadows = 0;     // stops, below about -4.5 EV
+    double shadows = 0;     // stops, about -5 EV
     double whites = 0;      // stops, at white and above
     // -1 to 1: negative sets the black point into the picture, up to 2 % of white, so the
     // darkest tones become black; positive lifts them along a toe that keeps black at black.
@@ -128,7 +128,7 @@ double skinWeight(double chroma, double hueDegrees);
 double vibrantChroma(double lightness, double chroma, double hue, double vibrance, bool protectSkin);
 
 // Exposure reaches this many stops either way.
-inline constexpr double kMaxExposure = 5;
+inline constexpr double kMaxExposure = 3;
 
 struct ColorEdit {
     WhiteBalance whiteBalance;

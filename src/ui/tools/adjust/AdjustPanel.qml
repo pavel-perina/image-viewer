@@ -350,8 +350,8 @@ ToolPanel {
             objectName: "adjustExposure"
             label: "Exposure (EV)"
             value: panel.exposure
-            from: -5
-            to: 5
+            from: -3
+            to: 3
             stepSize: 0.01
             decimals: 2
             onModified: (value) => panel.exposure = value
