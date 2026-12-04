@@ -101,7 +101,7 @@ Every edit can be undone and redone, and leaving an edited picture asks first.
 
 ![Straighten: lines along the edges of a board photographed from the side set the rotation and perspective](doc/images/straighten.webp)
 
-![Adjust Colours, with before and after either side of a line that can be dragged](doc/images/adjust.webp)
+![Adjust Colours, with before and after either side of a line that can be dragged](doc/images/adjust-20261204.webp)
 
 ![Annotate: text, a highlighter mark, a pixelated box, shapes and numbered points](doc/images/annotate.webp)
 
