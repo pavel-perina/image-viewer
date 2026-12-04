@@ -47,7 +47,9 @@ What was decided while building the program, and why; the main window's layout i
   Settings and tool panels share AppScrollArea, a Flickable with explicit content extent,
   a fixed right-hand gutter and keyboard-focus scrolling. Settings keeps its vertical
   scrollbar visible while content overflows and hides it when content fits; tool panels
-  retain hover fading. Validate the actual thumb's geometry and viewport/content ratio, not just its
+  retain hover fading. The bar is 4 pixels thinner than the gutter and sits at its outer edge,
+  so its handle keeps clear of controls that reach the content's edge, such as a histogram;
+  tool panels are 300 pixels wide, 20 more than at first, for the sections of Adjust. Validate the actual thumb's geometry and viewport/content ratio, not just its
   containing item's bounds, to prevent a misplaced dot masquerading as a scrollbar.
 * The image box is square: 160 × 160 by default (a 176 × 196 browser cell), or 200, 240, 320
   and 400. A square fits pictures of either orientation alike, where the 4:3 and 3:2 boxes

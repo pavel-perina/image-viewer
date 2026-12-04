@@ -30,6 +30,9 @@ Flickable {
         id: verticalBar
         objectName: "scrollAreaScrollBar"
         parent: scrollArea
+        // Thinner than the gutter, at its outer edge, so that the handle keeps clear of controls
+        // that reach the content's edge, such as a histogram or a value's reset arrow.
+        thickness: Theme.panelMargin - 4
         orientation: Qt.Vertical
         x: scrollArea.width - width
         y: 0
