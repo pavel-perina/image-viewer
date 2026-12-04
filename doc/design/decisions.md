@@ -1313,7 +1313,9 @@ Left out for now:
   while by its brightest channel a curve that stays under white never pushes a channel past it.
   `ToneNorm` keeps luminance as the other choice, to be settled on photos.
 * Tone has a graph (`ToneGraphView`) of exposure and tone as one curve on axes in stops, over
-  the picture's tones before, as an area, and after, as an outline. The tones are counted by
+  the picture's tones before, as an area, and after, as an outline. Its output ends at white
+  and the curve runs flat along the top where it is clipped, which is what happens to the
+  picture; a band past white, as at first, drew the tones into it as if they lay past white. The tones are counted by
   Tone's norm after white balance, in a work group of its own, only when the picture, its white
   balance or the norm changes; the tones after are moved along the curve, exact for the norm,
   so the graph follows a dragged slider at once. Its colours are fixed grays on a dark field,

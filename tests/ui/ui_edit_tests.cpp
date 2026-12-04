@@ -1682,10 +1682,11 @@ TEST(Adjust, ASectionsBoxShowsWhetherItChangesThePicture) {
     EXPECT_TRUE(ticked()) << "the box follows the section after clicks too";
 }
 
-// Why: the graph must draw the curve where the edit takes each tone, on axes in stops. Input:
-// the graph of +1 EV on tones of middle gray, drawn 240 by 110. The truth: the curve bright at
-// -4 EV in, -3 out, and nothing bright where the unchanged tone would be; the tones before
-// drawn at the bottom near middle gray.
+// Why: the graph must draw the curve where the edit takes each tone, on axes in stops, and end
+// it at white, as the picture is clipped there. Input: the graph of +1 EV on tones of middle
+// gray, drawn 240 by 110. The truth: the curve bright at -4 EV in, -3 out, and nothing bright
+// where the unchanged tone would be; flat along white at +0.5 EV in, which +1 EV takes past it;
+// the tones before drawn at the bottom near middle gray.
 TEST(ToneGraphView, DrawsTheCurveWhereTheEditTakesEachTone) {
     iv::StopsHistogram tones;
     tones.counts[static_cast<std::size_t>((std::log2(0.18) - iv::StopsHistogram::kLowStops) /
@@ -1713,6 +1714,7 @@ TEST(ToneGraphView, DrawsTheCurveWhereTheEditTakesEachTone) {
     };
     EXPECT_GT(brightest(view->xOf(-4), view->yOf(-3)), 180);
     EXPECT_LT(brightest(view->xOf(-4), view->yOf(-4.5)), 120);
+    EXPECT_GT(brightest(view->xOf(0.5), view->yOf(0) + 1), 180) << "flat along white";
     EXPECT_GT(qGray(image.pixel(static_cast<int>(view->xOf(std::log2(0.18))), 108)), 40) << "the tones before";
 }
 

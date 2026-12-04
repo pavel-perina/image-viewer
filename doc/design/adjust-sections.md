@@ -326,8 +326,9 @@ Zones are measured in stops below white (0 EV) in linear light; middle gray, 18 
 ### The graph
 
 At the top of Tone, a graph of exposure and tone as one curve, on axes in stops: the input
-from -10 to +2 EV across, the output up to a stop and a half above white, white as a line and
-what lies above it shaded, as what will be clipped. Axes in stops give every zone the same
+from -10 to +2 EV across, the output up to white, where the curve runs flat from where it is
+clipped, as the picture is. (At first the output went a stop and a half past white, shaded as
+what would be clipped; the tones then rose into that band and read as past white.) Axes in stops give every zone the same
 width and show contrast as an S; on axes from 0 to 1 all the shadows would fit in the first
 few pixels. Behind the curve, the picture's tones before, as a gray area, and after, as an
 outline, along the same axis, so one sees where they went, as Lightroom and Capture One draw a

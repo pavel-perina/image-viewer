@@ -19,7 +19,6 @@ namespace {
 
 // As HistogramView's field, and grays on it.
 const QColor kBackground(16, 16, 16);
-const QColor kClipped(34, 34, 34);
 const QColor kGrid(44, 44, 44);
 const QColor kWhiteLine(110, 110, 110);
 const QColor kIdentity(80, 80, 80);
@@ -29,9 +28,10 @@ const QColor kCurve(235, 235, 235);
 const QColor kZone(255, 255, 255, 34);
 const QColor kZoneEdge(255, 255, 255, 110);
 
-// The output axis: from the input's lowest to a stop and a half above white, so that what
-// passes white shows above its line.
-constexpr double kHighOutStops = 1.5;
+// The output axis ends at white, as the picture does: what passes it is clipped, so the curve
+// runs flat along the top from where it reaches white. White is a pixel and a half below the top
+// edge, so the flat part of the curve shows whole.
+constexpr double kTopMargin = 1.5;
 
 }  // namespace
 
@@ -88,21 +88,18 @@ double ToneGraphView::xOf(double stops) const {
 }
 
 double ToneGraphView::yOf(double stops) const {
-    return (kHighOutStops - stops) / (kHighOutStops - ToneGraph::kGraphLowStops) * height();
+    return kTopMargin + -stops / -ToneGraph::kGraphLowStops * (height() - kTopMargin);
 }
 
 void ToneGraphView::paint(QPainter* painter) {
     const double w = width();
     const double h = height();
     painter->fillRect(QRectF(0, 0, w, h), kBackground);
-    painter->fillRect(QRectF(0, 0, w, yOf(0)), kClipped);
     painter->setRenderHint(QPainter::Antialiasing);
     for (int stops = -8; stops <= 2; stops += 2) {
         painter->setPen(QPen(stops == 0 ? kWhiteLine : kGrid, 1));
         painter->drawLine(QPointF(xOf(stops), 0), QPointF(xOf(stops), h));
     }
-    painter->setPen(QPen(kWhiteLine, 1));
-    painter->drawLine(QPointF(0, yOf(0)), QPointF(w, yOf(0)));
     const auto& graph = m_impl->graph;
     if (!graph) {
         return;
@@ -169,13 +166,13 @@ void ToneGraphView::paint(QPainter* painter) {
     }
 
     painter->setPen(QPen(kIdentity, 1, Qt::DashLine));
-    painter->drawLine(QPointF(xOf(ToneGraph::kGraphLowStops), yOf(ToneGraph::kGraphLowStops)), QPointF(xOf(kHighOutStops), yOf(kHighOutStops)));
+    painter->drawLine(QPointF(xOf(ToneGraph::kGraphLowStops), yOf(ToneGraph::kGraphLowStops)), QPointF(xOf(0), yOf(0)));
     if (graph->curve.size() >= 2) {
         QPainterPath curve;
         const auto last = static_cast<double>(graph->curve.size() - 1);
         for (std::size_t i = 0; i < graph->curve.size(); ++i) {
             const double in = ToneGraph::kGraphLowStops + (ToneGraph::kGraphHighStops - ToneGraph::kGraphLowStops) * static_cast<double>(i) / last;
-            const QPointF point(xOf(in), yOf(std::max(graph->curve[i], ToneGraph::kGraphLowStops - 1)));
+            const QPointF point(xOf(in), yOf(std::clamp(graph->curve[i], ToneGraph::kGraphLowStops - 1, 0.0)));
             i == 0 ? curve.moveTo(point) : curve.lineTo(point);
         }
         painter->setClipRect(QRectF(0, 0, w, h));
