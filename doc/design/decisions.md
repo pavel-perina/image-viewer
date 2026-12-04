@@ -1320,6 +1320,10 @@ Left out for now:
   are fractions: in the shadows, 8-bit steps are wider than a bin (below about -4 EV), and
   whole counts at one point drew a comb. The graph shares each bin among the columns it covers,
   as its bins and its pixels are not the same width.
+* While a zone's slider is pointed at or held, the graph shows that zone as how much of the
+  slider acts on each tone, from the same weights `toneGains` uses (`toneZoneWeight`), since
+  the names alone do not say where Highlights end and Whites begin. `SliderRow` tells it by
+  `engaged`, a hover or a held slider; nothing is shown otherwise, to keep the graph quiet.
 * In the preview, the gains are a row of the lookup image of 4096 samples, a 170th of a stop
   each; 256, as the curves have, drew the bends at white visibly off what applying gives.
 * The Oklab lightness curve stays in `ColorEdit`, unused by the panel, for a curve on lightness

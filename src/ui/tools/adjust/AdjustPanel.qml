@@ -352,6 +352,10 @@ ToolPanel {
             Layout.fillWidth: true
             Layout.preferredHeight: 110
             graph: panel.view.toneGraph
+            // Where the slider pointed at acts.
+            zone: whitesRow.engaged ? "whites" : highlightsRow.engaged ? "highlights"
+                : midtonesRow.engaged ? "midtones" : shadowsRow.engaged ? "shadows"
+                : blacksRow.engaged ? "blacks" : ""
         }
         SliderRow {
             objectName: "adjustContrast"
@@ -364,6 +368,7 @@ ToolPanel {
         }
         // From the lightest zone down, as white is at the top of the graph.
         SliderRow {
+            id: whitesRow
             objectName: "adjustWhites"
             label: "Whites (EV)"
             value: panel.whites
@@ -375,6 +380,7 @@ ToolPanel {
             onDoneEditing: panel.doneEditing()
         }
         SliderRow {
+            id: highlightsRow
             objectName: "adjustHighlights"
             label: "Highlights (EV)"
             value: panel.highlights
@@ -386,6 +392,7 @@ ToolPanel {
             onDoneEditing: panel.doneEditing()
         }
         SliderRow {
+            id: midtonesRow
             objectName: "adjustMidtones"
             label: "Midtones (EV)"
             value: panel.midtones
@@ -397,6 +404,7 @@ ToolPanel {
             onDoneEditing: panel.doneEditing()
         }
         SliderRow {
+            id: shadowsRow
             objectName: "adjustShadows"
             label: "Shadows (EV)"
             value: panel.shadows
@@ -408,8 +416,9 @@ ToolPanel {
             onDoneEditing: panel.doneEditing()
         }
         SliderRow {
+            id: blacksRow
             objectName: "adjustBlacks"
-            label: "Blacks (%)"
+            label: "Blacks"
             value: panel.blacks
             from: -100
             to: 100

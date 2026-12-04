@@ -4,7 +4,11 @@
 #include <QPainterPath>
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
+#include <optional>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 #include "ui/viewer/histogram_handle.h"
@@ -22,6 +26,8 @@ const QColor kIdentity(80, 80, 80);
 const QColor kBefore(66, 66, 66);
 const QColor kAfter(150, 150, 150);
 const QColor kCurve(235, 235, 235);
+const QColor kZone(255, 255, 255, 34);
+const QColor kZoneEdge(255, 255, 255, 110);
 
 // The output axis: from the input's lowest to a stop and a half above white, so that what
 // passes white shows above its line.
@@ -32,6 +38,23 @@ constexpr double kHighOutStops = 1.5;
 struct ToneGraphView::Impl {
     QVariant value;
     std::shared_ptr<const ToneGraph> graph;
+    QString zone;
+
+    std::optional<ToneZone> zoneShown() const {
+        static constexpr auto names = std::to_array<std::pair<std::string_view, ToneZone>>({
+            {"whites", ToneZone::Whites},
+            {"highlights", ToneZone::Highlights},
+            {"midtones", ToneZone::Midtones},
+            {"shadows", ToneZone::Shadows},
+            {"blacks", ToneZone::Blacks},
+        });
+        for (const auto& [name, value] : names) {
+            if (zone == QLatin1StringView(name.data(), static_cast<qsizetype>(name.size()))) {
+                return value;
+            }
+        }
+        return std::nullopt;
+    }
 };
 
 ToneGraphView::ToneGraphView(QQuickItem* parent) : QQuickPaintedItem(parent), m_impl(std::make_unique<Impl>()) {
@@ -48,6 +71,16 @@ void ToneGraphView::setGraph(const QVariant& graph) {
     m_impl->graph = graph.value<std::shared_ptr<const ToneGraph>>();
     emit graphChanged();
     update();
+}
+
+QString ToneGraphView::zone() const { return m_impl->zone; }
+
+void ToneGraphView::setZone(const QString& zone) {
+    if (zone != m_impl->zone) {
+        m_impl->zone = zone;
+        emit zoneChanged();
+        update();
+    }
 }
 
 double ToneGraphView::xOf(double stops) const {
@@ -118,6 +151,21 @@ void ToneGraphView::paint(QPainter* painter) {
         painter->setBrush(Qt::NoBrush);
         painter->setPen(QPen(kAfter, 1));
         painter->drawPath(outline);
+    }
+
+    // The zone pointed at, as how much of its slider acts on each tone, over the full height.
+    if (const std::optional<ToneZone> zone = m_impl->zoneShown()) {
+        QPainterPath weight;
+        weight.moveTo(0, h);
+        for (int x = 0; x <= columns; ++x) {
+            const double in = ToneGraph::kGraphLowStops + (ToneGraph::kGraphHighStops - ToneGraph::kGraphLowStops) * x / columns;
+            weight.lineTo(x, h - toneZoneWeight(*zone, in) * h);
+        }
+        weight.lineTo(columns, h);
+        painter->setPen(QPen(kZoneEdge, 1));
+        painter->setBrush(kZone);
+        painter->drawPath(weight);
+        painter->setBrush(Qt::NoBrush);
     }
 
     painter->setPen(QPen(kIdentity, 1, Qt::DashLine));

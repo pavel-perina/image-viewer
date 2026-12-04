@@ -82,6 +82,11 @@ struct ToneGains {
 };
 ToneGains toneGains(const ToneZones& zones, int samples = 16385);
 
+// How much of a zone's slider acts on a tone in stops below white, from 0 to 1: the weights
+// toneGains uses; for Blacks, how much of its lift a tone takes, as its toe gives it.
+enum class ToneZone { Whites, Highlights, Midtones, Shadows, Blacks };
+double toneZoneWeight(ToneZone zone, double stops);
+
 // A 3D lookup table from RGB as stored to RGB, of any size, with red changing fastest, as .cube
 // files hold it. Points between those of the grid are mixed from the four corners of the
 // tetrahedron around them, which keeps grays on the gray diagonal gray.

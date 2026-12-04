@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QQuickPaintedItem>
+#include <QString>
 #include <QVariant>
 #include <QtQml/qqmlregistration.h>
 
@@ -17,6 +18,9 @@ class ToneGraphView : public QQuickPaintedItem {
     Q_OBJECT
     QML_ELEMENT
     Q_PROPERTY(QVariant graph READ graph WRITE setGraph NOTIFY graphChanged)
+    // A zone to show where it acts, as its slider is pointed at: "whites", "highlights",
+    // "midtones", "shadows" or "blacks"; empty for none.
+    Q_PROPERTY(QString zone READ zone WRITE setZone NOTIFY zoneChanged)
 
 public:
     explicit ToneGraphView(QQuickItem* parent = nullptr);
@@ -24,6 +28,8 @@ public:
 
     QVariant graph() const;
     void setGraph(const QVariant& graph);
+    QString zone() const;
+    void setZone(const QString& zone);
 
     void paint(QPainter* painter) override;
 
@@ -33,6 +39,7 @@ public:
 
 signals:
     void graphChanged();
+    void zoneChanged();
 
 private:
     struct Impl;

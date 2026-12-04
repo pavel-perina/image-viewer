@@ -1764,6 +1764,26 @@ TEST(ToneGraphView, DrawsTheCurveWhereTheEditTakesEachTone) {
     EXPECT_GT(qGray(image.pixel(static_cast<int>(view->xOf(std::log2(0.18))), 108)), 40) << "the tones before";
 }
 
+// Why: the zone pointed at is drawn as how much of its slider acts on each tone. Input: an
+// empty graph with the zone "shadows", drawn 240 by 110. The truth: lighter than the field
+// halfway up at -5 EV, its centre, and the field itself there at white, where Shadows does not
+// act.
+TEST(ToneGraphView, DrawsTheZonePointedAt) {
+    const auto graph = std::make_shared<const iv::ToneGraph>(iv::toneGraph(iv::StopsHistogram{}, iv::ColorEdit{}));
+    QQuickWindow window;
+    window.resize(240, 110);
+    auto* view = new iv::ToneGraphView(window.contentItem());
+    view->setSize(QSizeF(240, 110));
+    view->setGraph(QVariant::fromValue(graph));
+    view->setZone(QStringLiteral("shadows"));
+    window.show();
+    waitUntil([] { return false; }, 150);
+    const QImage image = window.grabWindow();
+    ASSERT_FALSE(image.isNull());
+    EXPECT_GT(qGray(image.pixel(static_cast<int>(view->xOf(-5)), 80)), 35);
+    EXPECT_LT(qGray(image.pixel(static_cast<int>(view->xOf(0)) + 3, 80)), 25);
+}
+
 // Why: the graph is wider than its bins, and putting each bin in one column left every few
 // columns empty, so even tones looked like a comb. Input: the same count in every bin, drawn 280
 // wide. The truth: every column from -10 to +2 EV has its bar at the bottom.
@@ -1962,6 +1982,38 @@ TEST(Adjust, TheToneGraphFollowsExposureAndToneAtOnce) {
 
     QMetaObject::invokeMethod(f.page, "cancelAdjust");
     ASSERT_TRUE(waitUntil([&] { return !graphOf(); }));
+}
+
+// Why: which tones a zone's slider moves is not obvious from its name, so the graph shows it
+// while the slider is pointed at. Input: Adjust open on a gray picture; the pointer over the
+// Shadows row, then over Blacks, then over the graph itself. The truth: the graph's zone is
+// "shadows", then "blacks", then none.
+TEST(Adjust, PointingAtAZoneSliderShowsItsZoneOnTheGraph) {
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("gray.tif"));
+    iv::test::writeTiff(QFileInfo(path).filesystemFilePath(),
+                        {{.width = 40, .height = 30, .pixel = [](int, int) { return Rgb{118, 118, 118}; }}});
+    AdjustFixture f(path);
+    ASSERT_TRUE(settled(f.image));
+    QMetaObject::invokeMethod(f.page, "startAdjust");
+    QQuickItem* graph = f.named("toneGraph");
+    ASSERT_NE(graph, nullptr);
+    // The panel slides in; it is pointed at once it is all in the window.
+    ASSERT_TRUE(waitUntil([&] {
+        return graph->property("graph").isValid() && graph->isVisible() &&
+               graph->mapToScene(QPointF(graph->width(), 0)).x() <= f.view.width();
+    }));
+    QTest::mouseMove(&f.view, QPoint(1, 1));
+    const auto pointAt = [&](const char* name) {
+        QQuickItem* item = f.named(name);
+        QTest::mouseMove(&f.view, item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
+    };
+    pointAt("adjustShadows");
+    EXPECT_TRUE(waitUntil([&] { return graph->property("zone").toString() == QStringLiteral("shadows"); }));
+    pointAt("adjustBlacks");
+    EXPECT_TRUE(waitUntil([&] { return graph->property("zone").toString() == QStringLiteral("blacks"); }));
+    pointAt("toneGraph");
+    EXPECT_TRUE(waitUntil([&] { return graph->property("zone").toString().isEmpty(); }));
 }
 
 // Why: Pick gray is how most people will set white balance: click something neutral, or drag

@@ -659,31 +659,49 @@ private:
 
 }  // namespace
 
+// Where Blacks' toe bends: a tone this far below white takes half its lift.
+constexpr double kToe = 0.01;
+
+// Where each zone acts, in stops below white. A zone that moves its tones 2 EV while its
+// neighbours stay must be wide enough not to turn the curve back: a bell's steepest slope is
+// 0.61 of its height over its width, so at 2 EV the width is at least 1.3 EV. Within that, the
+// zones are kept apart: Whites from white up, Highlights about -1.25 EV, Midtones about middle
+// gray, Shadows about -5 EV and gone before the darkest tones, which are Blacks'.
+double toneZoneWeight(ToneZone zone, double stops) {
+    const auto bell = [stops](double centre, double below, double above) {
+        const double d = (stops - centre) / (stops < centre ? below : above);
+        return std::exp(-0.5 * d * d);
+    };
+    switch (zone) {
+    case ToneZone::Whites:
+        return 0.5 * (1 + std::tanh(stops / 1.1));
+    case ToneZone::Highlights:
+        return bell(-1.25, 1.3, 1.3);
+    case ToneZone::Midtones:
+        return bell(-2.5, 1.3, 1.3);
+    case ToneZone::Shadows:
+        return bell(-5, 1.5, 1.3);
+    case ToneZone::Blacks:
+        return kToe / (std::exp2(stops) + kToe);
+    }
+    return 0;
+}
+
 ToneGains toneGains(const ToneZones& zones, int samples) {
     if (zones.isIdentity() || samples < 2) {
         return {};
     }
-    // Where each zone acts, in stops below white. A zone that moves its tones 2 EV while its
-    // neighbours stay must be wide enough not to turn the curve back: a bell's steepest slope is
-    // 0.61 of its height over its width, so at 2 EV the width is at least 1.3 EV. Within that,
-    // the zones are kept apart: Whites from white up, Highlights about -1.25 EV, Midtones about
-    // middle gray, Shadows about -5 EV and gone before the darkest tones, which are Blacks'.
-    // What several together might turn back is held rising below.
-    const auto bell = [](double x, double centre, double below, double above) {
-        const double d = (x - centre) / (x < centre ? below : above);
-        return std::exp(-0.5 * d * d);
-    };
-    const auto shadows = [&](double x) { return bell(x, -5, 1.5, 1.3); };
-    const auto midtones = [&](double x) { return bell(x, -2.5, 1.3, 1.3); };
-    const auto highlights = [&](double x) { return bell(x, -1.25, 1.3, 1.3); };
-    const auto whites = [](double x) { return 0.5 * (1 + std::tanh(x / 1.1)); };
+    const auto shadows = [](double x) { return toneZoneWeight(ToneZone::Shadows, x); };
+    const auto midtones = [](double x) { return toneZoneWeight(ToneZone::Midtones, x); };
+    const auto highlights = [](double x) { return toneZoneWeight(ToneZone::Highlights, x); };
+    const auto whites = [](double x) { return toneZoneWeight(ToneZone::Whites, x); };
     // Contrast acts from the darkest zone to white, about middle gray.
     constexpr double kContrastLow = -10;
     const double gray = (std::log2(0.18) - kContrastLow) / -kContrastLow;
     const SCurve contrast(gray, std::exp2(std::clamp(zones.contrast, -1.0, 1.0)));
+    // No zone alone turns the curve back; what several together might is held rising.
     constexpr double kLeastSlope = 0.05;
     constexpr double kBlackPoint = 0.02;
-    constexpr double kToe = 0.01;
     const double lift = 3 * std::max(zones.blacks, 0.0);
     const double blackPoint = kBlackPoint * std::max(-zones.blacks, 0.0);
 

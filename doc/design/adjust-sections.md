@@ -187,7 +187,7 @@ in %). This step adds exposure; step 5 replaces the rest of the tone controls.
 |       Highlights         -------o--------   +0.00 EV    |
 |       Midtones           -------o--------   +0.00 EV    |
 |       Shadows            -------o--------   +0.00 EV    |
-|       Blacks             -------o--------       0 %     |
+|       Blacks             -------o--------       0       |
 |       [ ] Local   Radius ---o----              (step 8) |
 | [.] Curve                                 (step 7) (<-) |
 |       (histogram of its input, points to drag or type)  |
@@ -270,9 +270,9 @@ Zones are measured in stops below white (0 EV) in linear light; middle gray, 18 
   Highlights to half at white and nearly all a stop above, so it sets where the brightest parts
   of the picture end. Lowering it brings tones past white back under it, which does what a separate
   highlight compression would.
-* **Blacks**, from -100 to +100 %: the darkest tones. Negative values set the black point into
-  the picture, so the darkest tones become black; positive values lift them along a toe that
-  keeps black at black.
+* **Blacks**, from -100 to +100, a strength with no unit: the darkest tones. Negative values
+  set the black point into the picture, so the darkest tones become black; positive values
+  lift them along a toe that keeps black at black.
 * **Contrast**, from -100 to +100, 0 no change: an S-curve about middle gray, on the range from
   the darkest zone to white, that keeps both ends. With t that range scaled to 0 to 1 and g the
   place of middle gray in it: below g `g (t/g)^k`, above it `1 - (1 - g) ((1 - t)/(1 - g))^k`,
@@ -338,6 +338,8 @@ curve over the histogram of its input.
   nothing, so the graph follows a dragged slider at once.
 * The curve's points come from the same `ToneGains` that applying uses, so the graph shows
   what is computed.
+* While the pointer is on a zone's slider, or it is held, the graph shades that zone: how much
+  of the slider acts on each tone.
 
 ### Open: the norm
 
