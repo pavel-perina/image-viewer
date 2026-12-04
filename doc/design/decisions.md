@@ -389,6 +389,17 @@ change nothing useful. The first press of a double click does this too, for that
 * Appearance in its final form: a dark and a less dark look, an accent colour or following the
   system, with other colours derived from these, such as a darker accent or a mix. `AppScrollBar`
   and `PathBar` draw flat controls from the palette in the meantime.
+* The surround of the picture (2026-12-04): a choice in Viewing of what lies behind the
+  picture, dark for looking at pictures and a neutral middle gray for editing them, perhaps
+  switched to the gray while Adjust is open. A very dark or black surround makes a picture look
+  lighter and more contrasty than it is (the surround effect, which ISO 3664 and ISO 12646
+  answer with a neutral gray surround for judging pictures), so exposure and contrast set
+  against black come out darker and flatter than meant. Black stays right for looking at
+  pictures, where it makes them stand out. The panels stay dark and neutral, not lighter than
+  the surround: the picture should be the brightest and most eye-catching thing on the screen,
+  and a light panel draws the eye and shifts how light the picture looks, as the surround does.
+  Left for a round of tuning the interface; darktable offers a middle gray surround to look at
+  for how it is done.
 * Formats: PCX. Animation in GIF, WebP, AVIF and JPEG XL.
 * Camera RAW files, first only their embedded preview and EXIF, without developing the sensor
   data. Most (DNG, CR2, NEF, ARW, ORF, PEF, SRW, RW2) are TIFF structures holding a large JPEG
