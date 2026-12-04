@@ -362,6 +362,18 @@ ToolPanel {
             onModified: (value) => panel.contrast = value
             onDoneEditing: panel.doneEditing()
         }
+        // From the lightest zone down, as white is at the top of the graph.
+        SliderRow {
+            objectName: "adjustWhites"
+            label: "Whites (EV)"
+            value: panel.whites
+            from: -2
+            to: 2
+            stepSize: 0.01
+            decimals: 2
+            onModified: (value) => panel.whites = value
+            onDoneEditing: panel.doneEditing()
+        }
         SliderRow {
             objectName: "adjustHighlights"
             label: "Highlights (EV)"
@@ -393,17 +405,6 @@ ToolPanel {
             stepSize: 0.01
             decimals: 2
             onModified: (value) => panel.shadows = value
-            onDoneEditing: panel.doneEditing()
-        }
-        SliderRow {
-            objectName: "adjustWhites"
-            label: "Whites (EV)"
-            value: panel.whites
-            from: -2
-            to: 2
-            stepSize: 0.01
-            decimals: 2
-            onModified: (value) => panel.whites = value
             onDoneEditing: panel.doneEditing()
         }
         SliderRow {
