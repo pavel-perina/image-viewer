@@ -86,7 +86,11 @@ NameDialog.qml
 FileListView.qml
 ThumbnailCell.qml
 FileChooser.qml
+ChooserEntryMenu.qml
 # Files
+open_with.h
+open_with_linux_xdg.cpp
+open_with_windows.cpp
 file_operations.h
 file_operations.cpp
 file_job_runner.h

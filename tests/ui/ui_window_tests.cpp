@@ -6,6 +6,7 @@
 #include "kit/look/theme_palette.h"
 #include "kit/search/command_list.h"
 #include "kit/controls/touchpad_inertia.h"
+#include "ui/files/open_with.h"
 
 #include <QDesktopServices>
 
@@ -1179,6 +1180,155 @@ TEST(FileChooser, FolderMenuHasTheBrowsersActions) {
     QMetaObject::invokeMethod(question, "reject");
     ASSERT_TRUE(waitUntil([&] { return !question->property("visible").toBool(); }));
     EXPECT_TRUE(QFileInfo(renamed).isDir()) << "No keeps the folder";
+}
+
+// The texts of a menu's items that are shown, in order.
+QStringList shownItems(QObject* menu) {
+    QStringList texts;
+    for (int i = 0; i < menu->property("count").toInt(); ++i) {
+        QQuickItem* entry = nullptr;
+        QMetaObject::invokeMethod(menu, "itemAt", Q_RETURN_ARG(QQuickItem*, entry), Q_ARG(int, i));
+        if (entry && entry->isVisible() && !entry->property("text").toString().isEmpty())
+            texts << entry->property("text").toString();
+    }
+    return texts;
+}
+
+// Where an entry of the chooser's brief list is, in its window.
+QPoint chooserEntryAt(ChooserFixture& f, const QString& name) {
+    int row = -1;
+    QMetaObject::invokeMethod(f.listing(), "indexOf", Q_RETURN_ARG(int, row), Q_ARG(QString, name));
+    QQuickItem* list = f.item("fileList");
+    const double rowHeight = list->property("rowHeight").toDouble();
+    return list->mapToScene(QPointF(40, 8 + rowHeight * (row + 0.5))).toPoint();
+}
+
+// Why: a file chooser is where a file is often found to be misnamed or unwanted, and a folder
+// to be missing, so its list offers what the browser does for them; what does not fit where
+// the menu is opened is not shown. Input: a right click on a file, on a folder and between the
+// entries. The truth: the items shown, Open With among them only where the system has it; a
+// right click on an entry also makes it current.
+TEST(FileChooser, TheListsMenuSuitsWhatItIsOpenedOn) {
+    ChooserFixture f(QStringLiteral("open"));
+    f.start(QString());
+    QObject* menu = chooserObject(f, "chooserEntryMenu");
+    ASSERT_NE(menu, nullptr);
+    auto* openWith = f.chooser->findChild<iv::OpenWith*>();
+    ASSERT_NE(openWith, nullptr);
+    const auto openOn = [&](QPoint at) {
+        QTest::mouseClick(f.window, Qt::RightButton, Qt::NoModifier, at);
+        EXPECT_TRUE(waitUntil([&] { return menu->property("opened").toBool(); }));
+        const QStringList texts = shownItems(menu);
+        QMetaObject::invokeMethod(menu, "close");
+        EXPECT_TRUE(waitUntil([&] { return !menu->property("visible").toBool(); }));
+        return texts;
+    };
+    const QStringList folder{"&New Folder...", "&Open in File Manager", "Show &Hidden Folders"};
+    QStringList onFile = QStringList{"&Rename...", "Move to &Trash"} + folder;
+    if (openWith->available())
+        onFile.prepend(QStringLiteral("Open &With..."));
+    EXPECT_EQ(openOn(chooserEntryAt(f, QStringLiteral("a.jpg"))).join('|'), onFile.join('|'));
+    EXPECT_EQ(f.item("fileList")->property("currentName").toString(), QStringLiteral("a.jpg"));
+    EXPECT_EQ(openOn(chooserEntryAt(f, QStringLiteral("sub"))).join('|'), (QStringList{"&Rename...", "Move to &Trash..."} + folder).join('|'));
+    QQuickItem* list = f.item("fileList");
+    EXPECT_EQ(openOn(list->mapToScene(QPointF(list->width() - 30, list->height() - 30)).toPoint()).join('|'), folder.join('|'));
+}
+
+// Why: F2 and Del act on the list's current entry as in the browser, and only while the list
+// has the keys: typed in the name or the filter, they edit the text. Input: a.jpg renamed with
+// F2, then trashed with Del; Del on the folder; then Del and F2 in the name field and in the
+// filter, over d.jpg. The truth: the files on disk, the renamed file kept current, the folder asked about
+// and kept, and no dialog from the fields.
+TEST(FileChooser, F2AndDelRenameAndTrashOnlyFromTheList) {
+    ChooserFixture f(QStringLiteral("save"));
+    touchFile(f.dir.filePath(QStringLiteral("d.jpg")));
+    f.start(QStringLiteral("new.jpg"));
+    QQuickItem* list = f.item("fileList");
+    QObject* names = chooserObject(f, "chooserNameDialog");
+    f.pick(QStringLiteral("a.jpg"));
+    list->forceActiveFocus();
+    QTest::keyClick(f.window, Qt::Key_F2);
+    nameInChooser(f, QStringLiteral("c.jpg"));
+    EXPECT_TRUE(waitUntil([&] { return QFileInfo::exists(f.dir.filePath(QStringLiteral("c.jpg"))); }));
+    EXPECT_FALSE(QFileInfo::exists(f.dir.filePath(QStringLiteral("a.jpg"))));
+    EXPECT_TRUE(waitUntil([&] {
+        int row = -1;
+        QMetaObject::invokeMethod(f.listing(), "indexOf", Q_RETURN_ARG(int, row), Q_ARG(QString, QStringLiteral("c.jpg")));
+        return row >= 0 && list->property("currentIndex").toInt() == row;
+    })) << "the renamed file stays current";
+
+    ASSERT_TRUE(waitUntil([&] { return !names->property("visible").toBool(); }));
+    list->forceActiveFocus();
+    QTest::keyClick(f.window, Qt::Key_Delete);
+    EXPECT_TRUE(waitUntil([&] { return !QFileInfo::exists(f.dir.filePath(QStringLiteral("c.jpg"))); })) << "to the trash, unasked";
+
+    f.pick(QStringLiteral("sub"));
+    list->forceActiveFocus();
+    QTest::keyClick(f.window, Qt::Key_Delete);
+    QObject* question = chooserObject(f, "trashFolderDialog");
+    ASSERT_TRUE(waitUntil([&] { return question->property("opened").toBool(); }));
+    QMetaObject::invokeMethod(question, "reject");
+    ASSERT_TRUE(waitUntil([&] { return !question->property("visible").toBool(); }));
+    EXPECT_TRUE(QFileInfo(f.dir.filePath(QStringLiteral("sub"))).isDir());
+
+    f.pick(QStringLiteral("d.jpg"));
+    f.item("nameField")->forceActiveFocus();
+    QTest::keyClick(f.window, Qt::Key_F2);
+    QTest::keyClick(f.window, Qt::Key_Delete);
+    QMetaObject::invokeMethod(list->property("filter").value<QObject*>(), "start", Q_ARG(QVariant, QString()));
+    ASSERT_TRUE(waitUntil([&] { return list->property("filter").value<QObject*>()->property("open").toBool(); }));
+    QTest::keyClick(f.window, Qt::Key_F2);
+    QTest::keyClick(f.window, Qt::Key_Delete);
+    waitUntil([] { return false; }, 100);
+    EXPECT_FALSE(names->property("visible").toBool());
+    EXPECT_TRUE(QFileInfo::exists(f.dir.filePath(QStringLiteral("d.jpg"))));
+}
+
+// Why: the chooser reads no preference, so Ctrl+H and the menu ask its user to turn the switch,
+// and the menu shows the switch as given; not from a field, where Ctrl+H is typing. Input:
+// Ctrl+H in the list and in the name field, the menu's item with the switch off and on. The
+// truth: showHiddenRequested, and the item's check mark.
+TEST(FileChooser, CtrlHAndTheMenuAskToShowHiddenFolders) {
+    ChooserFixture f(QStringLiteral("save"));
+    f.start(QStringLiteral("new.jpg"));
+    QSignalSpy asked(f.chooser, SIGNAL(showHiddenRequested(bool)));
+    f.item("fileList")->forceActiveFocus();
+    QTest::keyClick(f.window, Qt::Key_H, Qt::ControlModifier);
+    ASSERT_EQ(asked.size(), 1);
+    EXPECT_TRUE(asked.at(0).at(0).toBool());
+    f.item("nameField")->forceActiveFocus();
+    QTest::keyClick(f.window, Qt::Key_H, Qt::ControlModifier);
+    EXPECT_EQ(asked.size(), 1) << "not while typing a name";
+
+    QObject* entries = chooserObject(f, "chooserEntries");
+    auto* item = qobject_cast<QQuickItem*>(chooserObject(f, "chooserHiddenItem"));
+    ASSERT_TRUE(entries && item);
+    EXPECT_FALSE(item->property("checked").toBool());
+    QMetaObject::invokeMethod(entries, "popup", Q_ARG(QVariant, QVariant()));
+    QMetaObject::invokeMethod(item, "click");
+    ASSERT_EQ(asked.size(), 2);
+    EXPECT_TRUE(asked.at(1).at(0).toBool());
+    EXPECT_FALSE(item->property("checked").toBool()) << "as given, until the user turns it";
+    f.chooser->setProperty("showHidden", true);
+    EXPECT_TRUE(item->property("checked").toBool());
+}
+
+// Why: the program has one switch for hidden folders; the chooser as the program uses it turns
+// that switch. Input: an AppFileChooser asked to show them. The truth: the preference.
+TEST(FileChooser, TheProgramsChooserTurnsThePreference) {
+    auto* preferences = iv::Preferences::instance();
+    ASSERT_FALSE(preferences->showHiddenFolders());
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.setData("import QtQuick\nimport ImageViewer\nItem { AppFileChooser { objectName: \"chooser\" } }", QUrl());
+    std::unique_ptr<QObject> root(component.create());
+    ASSERT_NE(root, nullptr) << component.errorString().toStdString();
+    QObject* chooser = root->findChild<QObject*>(QStringLiteral("chooser"));
+    ASSERT_NE(chooser, nullptr);
+    QMetaObject::invokeMethod(chooser, "showHiddenRequested", Q_ARG(bool, true));
+    EXPECT_TRUE(preferences->showHiddenFolders());
+    EXPECT_TRUE(chooser->property("showHidden").toBool());
+    preferences->setShowHiddenFolders(false);
 }
 
 // Why: the chooser is large and worth resizing, so it is a window of its own that the system

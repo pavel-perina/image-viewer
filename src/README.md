@@ -83,7 +83,9 @@ reused is kept so by a list and a test" in `doc/design/decisions.md`.
   `file_list_model`, `directory_tree_model`, `folder_listing`, `subfolder_list`,
   `folder_lists` (favourite and recent folders), `hidden_folders`, `thumbnail_store`,
   `thumbnail_provider`; QML `FolderTree`, `PathBar`, `FolderButton`, `FolderMenu`,
-  `NameDialog`, `FileListView`, `ThumbnailCell`, `FileChooser`.
+  `NameDialog`, `FileListView`, `ThumbnailCell`, `FileChooser` (reads no preference),
+  `ChooserEntryMenu` (its list's menu and keys: Open With, rename, trash, new folder, hidden
+  folders), `AppFileChooser` (the chooser on the program's hidden-folder switch).
 * **`viewer`:** `image_view` (the tiled view item; also the entry point for edits),
   `edited_image`, `color_settings` (the display's colour target), `color_lut`,
   `histogram_view`, `histogram_handle`, `qimage_bridge`; QML `ImageSurface`, `ResampledView`,

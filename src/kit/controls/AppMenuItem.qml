@@ -2,11 +2,14 @@ import QtQuick
 import QtQuick.Controls
 import ImageViewerKit
 
-// A menu item that also shows its action's shortcut, a little dimmer, at the right.
+// A menu item that also shows its action's shortcut, a little dimmer, at the right, or the keys
+// given where what it does is reached by keys elsewhere, as in a list that takes them itself.
 MenuItem {
     id: item
 
-    readonly property string shortcutText: action ? KeyNames.text(action.shortcut) : ""
+    // Shown only; unlike an action's shortcut, they do nothing.
+    property string keys: ""
+    readonly property string shortcutText: action ? KeyNames.text(action.shortcut) : KeyNames.text(keys)
 
     implicitWidth: Math.max(implicitBackgroundWidth + leftInset + rightInset,
                             implicitContentWidth + leftPadding + rightPadding + (shortcutText ? shortcutLabel.implicitWidth + 32 : 0))

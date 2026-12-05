@@ -683,6 +683,17 @@ change nothing useful. The first press of a double click does this too, for that
   trash question, acting on their own `BrowseContext`, so the two cannot drift apart. A folder
   made in the chooser is opened at once, as that is where the user means to save; the browser
   stays where it is. Problems from these jobs show in the chooser's problem line.
+* The list of files has a menu too (right click, or the Menu key), `ChooserEntryMenu.qml`: on a
+  file Open With (where the system has a chooser of applications), Rename and Move to Trash; on
+  a folder Rename and Move to Trash, asked as in the tree; on any of them and between them New
+  Folder, Open in File Manager for the folder shown, and Show Hidden Folders. Files go to the
+  trash unasked, as in the browser. F2 and Delete do the same while the list has the keys, and
+  never from the name field or the list's filter, where they edit the text; the menu shows
+  these keys without owning them, as an action's shortcut would act on whatever entry the menu
+  was last opened on. `OpenWith` uses only Qt and core, and joined the reusable files for this.
+* Show Hidden Folders is the program's one switch here too (Ctrl+H, except in a text field).
+  The chooser reads no preference: it asks with `showHiddenRequested`, and `AppFileChooser.qml`,
+  the chooser as the program uses it everywhere, turns the preference.
 * Opening: Enter or a double click opens a folder or opens the file; the button does the same
   for a name typed or the entry selected. Choosing a folder chooses the folder selected, else the
   one shown, and the button names it.

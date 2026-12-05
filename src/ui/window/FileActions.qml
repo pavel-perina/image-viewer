@@ -365,6 +365,7 @@ Item {
     }
     OpenWith {
         id: openWith
+        objectName: "fileOpenWith"
         onFailed: (message) => {
             openWithProblem.text = message
             openWithProblem.open()
@@ -581,14 +582,13 @@ Item {
         idle: root.idle
     }
 
-    FileChooser {
+    AppFileChooser {
         id: saveDialog
         objectName: "saveDialog"
         property string source
         property int page: 0
         property var edited
         title: "Save As"
-        showHidden: Preferences.showHiddenFolders
         mode: "save"
         types: root.context.saveTypes()
         onChosen: (path) => {
@@ -636,12 +636,11 @@ Item {
         }
     }
 
-    FileChooser {
+    AppFileChooser {
         id: folderDialog
         objectName: "folderDialog"
         property bool moving: false
         title: moving ? "Move To" : "Copy To"
-        showHidden: Preferences.showHiddenFolders
         mode: "folder"
         onChosen: (path) => root.transferToChosen(path)
     }

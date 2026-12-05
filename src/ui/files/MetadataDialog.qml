@@ -89,9 +89,8 @@ DialogWindow {
 
     Component {
         id: trackChooserComponent
-        FileChooser {
+        AppFileChooser {
             title: "Add a GPS Track"
-            showHidden: Preferences.showHiddenFolders
             types: [{ label: "GPS tracks", extensions: ["gpx"] }, { label: "All files", extensions: [] }]
             onChosen: (path) => dialog.context.addMetadataTrack(path)
         }

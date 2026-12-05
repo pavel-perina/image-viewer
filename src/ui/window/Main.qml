@@ -890,11 +890,10 @@ ApplicationWindow {
         }
     }
 
-    FileChooser {
+    AppFileChooser {
         id: openDialog
         objectName: "openDialog"
         title: "Open Image"
-        showHidden: Preferences.showHiddenFolders
         types: [{ label: "Images", extensions: context.imageExtensions },
                 { label: "All files", extensions: [] }]
         onChosen: (path) => window.leaveImage(() => context.openPath(path))

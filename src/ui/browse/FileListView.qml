@@ -8,7 +8,9 @@ import ImageViewer
 // sideways (brief), or as rows with size, type and date under headers that sort (details). One
 // entry is current. Up and Down move by one, Left and Right by a column in brief, Enter or a
 // double click activates the current entry and Backspace asks for the parent folder. Ctrl+F, /
-// or a letter typed opens the filter over its lower corner; the best fit becomes current.
+// or a letter typed opens the filter over its lower corner; the best fit becomes current. F2
+// and Del ask to rename or trash the current entry, and a right click or the Menu key for a
+// menu, on an entry or, between them, on the folder (index -1).
 FocusScope {
     id: list
 
@@ -19,6 +21,9 @@ FocusScope {
     signal clicked(int index)
     signal activated(int index)
     signal upRequested()
+    signal menuRequested(int index)
+    signal renameRequested(int index)
+    signal trashRequested(int index)
 
     readonly property alias filter: filterField
 
@@ -54,6 +59,11 @@ FocusScope {
             return false
         moveTo(currentIndex < 0 ? 0 : currentIndex + step[key])
         return true
+    }
+
+    // Whether the keys go to a field, the filter's, rather than the list.
+    function typing() {
+        return Window.activeFocusItem instanceof TextInput
     }
 
     function select(name) {
@@ -108,10 +118,23 @@ FocusScope {
                 activated(currentIndex)
         } else if (event.key === Qt.Key_Backspace) {
             upRequested()
+        } else if (event.key === Qt.Key_F2 || event.key === Qt.Key_Delete || event.key === Qt.Key_Menu) {
+            // Not from the filter's field, which passes on the keys it does not take.
+            if (list.typing())
+                return
+            if (event.key === Qt.Key_Menu)
+                menuRequested(currentIndex)
+            else if (currentIndex >= 0)
+                event.key === Qt.Key_F2 ? renameRequested(currentIndex) : trashRequested(currentIndex)
         } else if (!moveByKey(event.key)) {
             return
         }
         event.accepted = true
+    }
+    // Taken from any shortcut of the window, which would act on something else.
+    Keys.onShortcutOverride: (event) => {
+        const plain = (event.modifiers & ~Qt.KeypadModifier) === 0
+        event.accepted = plain && !list.typing() && (event.key === Qt.Key_F2 || event.key === Qt.Key_Delete)
     }
 
     FontMetrics {
@@ -153,6 +176,7 @@ FocusScope {
         TapHandler {
             onTapped: list.forceActiveFocus()
         }
+        FolderMenuTap {}
     }
 
     ListView {
@@ -186,6 +210,24 @@ FocusScope {
         }
         TapHandler {
             onTapped: list.forceActiveFocus()
+        }
+        FolderMenuTap {}
+    }
+
+    // A right click: the menu of the entry under it, which becomes current, or between the
+    // entries that of the folder shown. One handler on the view, as one on each entry as well
+    // would see the same click.
+    component FolderMenuTap: TapHandler {
+        acceptedButtons: Qt.RightButton
+        onTapped: (point) => {
+            // The handler sits on the view's content, so the point is in the content's terms.
+            const index = list.view.indexAt(point.position.x, point.position.y)
+            list.forceActiveFocus()
+            if (index >= 0) {
+                list.currentIndex = index
+                list.clicked(index)
+            }
+            list.menuRequested(index)
         }
     }
 
@@ -307,6 +349,7 @@ FocusScope {
             }
             onDoubleTapped: list.activated(entry.index)
         }
+
     }
 
     FilterField {

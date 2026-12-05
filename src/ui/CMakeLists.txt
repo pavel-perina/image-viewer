@@ -103,6 +103,8 @@ qt_add_qml_module(iv_ui
         browse/FolderMenu.qml
         browse/NameDialog.qml
         browse/FolderButton.qml
+        browse/AppFileChooser.qml
+        browse/ChooserEntryMenu.qml
         browse/FileChooser.qml
         browse/FileListView.qml
         browse/FolderTree.qml

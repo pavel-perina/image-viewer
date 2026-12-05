@@ -77,7 +77,8 @@ TEST(OpenWith, UsesThePickerOnlyWhenTheSessionSupportsIt) {
     }, QString());
     ASSERT_NE(fixture.window, nullptr);
     ASSERT_NE(fixture.context, nullptr);
-    auto* chooser = fixture.window->findChild<iv::OpenWith*>();
+    // The file actions' own; each file chooser has another.
+    auto* chooser = fixture.window->findChild<iv::OpenWith*>(QStringLiteral("fileOpenWith"));
     ASSERT_NE(chooser, nullptr);
     auto* actions = fixture.find(QStringLiteral("fileActions"));
     ASSERT_NE(actions, nullptr);

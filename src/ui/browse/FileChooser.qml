@@ -25,11 +25,13 @@ DialogWindow {
     property int typeIndex: 0
     property string acceptText: mode === "save" ? "Save" : "Open"
     // Whether hidden folders are listed, given by the user of the chooser (the program's
-    // preference), for its tree, path bar and list alike.
+    // preference), for its tree, path bar and list alike. Ctrl+H and the list's menu ask the user
+    // to turn it, so that the switch stays the program's one.
     required property bool showHidden
 
     signal chosen(string path)
     signal cancelled()
+    signal showHiddenRequested(bool show)
 
     readonly property alias directory: browse.directory
     readonly property alias nameField: nameField
@@ -238,6 +240,31 @@ DialogWindow {
         onActivated: chooserFolderMenu.createIn(browse.directory)
     }
 
+    // Anywhere but in a field being typed in.
+    Shortcut {
+        sequence: "Ctrl+H"
+        enabled: !(chooser.activeFocusItem instanceof TextInput)
+        onActivated: chooser.showHiddenRequested(!chooser.showHidden)
+    }
+
+    // The list's menu and keys.
+    ChooserEntryMenu {
+        id: entryMenu
+        objectName: "chooserEntries"
+        context: browse
+        names: chooserNameDialog
+        folders: chooserFolderMenu
+        idle: !browse.busy
+        showHidden: chooser.showHidden
+        onShowHiddenRequested: (show) => chooser.showHiddenRequested(show)
+        // Current under its new name now if the list has it, else once the folder is read again.
+        onRenamed: (name) => {
+            fileList.select(name)
+            fileList.currentName = name
+        }
+        onFailed: (message) => chooser.problem = message
+    }
+
     FolderListing {
         id: listing
         path: browse.directory
@@ -424,6 +451,9 @@ DialogWindow {
                 }
                 onActivated: (index) => chooser.activate(listing.get(index))
                 onUpRequested: browse.goUp()
+                onMenuRequested: (index) => entryMenu.popup(index >= 0 ? listing.get(index) : null)
+                onRenameRequested: (index) => entryMenu.rename(listing.get(index))
+                onTrashRequested: (index) => entryMenu.trash(listing.get(index))
             }
         }
 
