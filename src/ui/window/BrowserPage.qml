@@ -189,6 +189,7 @@ SplitView {
                 onCellWidthChanged: keepCurrentVisible()
                 onCellHeightChanged: keepCurrentVisible()
                 cacheBuffer: 400
+                TouchpadInertia.enabled: true
                 keyNavigationEnabled: false
                 activeFocusOnTab: true
                 model: page.context.files

@@ -10,6 +10,8 @@ qt_add_library(iv_kit STATIC
     controls/key_names.h
     controls/slider_scale.cpp
     controls/slider_scale.h
+    controls/touchpad_inertia.cpp
+    controls/touchpad_inertia.h
     look/theme_palette.cpp
     look/theme_palette.h
     look/themed_icon.cpp

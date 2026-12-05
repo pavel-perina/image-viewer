@@ -5,6 +5,7 @@
 #include "ui/settings/retired_settings.h"
 #include "kit/look/theme_palette.h"
 #include "kit/search/command_list.h"
+#include "kit/controls/touchpad_inertia.h"
 
 #include <QDesktopServices>
 
@@ -1418,6 +1419,19 @@ TEST(Main, TypingASaveNameDoesNotReachTheWindowShortcuts) {
     EXPECT_FALSE(window->property("viewing").toBool());
     EXPECT_TRUE(chooser->property("opened").toBool());
     QTest::keyClick(chooserWindow, Qt::Key_Escape);
+}
+
+// Why: the thumbnails are the longest thing scrolled, and a touchpad swipe over them should
+// coast on as in a browser. How it coasts is TouchpadInertia's own test, in the kit's; this
+// checks the grid has it. Source of truth: the attached object on the grid.
+TEST(Browse, TheThumbnailsCoastAfterATouchpadSwipe) {
+    MainFixture f;
+    ASSERT_NE(f.window, nullptr);
+    QObject* grid = f.find(QStringLiteral("thumbnailGrid"));
+    ASSERT_NE(grid, nullptr);
+    auto* inertia = qobject_cast<iv::TouchpadInertia*>(qmlAttachedPropertiesObject<iv::TouchpadInertia>(grid, false));
+    ASSERT_NE(inertia, nullptr);
+    EXPECT_TRUE(inertia->enabled());
 }
 
 TEST(Keys, TheThumbnailsHaveTheKeysAfterEditingThePathOrAName) {

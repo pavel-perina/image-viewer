@@ -66,7 +66,8 @@ reused is kept so by a list and a test" in `doc/design/decisions.md`.
   stands on: base colour and a frame), `PaneHeader` (a pane's or section's caption, which may
   collapse it), `SelectionBackground`, `SliderRow` (a value: name, number box, slider over
   `slider_scale`, reset), `GradientSlider` (over `color_ramp`), `key_names` (shortcuts as the system writes them,
-  for menus).
+  for menus), `touchpad_inertia` (a Flickable coasting on after a touchpad swipe, attached as
+  `TouchpadInertia.enabled`).
 * **`search`:** `SearchCombo` (a combo box with fzf-style search, over `fuzzy_list_model`),
   `command_list` (the commands of a window's menu bar, found by name, then by menu or keyword)
   and `CommandPalette` (the box over it, opened by Ctrl+Shift+P and F1 in `Main`),

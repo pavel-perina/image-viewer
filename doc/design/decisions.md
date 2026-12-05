@@ -342,6 +342,31 @@ change nothing useful. The first press of a double click does this too, for that
   for pimpl here, and the rule is about that. Core's value types may appear in UI headers,
   and whether a class hides its own state behind pimpl is a preference.
 
+## Coasting after a touchpad swipe (2026-12-05)
+
+* The thumbnails, the file chooser's lists and every `AppScrollArea` (settings pages, tool
+  panels) coast on after a quick touchpad swipe, as browsers and GTK programs do. libinput,
+  which reads touchpads on Linux, sends the swipe and its end but no coasting; each program
+  adds its own, and Qt's Flickable does not. `TouchpadInertia`, attached to a Flickable,
+  measures the swipe's speed when the fingers leave and starts the Flickable's own flick with
+  it, so that it slows by `flickDeceleration` and a click stops it like any flick. The next
+  swipe stops it too.
+* The speed is the slope at the last step of a parabola fitted to the last 100 ms of the
+  swipe, as Android and Chromium measure a fling, so that a short quick swipe, still speeding
+  up as the fingers leave, coasts from the speed it reached rather than its average. The flick
+  starts half as fast again, up to 8000 px/s: from the swipe's own speed, and under the
+  Flickable's greatest of 2500 px/s, which is meant for touch screens, it coasted too short a
+  way next to a browser.
+* A touchpad is told by the phases of its swipe; a mouse wheel sends none and is not touched.
+  A swipe that ends slower than 200 px/s, or after the fingers stood 50 ms, stays where it was
+  left, so that placing a view exactly is not spoiled.
+* Where the system coasts itself (macOS) Qt delivers that as wheel events of their own phase;
+  seeing one, `TouchpadInertia` stops its flick and stays out of the way from then on.
+  Windows' precision touchpads send wheel steps without phases, which are left as they are.
+* It is on without a setting, as in GTK. The Flickable's constant slowing is a start; browsers
+  slow more like friction, and an animation of our own replaces the flick if it feels wrong.
+* Menus and short lists, which a swipe does not carry far, are left without it.
+
 ## Threads
 * Own work queue instead of oneTBB, because visible-first priorities and cancelling work
   that scrolled away are the central requirement. It defaults to 2/3 of the logical cores.

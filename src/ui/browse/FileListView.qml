@@ -140,6 +140,7 @@ FocusScope {
         clip: true
         flow: GridView.FlowTopToBottom
         boundsBehavior: Flickable.StopAtBounds
+        TouchpadInertia.enabled: true
         keyNavigationEnabled: false
         model: list.listing
         cellHeight: list.rowHeight
@@ -162,6 +163,7 @@ FocusScope {
         visible: list.details
         clip: true
         boundsBehavior: Flickable.StopAtBounds
+        TouchpadInertia.enabled: true
         keyNavigationEnabled: false
         model: list.listing
         headerPositioning: ListView.OverlayHeader
