@@ -333,6 +333,11 @@ change nothing useful. The first press of a double click does this too, for that
   most visibly on Windows. Nothing in the program scales text by animation, which is what
   distance fields are for.
 
+* Tips are wrapped into lines of about 60 characters of their font (`ToolTip.qml` in the style,
+  otherwise Fusion's look), as Fusion's grew as wide as the window and a long tip read as one
+  line across the screen. A short tip keeps its own width; a path or another long word is
+  broken anywhere. The width follows the font rather than a number of pixels, so it scales
+  with the text and the screen.
 * `Theme` also holds the sizes that pages share: the heading and caption text sizes, the
   monospace family, and the tool panels' width, margin and row spacing. A number that lays
   out one page alone stays in that page; moving every such number would make `Theme` a list

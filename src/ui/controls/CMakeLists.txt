@@ -27,6 +27,7 @@ qt_add_qml_module(iv_style
         ToolBar.qml
         ToolButton.qml
         ToolSeparator.qml
+        ToolTip.qml
 )
 
 target_link_libraries(iv_style PUBLIC Qt6::Quick Qt6::QuickControls2 iv_kit)

@@ -353,6 +353,46 @@ TEST(Controls, ThumbnailSelectionIsVisibleAndCurrentRemainsDistinctAcrossHues) {
 // tab buttons and list rows 40. It once fell to Basic unnoticed, as the fallback was declared
 // in a way Qt does not take. Input: a tab button and a list row, neither of them redone. The
 // truth is Fusion's own sizes, well below Basic's.
+// Why: a long tip was as wide as the window allows, a sentence read along one line across the
+// screen; it is wrapped into lines of about 60 characters, and a short tip keeps its own width.
+// Input: a long tip and a short one. The truth: their widths against the tip's lineWidth, and
+// the long one taking several lines.
+TEST(Controls, ALongTipIsWrappedIntoLinesOfReadableLength) {
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.setData(R"(
+        import QtQuick
+        import QtQuick.Controls
+        import ImageViewer
+        Window {
+            width: 1200; height: 400; visible: true
+            property alias long: long
+            property alias short: short
+            Item {
+                x: 400; y: 200; width: 50; height: 20
+                ToolTip { id: long; visible: true; text: "Colours pushed beyond what the image can hold, here or by white balance, lose saturation rather than turn into another hue, so that a strong edit keeps its colours." }
+            }
+            Item {
+                x: 100; y: 200; width: 50; height: 20
+                ToolTip { id: short; visible: true; text: "Reset" }
+            }
+        }
+    )", QUrl());
+    ASSERT_TRUE(component.isReady()) << component.errorString().toStdString();
+    std::unique_ptr<QObject> root(component.create());
+    ASSERT_NE(root, nullptr);
+    auto* longTip = root->property("long").value<QObject*>();
+    auto* shortTip = root->property("short").value<QObject*>();
+    const double limit = longTip->property("lineWidth").toDouble() + 12;  // and the padding
+    EXPECT_GT(limit, 250);
+    EXPECT_LT(limit, 600);
+    ASSERT_TRUE(waitUntil([&] { return longTip->property("opened").toBool() && shortTip->property("opened").toBool(); }));
+    EXPECT_LE(longTip->property("width").toDouble(), limit);
+    EXPECT_GT(longTip->property("width").toDouble(), limit * 0.8) << "fills the width before wrapping";
+    EXPECT_GT(longTip->property("height").toDouble(), 1.8 * shortTip->property("height").toDouble()) << "on more lines than one";
+    EXPECT_LT(shortTip->property("width").toDouble(), limit / 3);
+}
+
 TEST(Controls, WhatTheStyleDoesNotRedoComesFromFusion) {
     QQmlEngine engine;
     QQmlComponent component(&engine);
