@@ -78,6 +78,10 @@ using iv::test::JpegOptions;
 using iv::test::Rgb;
 using iv::test::TiffImage;
 
+// Deletes what deleteLater() put off. The program's event loop does it by itself, processEvents()
+// called from a test does not, and the objects would pile up and count as leaked.
+inline void deleteDeferred() { QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete); }
+
 inline bool waitUntil(const std::function<bool()>& condition, int timeoutMs = 5000) {
     QElapsedTimer timer;
     timer.start();
@@ -86,6 +90,7 @@ inline bool waitUntil(const std::function<bool()>& condition, int timeoutMs = 50
             return false;
         }
         QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+        deleteDeferred();
         QThread::msleep(1);
     }
     return true;

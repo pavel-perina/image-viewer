@@ -10,6 +10,16 @@ Q_IMPORT_QML_PLUGIN(ImageViewerPlugin)
 Q_IMPORT_QML_PLUGIN(ImageViewerStylePlugin)
 Q_IMPORT_QML_PLUGIN(ImageViewerKitPlugin)
 
+namespace {
+
+// What a test's window put off deleting as it closed, such as the parts of a dialog left open,
+// has no event loop left to delete it, and would count as leaked.
+class DeleteDeferredAfterEachTest : public testing::EmptyTestEventListener {
+    void OnTestEnd(const testing::TestInfo&) override { deleteDeferred(); }
+};
+
+}  // namespace
+
 int main(int argc, char** argv) {
     // Tests run side by side, and must neither see each other's settings nor touch the user's.
     // The same goes for the trash: Qt uses the one in the home folder for files on the same
@@ -47,5 +57,6 @@ int main(int argc, char** argv) {
     QCoreApplication::setOrganizationName(organization);
     iv::bindToPreferences(*iv::Preferences::instance());  // as the program does, before thumbnail workers start
     testing::InitGoogleTest(&argc, argv);
+    testing::UnitTest::GetInstance()->listeners().Append(new DeleteDeferredAfterEachTest);  // gtest owns it
     return RUN_ALL_TESTS();
 }
