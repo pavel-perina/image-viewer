@@ -1,5 +1,7 @@
 # The AppImage's dependencies: GCC 14 from gcc-toolset-14 on AlmaLinux 9, as installer/linux/
 # Containerfile sets up. The options come from conanfile.txt, as on Windows.
+include(../conan-zlib-ng)
+
 [settings]
 os=Linux
 arch=x86_64

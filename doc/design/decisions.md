@@ -408,6 +408,11 @@ change nothing useful. The first press of a double click does this too, for that
 * libtiff may pull in a different libjpeg than the application links (`libjpeg.so.8` and
   `.62`). Their symbols are versioned, so both can load into one process, and a test decodes
   a JPEG and a JPEG-compressed TIFF together. The linker warning about it is harmless.
+* Conan's builds (Windows and the AppImage) use zlib-ng in place of zlib, for libpng, libtiff and
+  our own code alike, in its mode with zlib's names, so no code changes. On 36 MB of made-up data
+  like a filtered photo it unpacked in 150-170 ms against 240-280 and packed at level 6 in about
+  1 s against 2.3, slightly smaller. Its licence is zlib's. Everyday Linux builds use whatever
+  zlib the system loads.
 * Exiv2 is GPL and ruled out. Candidates for metadata are a permissive EXIF reader, or
   external ExifTool for full metadata.
 * Qt Charts and Qt Graphs are not available under LGPL, so the histogram is drawn by us.

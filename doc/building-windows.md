@@ -75,7 +75,7 @@ Run these in **cmd**, not PowerShell, because `conanbuild.bat` has to set the va
 shell that runs CMake. From the repository root:
 
     :: The libraries, built from source the first time; later runs take seconds.
-    conan install . -of build/conan -s build_type=Release -c tools.cmake.cmaketoolchain:generator=Ninja --build=missing
+    conan install . -of build/conan -pr default -pr ./installer/conan-zlib-ng -s build_type=Release -c tools.cmake.cmaketoolchain:generator=Ninja --build=missing
 
     :: Visual Studio's compiler, CMake and Ninja on PATH, once per cmd window.
     build\conan\conanbuild.bat
@@ -121,7 +121,7 @@ For stepping through the code in a debugger, where Release's inlining gets in th
 libraries as Release and make only this project RelWithDebInfo, with `&:`. Conan then reuses the
 Release libraries without building anything:
 
-    conan install . -of build/conan-relwithdebinfo -s build_type=Release -s "&:build_type=RelWithDebInfo" -c tools.cmake.cmaketoolchain:generator=Ninja --build=missing
+    conan install . -of build/conan-relwithdebinfo -pr default -pr ./installer/conan-zlib-ng -s build_type=Release -s "&:build_type=RelWithDebInfo" -c tools.cmake.cmaketoolchain:generator=Ninja --build=missing
     build\conan-relwithdebinfo\conanbuild.bat
     cmake -S . -B build\relwithdebinfo -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_TOOLCHAIN_FILE=%CD%/build/conan-relwithdebinfo/conan_toolchain.cmake -DCMAKE_PREFIX_PATH=C:/Qt/6.12.1/msvc2022_64
     cmake --build build\relwithdebinfo
@@ -209,12 +209,15 @@ libraries are permissive.
 ## Dependencies
 
 All come from Conan Center, pinned in `conanfile.txt`: libjpeg-turbo, libtiff, SQLite 3, Little
-CMS 2, libpng, libwebp, libavif, libjxl, GoogleTest, and pkgconf as a build tool.
+CMS 2, libpng, libwebp, libavif, libjxl, zlib-ng, GoogleTest, and pkgconf as a build tool.
 
 * **No GPL libraries.** Don't add any, including as transitive dependencies of an optional feature.
   Exiv2 was ruled out for this reason. jbig-kit is GPL, so `conanfile.txt` turns it off in libtiff.
 * **One libjpeg-turbo for everything.** libtiff and libyuv default to IJG libjpeg on Conan, so
   `conanfile.txt` points them at libjpeg-turbo.
+* **zlib-ng instead of zlib**, mainly for faster PNG. libtiff and libpng ask for zlib, and only a
+  profile can replace it for them, so every `conan install` also takes `installer/conan-zlib-ng`.
+  Its version must be the one in `conanfile.txt`.
 * **AVIF needs an encoder**, because Save As writes AVIF. The Conan recipe uses libaom for encoding
   and dav1d for decoding. `conanfile.txt` turns on libaom's assembly.
 * Google Benchmark is optional and not in `conanfile.txt`. Without it `iv_benchmarks` isn't built.

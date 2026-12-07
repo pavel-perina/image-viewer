@@ -42,7 +42,8 @@ Copy-Item (Join-Path $root 'assets\icons\tabler\LICENSE') (Join-Path $licences '
 $graphFile = Join-Path $root 'build\conan\graph.json'
 # --build=missing: a library version without a prebuilt package for this compiler is built here,
 # rather than stopping the installer. Nothing is built when the cache has them all.
-$graph = & conan install $root -of (Join-Path $root 'build\conan') -s build_type=Release `
+$graph = & conan install $root -of (Join-Path $root 'build\conan') -pr default `
+    -pr (Join-Path $root 'installer\conan-zlib-ng') -s build_type=Release `
     -c tools.cmake.cmaketoolchain:generator=Ninja --build=missing -f json
 Assert-Success 'conan install'
 Set-Content -Path $graphFile -Value $graph -Encoding UTF8

@@ -1,0 +1,4 @@
+# A Conan profile to add to the machine's own: libtiff and libpng ask for zlib, and get zlib-ng,
+# the one conanfile.txt requires. Conan takes such a replacement only from a profile.
+[replace_requires]
+zlib/*: zlib-ng/2.3.3
