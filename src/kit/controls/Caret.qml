@@ -1,8 +1,11 @@
 import QtQuick
+import QtQuick.Shapes
 import ImageViewerKit
 
-// A small triangle, pointing the way it leads.
-Canvas {
+// A small triangle, pointing the way it leads. The shape is inside an item because a Shape takes
+// its implicit size from its path, and would turn about the triangle's middle, not the square's.
+// Not a Canvas: Qt 6.12.1 leaks a little with each one.
+Item {
     id: caret
 
     property int rotationAngle: 0  // 0 points right
@@ -11,16 +14,17 @@ Canvas {
     implicitWidth: 10
     implicitHeight: 10
     rotation: rotationAngle
-    onFillChanged: requestPaint()
-    onPaint: {
-        const ctx = getContext("2d")
-        ctx.reset()
-        ctx.fillStyle = fill
-        ctx.beginPath()
-        ctx.moveTo(3, 1.5)
-        ctx.lineTo(7.5, 5)
-        ctx.lineTo(3, 8.5)
-        ctx.closePath()
-        ctx.fill()
+
+    Shape {
+        anchors.fill: parent
+        preferredRendererType: Shape.CurveRenderer
+        ShapePath {
+            fillColor: caret.fill
+            strokeColor: "transparent"
+            startX: 3; startY: 1.5
+            PathLine { x: 7.5; y: 5 }
+            PathLine { x: 3; y: 8.5 }
+            PathLine { x: 3; y: 1.5 }
+        }
     }
 }
