@@ -1,0 +1,5 @@
+# What LeakSanitizer is to leave out: memory the system's libraries keep until the program ends.
+# Only those; a leak of ours or one of Qt's that we can avoid is to be fixed. CTest passes this.
+leak:libfontconfig
+leak:libcrypto
+leak:qt_getFreetype

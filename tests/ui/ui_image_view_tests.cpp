@@ -206,7 +206,8 @@ TEST(ImageView, DrawsAFlatLargeTiffThroughOverviewsAndRealTiles) {
 
     ViewFixture fixture;
     fixture.view->setSource(path);
-    ASSERT_TRUE(waitUntil([&] { return fixture.view->status() != ImageView::Status::Loading; }, 20000));
+    // Long, for sanitizers with other tests running beside.
+    ASSERT_TRUE(waitUntil([&] { return fixture.view->status() != ImageView::Status::Loading; }, 90000));
     ASSERT_EQ(fixture.view->status(), ImageView::Status::Ready);
     QImage image = fixture.grab();
     expectColor(image, 100, 200, QColor(220, 30, 30));

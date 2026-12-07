@@ -96,6 +96,21 @@ inline bool waitUntil(const std::function<bool()>& condition, int timeoutMs = 50
     return true;
 }
 
+// Waits for the images a window is still loading, such as thumbnails, and a moment more for those
+// cancelled, which no item shows any longer. Each one Qt has not done with when the engine goes
+// counts as a small leak, so a fixture calls this before its window closes.
+inline void finishLoadingImages(const QQuickWindow* window) {
+    const std::function<bool(const QQuickItem*)> loading = [&](const QQuickItem* item) {
+        constexpr int kLoading = 2;  // Image.Loading; its class is private to Qt
+        return (item->inherits("QQuickImageBase") && item->property("status").toInt() == kLoading) ||
+               std::ranges::any_of(item->childItems(), loading);
+    };
+    if (window) {
+        waitUntil([&] { return !loading(window->contentItem()); });
+        waitUntil([] { return false; }, 100);
+    }
+}
+
 inline void writeJpeg(const QString& path, const JpegOptions& options = {}) {
     iv::test::writeFile(QFileInfo(path).filesystemFilePath(), encodeJpeg(options));
 }
@@ -266,6 +281,8 @@ struct BrowserPageFixture {
         context.openPath(dir.path());
         EXPECT_TRUE(waitUntil([&] { return context.fileCount() == 4; }));
     }
+
+    ~BrowserPageFixture() { finishLoadingImages(&view); }
 
     QQuickItem* find(const char* className) const {
         for (QQuickItem* item : view.rootObject()->findChildren<QQuickItem*>()) {
@@ -726,6 +743,8 @@ struct MainFixture {
         prepare(dir);
         open(start.isEmpty() ? dir.path() : dir.filePath(start));
     }
+
+    ~MainFixture() { finishLoadingImages(window); }
 
     void open(const QString& path) {
         QObject::connect(&engine, &QQmlEngine::warnings, [this](const QList<QQmlError>& list) {

@@ -45,6 +45,14 @@ The interface uses the Inter typeface, embedded in the executable, under the SIL
 The icons are from [Tabler Icons](https://tabler.io/icons), under the MIT licence
 (`assets/icons/tabler/LICENSE`).
 
+## Sanitizers
+
+`CLAUDE.md` has the commands. CTest passes `tests/lsan.supp`, which leaves out what the system's
+libraries keep until the end. For a test run by hand:
+
+    LSAN_OPTIONS=suppressions=$PWD/tests/lsan.supp QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
+        build-asan/tests/iv_ui_tests --gtest_filter='Crop.*'
+
 ## Benchmarks
 
 Google Benchmark is optional and adds `iv_benchmarks` (`benchmark-devel` on openSUSE; see

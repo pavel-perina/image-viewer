@@ -3,6 +3,9 @@ find_package(JPEG REQUIRED)
 find_package(TIFF REQUIRED)
 include(GoogleTest)
 
+# Read only in a build with sanitizers.
+set(IV_LSAN "LSAN_OPTIONS=suppressions=${CMAKE_CURRENT_SOURCE_DIR}/lsan.supp")
+
 # Links no Qt, so a Qt dependency creeping into core breaks this build.
 add_executable(iv_core_tests
     core/color_tests.cpp
@@ -106,7 +109,7 @@ if(NOT WIN32)
             COMMAND ${IV_DBUS_RUN_SESSION} -- $<TARGET_FILE:iv_ui_tests>
                     --gtest_filter=OpenWith.UsesThePickerOnlyWhenTheSessionSupportsIt)
         set_tests_properties(OpenWith.UsesThePickerOnlyWhenTheSessionSupportsIt PROPERTIES
-            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;IV_TEST_PRIVATE_PORTAL_BUS=1")
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;${IV_LSAN};IV_TEST_PRIVATE_PORTAL_BUS=1")
     endif()
 endif()
 # The directory tree shows the system's temporary folder, where tests running at the same time make
@@ -115,12 +118,12 @@ endif()
 set(IV_TREE_TESTS "BrowserPage.Tree*:BrowserPage.ClickingAFolder*:BrowserPage.DoubleClickingAFolder*:Drop.FilesOnAFolderOfTheTree*:Drop.NotOnTheFolder*")
 gtest_discover_tests(iv_ui_tests
     TEST_FILTER "-${IV_TREE_TESTS}:OpenWith.*"
-    PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_QUICK_CONTROLS_STYLE=Fusion"
+    PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;${IV_LSAN};QT_QUICK_CONTROLS_STYLE=Fusion"
     DISCOVERY_MODE PRE_TEST
 )
 gtest_discover_tests(iv_ui_tests
     TEST_FILTER "${IV_TREE_TESTS}"
-    PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_QUICK_CONTROLS_STYLE=Fusion" RUN_SERIAL TRUE
+    PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;${IV_LSAN};QT_QUICK_CONTROLS_STYLE=Fusion" RUN_SERIAL TRUE
     DISCOVERY_MODE PRE_TEST
 )
 
@@ -129,6 +132,6 @@ gtest_discover_tests(iv_ui_tests
 add_executable(iv_kit_tests kit/kit_tests.cpp kit/command_list_tests.cpp kit/touchpad_inertia_tests.cpp)
 target_link_libraries(iv_kit_tests PRIVATE iv_kit iv_kitplugin GTest::gtest Qt6::Gui Qt6::Quick)
 gtest_discover_tests(iv_kit_tests
-    PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software"
+    PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;${IV_LSAN}"
     DISCOVERY_MODE PRE_TEST
 )
