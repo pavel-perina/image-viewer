@@ -4,17 +4,16 @@ Found by running the program on made-up images (good, truncated, bit-flipped, ly
 very large PNG, odd file names and file kinds) under Xvfb, with the release and the
 sanitizer builds, on 2026-12-03. Most serious first. Remove an entry when it is fixed.
 
-## 1. A small file can take gigabytes of memory
+## 1. The memory limit does not know the machine
 
-A 2.7 MB PNG of 30000 × 30000 pixels decodes to 3.6 GB, which passes the fixed limit of 8 GB
-of decoded pixels (`kMaxDecodedBytes`, `src/core/model/whole_image_source.cpp`), whatever
-memory the machine has. The overviews add up to 2 GB more (`kMaxOverviewBytes`,
-`src/core/model/overview_source.cpp`). The release build held 4.9 GB, the sanitizer build
-9.8 GB. The memory stays taken after going back to the thumbnails. On a machine with 8 GB one
-such file is enough to swap or be killed.
+A 2.7 MB PNG of 30000 × 30000 pixels decodes to 3.6 GB, and the overviews add 1.2 GB. Such
+pictures are real and should open, and the memory stays taken on going back to the thumbnails
+because the preview shows the same picture. But the limit of 8 GB of decoded pixels
+(`kMaxDecodedBytes`, `src/core/model/whole_image_source.cpp`, and the JPEG and TIFF sources)
+is the same on every machine: with 8 GB of memory one such file is enough to swap or be killed,
+while a machine with 64 GB refuses what it could hold.
 
-Likely fix: a limit that depends on the physical memory, and letting go of the decoded image
-when the view leaves it.
+Likely fix: a limit that depends on the physical memory.
 
 ## 2. Saving over a symbolic link replaces the link
 
@@ -41,7 +40,8 @@ is dropped. A Qt limit; showing such files greyed out would be better than hidin
 Twice, opening the 30000 × 30000 PNG left the spinner turning for good, with the processor
 idle and the memory taken; the status bar knew the size. Four later tries, with the same
 timing and with an empty home, drew it after about 13 seconds. Perhaps a race between the
-preview and the large view decoding the same file.
+preview and the large view decoding the same file; since 2026-12-07 they share one decoding,
+so it may be gone.
 
 ## 5. Error messages without the reason
 

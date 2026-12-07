@@ -49,6 +49,7 @@
 #include "ui/viewer/color_lut.h"
 #include "core/color/pixel_probe.h"
 #include "core/color/white_balance.h"
+#include "core/model/shared_image.h"
 #include "core/model/viewport.h"
 #include "core/background/work_queue.h"
 #include "ui/viewer/color_settings.h"
@@ -217,6 +218,16 @@ struct ImageView::Impl {
     Status status = Status::Null;
     QString error;
     std::uint64_t latestRequest = 0;
+
+    // The file shown or being loaded, held for other views to share what is decoded of it.
+    std::shared_ptr<SharedImage> wanted;
+
+    // Lets go of the file wanted before only once the event being handled is over. Going between
+    // the preview and the large view takes the file from one view and gives it to the other, in
+    // either order, and it has to be wanted throughout to be handed over.
+    void want(std::shared_ptr<SharedImage> next) {
+        QMetaObject::invokeMethod(q, [before = std::exchange(wanted, std::move(next))] {}, Qt::QueuedConnection);
+    }
 
     // The file and its page, which the edits, if any, apply to.
     std::shared_ptr<ImageSource> fileSource;
@@ -732,18 +743,19 @@ struct ImageView::Impl {
         inFlight.clear();
 
         if (newPath.isEmpty()) {
+            want(nullptr);
             closeDocument();
             setStatus(Status::Null);
             return;
         }
+        want(SharedImage::want(QFileInfo(newPath).filesystemFilePath()));
         setStatus(Status::Loading);
 
         histogramPending = false;
-        queue.submit(group, kOpenPriority,
-                     [this, newPath, file = QFileInfo(newPath).filesystemFilePath(), request](std::stop_token stop) {
+        queue.submit(group, kOpenPriority, [this, newPath, openShared = wanted->opener(), request](std::stop_token stop) {
             Result<Loaded> loaded = std::unexpected("cancelled");
             try {
-                auto source = openImageSource(file, ReadPriority::Foreground, stop);
+                auto source = openShared(stop);
                 loaded = source ? loadPreview(*source, 0, stop) : Result<Loaded>(std::unexpected(source.error()));
                 if (loaded) {
                     loaded->fileDetails = describeFile(newPath);
@@ -1147,6 +1159,7 @@ ImageView::~ImageView() {
     // Running tasks post their results to this object, so they must finish first.
     m_impl->queue.cancelGroup(m_impl->group);
     m_impl->queue.cancelGroup(m_impl->toneGroup);
+    SharedImage::interruptAll();  // a task of this view may be decoding for another
     m_impl->queue.waitGroup(m_impl->group);
     m_impl->queue.waitGroup(m_impl->toneGroup);
 }
@@ -1460,6 +1473,7 @@ void ImageView::showPictureOf(ImageView* other, bool original) {
     d.path = o.path;
     emit sourceChanged();
     d.setColorPreview(std::nullopt);
+    d.want(o.wanted);
     d.fileSource = std::move(from);
     d.loadFilePage(page);
 }

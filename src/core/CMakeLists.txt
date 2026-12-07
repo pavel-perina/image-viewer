@@ -90,6 +90,8 @@ add_library(iv_core STATIC
     edit/shapes.cpp
     edit/shapes.h
     save/save_image.h
+    model/shared_image.cpp
+    model/shared_image.h
     model/strip_layout.cpp
     model/strip_layout.h
     background/thumbnail.cpp

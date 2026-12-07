@@ -1470,3 +1470,39 @@ TEST(ImageView, TransparencyIsShownOnTheChosenSquares) {
     expectColor(image, 196, 196, QColor(128, 128, 128));
     expectColor(image, 204, 196, QColor(128, 128, 128));
 }
+
+// Why: going between the preview and the large view hands the decoded picture over instead of
+// reading the file again, whichever of the two views changes first, while a changed file is
+// read anew. Input: a picture shown in one view, its file then overwritten with zeros under the
+// same size and time, so that only the picture in memory can be shown; then a real change. The
+// truth: the other view ready with the picture, and after the change the new size.
+TEST(ImageView, HandsThePictureOverToTheNextView) {
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("a.jpg"));
+    writeJpeg(path);
+    const auto file = QFileInfo(path).filesystemFilePath();
+    ImageView preview;
+    ImageView large;
+    preview.setSource(path);
+    ASSERT_TRUE(settled(&preview));
+    const int width = preview.imageWidth();
+
+    const auto modified = std::filesystem::last_write_time(file);
+    iv::test::writeFile(file, std::vector<std::uint8_t>(std::filesystem::file_size(file)));
+    std::filesystem::last_write_time(file, modified);
+    preview.setSource({});
+    large.setSource(path);
+    ASSERT_TRUE(settled(&large)) << large.errorString().toStdString();
+    EXPECT_EQ(large.imageWidth(), width);
+    preview.setSource(path);
+    large.setSource({});
+    ASSERT_TRUE(settled(&preview)) << preview.errorString().toStdString();
+
+    JpegOptions other;
+    other.width = width + 32;
+    writeJpeg(path, other);
+    preview.setSource({});
+    large.setSource(path);
+    ASSERT_TRUE(settled(&large));
+    EXPECT_EQ(large.imageWidth(), width + 32);
+}

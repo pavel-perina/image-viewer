@@ -28,7 +28,8 @@ reused is kept so by a list and a test" in `doc/design/decisions.md`.
 
 * **`model`:** `image_source.h` (the interface every format implements: subimages, levels,
   tiles), `image_buffer`, `geometry` (also `Matrix3`), `viewport`, `overview_source`,
-  `whole_image_source`, `bands.h`, `canvas`, `strip_layout`.
+  `whole_image_source`, `shared_image` (one opened file for all the views showing it), `bands.h`,
+  `canvas`, `strip_layout`.
 * **`formats`:** `jpeg_source`, `tiff_source`, `png_source`, `webp_source`, `avif_source`,
   `jxl_source`; `libraries` (the codecs this build has, for About).
   * **`legacy`:** read only, without a library: `bmp_source`, `gif_source`, `tga_source`,

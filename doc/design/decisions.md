@@ -454,6 +454,17 @@ change nothing useful. The first press of a double click does this too, for that
   selects only that one, including moving in the large view.
 * The browser and large view are two pages sharing one `BrowseContext`, each with its own
   `ImageView`. A page's view loads only while the page is active.
+* The two views share the opened file (`SharedImage`, 2026-12-07), so going from one to the other
+  takes the decoded picture and its smaller levels along: a PNG of 12000 x 12000 took 2 s to
+  decode again at each switch, and now 2 ms. It is shared for as long as some view wants the
+  file, so no more than the picture shown is kept; with the preview collapsed nothing wants it
+  while browsing, and it is decoded again. A view opens the file anew when its time or size
+  changed, so what was decoded is never shown stale.
+* Decoding that the views share stops when no view wants the file, not when the view that
+  started it leaves: switching half way waits for the rest. A view lets go of its file only
+  after the event being handled, as the two views change in either order. Whoever reads on after
+  that, such as a save, decodes on its own. A view being destroyed interrupts shared decoding,
+  as it has to wait for its tasks, and closing the program must not wait for a large picture.
 * Thumbnails are made with Magic Kernel Sharp 2013 from a stored level with at least twice the
   pixels, at the size they are shown, because a second resize would undo the sharpening. They
   never enlarge, so a tiny image stays tiny in its cell.

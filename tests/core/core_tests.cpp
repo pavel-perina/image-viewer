@@ -8,6 +8,7 @@
 #include <future>
 #include <regex>
 #include <mutex>
+#include <random>
 #include <string>
 #include <thread>
 #include <vector>
@@ -19,6 +20,7 @@
 #include "core/formats/jpeg_source.h"
 #include "core/formats/libraries.h"
 #include "core/model/overview_source.h"
+#include "core/model/shared_image.h"
 #include "core/background/thumbnail.h"
 #include "core/model/viewport.h"
 #include "core/background/work_queue.h"
@@ -927,6 +929,86 @@ TEST(ImageSource, DetectsFormatFromContentsNotExtension) {
 
     EXPECT_FALSE(openImageSource(dir / "does-not-exist.jpg").has_value());
     std::filesystem::remove_all(dir);
+}
+
+namespace {
+
+// A JPEG in a folder of its own, large enough that decoding it takes a while.
+struct SharedFile {
+    std::filesystem::path dir = std::filesystem::temp_directory_path() / ("iv_shared_image_" + std::to_string(std::random_device{}()));
+    std::filesystem::path path = dir / "a.jpg";
+
+    explicit SharedFile(int edge) {
+        std::filesystem::create_directories(dir);
+        write(edge);
+    }
+    ~SharedFile() { std::filesystem::remove_all(dir); }
+
+    void write(int edge) const {
+        JpegOptions options;
+        options.width = edge;
+        options.height = edge;
+        test::writeFile(path, encodeJpeg(options));
+    }
+};
+
+}  // namespace
+
+// Why: the preview and the large view show the same file in turn, and a large one takes seconds to
+// decode. Input: a file wanted twice, then by nobody, then again. The truth: the same source while
+// it is wanted, and another once it was let go of, as nothing is kept for later.
+TEST(SharedImage, IsOneSourceForAsLongAsItIsWanted) {
+    const SharedFile file(64);
+    auto first = iv::SharedImage::want(file.path);
+    auto second = iv::SharedImage::want(file.path);
+    const auto source = first->opener()({});
+    ASSERT_TRUE(source.has_value());
+    first.reset();
+    EXPECT_EQ(second->opener()({}).value(), *source);
+    second.reset();
+    EXPECT_NE(iv::SharedImage::want(file.path)->opener()({}).value(), *source);
+}
+
+// Why: a file changed on disk must not be shown as it was. Input: the file rewritten at another
+// size while it is wanted. The truth: the new size, and the old source still whole for its user.
+TEST(SharedImage, AChangedFileIsOpenedAgain) {
+    const SharedFile file(64);
+    const auto image = iv::SharedImage::want(file.path);
+    const auto before = image->opener()({});
+    ASSERT_TRUE(before.has_value());
+    file.write(96);
+    const auto after = image->opener()({});
+    ASSERT_TRUE(after.has_value());
+    EXPECT_EQ((*after)->subimages()[0].levels[0].size.width, 96);
+    EXPECT_EQ((*before)->subimages()[0].levels[0].size.width, 64);
+}
+
+// Why: the view left half way through decoding started the work that the next one needs. Input:
+// a read stopped once it runs: with the file still wanted, then with nobody wanting it, then with
+// nobody wanting it but the reader not stopped, as a save after its view has gone. The truth:
+// the first and last reads give the picture, the second is given up.
+TEST(SharedImage, DecodingStopsOnlyWhenNobodyWantsIt) {
+    const SharedFile file(6000);
+    const auto read = [&](bool leave, bool stopReader) {
+        auto image = iv::SharedImage::want(file.path);
+        const auto source = image->opener()({}).value();
+        std::stop_source stop;
+        std::atomic<bool> started = false;
+        auto result = std::async(std::launch::async, [&] {
+            started = true;
+            return source->readTile({0, 0, 0, 0}, stop.get_token());
+        });
+        while (!started) std::this_thread::yield();
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        if (stopReader) stop.request_stop();
+        if (leave) image.reset();
+        return result.get();
+    };
+    EXPECT_TRUE(read(false, true).has_value());
+    const auto given = read(true, true);
+    ASSERT_FALSE(given.has_value());
+    EXPECT_EQ(given.error(), "cancelled");
+    EXPECT_TRUE(read(true, false).has_value());
 }
 
 TEST(Libraries, NameTheFormatsOfThisBuildWithTheirVersions) {
