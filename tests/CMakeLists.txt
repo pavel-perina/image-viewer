@@ -75,6 +75,7 @@ add_executable(iv_ui_tests
     support/test_tiff.cpp
     support/test_tiff.h
     support/ui_test_support.h
+    support/url_catcher.h
     ui/ui_test_main.cpp
     ui/ui_browse_tests.cpp
     ui/ui_browser_page_tests.cpp
@@ -83,6 +84,7 @@ add_executable(iv_ui_tests
     ui/ui_search_combo_tests.cpp
     ui/ui_controls_tests.cpp
     ui/ui_edit_tests.cpp
+    ui/ui_file_chooser_tests.cpp
     ui/ui_file_tests.cpp
     ui/ui_gpx_tests.cpp
     ui/ui_window_tests.cpp
