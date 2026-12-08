@@ -210,9 +210,8 @@ TEST(ThumbnailProvider, SaysWhetherAFileIsTooBigOrInvalid) {
     iv::ThumbnailProvider provider;
     const auto failure = [&](const QString& path) {
         std::unique_ptr<QQuickImageResponse> response(provider.requestImageResponse(thumbnailId(path), {}));
-        QSignalSpy finished(response.get(), &QQuickImageResponse::finished);
-        EXPECT_TRUE(finished.count() > 0 || finished.wait(10000));
-        EXPECT_FALSE(response->errorString().isEmpty());
+        // Not finished(), which can come before anyone could connect; see ReportsUnreadableFiles.
+        EXPECT_TRUE(waitUntil([&] { return !response->errorString().isEmpty(); }));
         return iv::ThumbnailProvider::failureText(iv::ThumbnailProvider::urlForPath(path));
     };
     EXPECT_EQ(failure(huge), QStringLiteral("File too big"));
