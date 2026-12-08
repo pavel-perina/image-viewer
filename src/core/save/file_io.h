@@ -12,8 +12,9 @@ namespace iv {
 Result<std::vector<std::uint8_t>> readFile(const std::filesystem::path& path);
 
 // Writes a new file, or replaces one, through a temporary file in the same folder, so that the
-// target is never left half written. A replaced file keeps its permissions. With replace off,
-// fails if the target exists.
+// target is never left half written, not even by a power cut: the data is on the disk before the
+// old file goes. Through a symbolic link, the file it leads to is replaced. A replaced file keeps
+// its permissions. With replace off, fails if the target exists.
 Result<void> writeFileSafely(const std::filesystem::path& path, std::span<const std::uint8_t> bytes, bool replace);
 
 // Where keepOriginal() keeps a file: photo.jpg_original, the name exiftool uses, so that its

@@ -15,18 +15,10 @@ while a machine with 64 GB refuses what it could hold.
 
 Likely fix: a limit that depends on the physical memory.
 
-## 2. Saving over a symbolic link replaces the link
+## 2. A replaced file keeps only its permissions
 
-`writeFileSafely` (`src/core/save/file_io.cpp`) writes a temporary file and renames it over
-the path. When the path is a symbolic link, the link becomes a regular file and the file it
-pointed to is not changed. From reading the same function:
-
-* The temporary file is not flushed to disk (`fsync`) before the rename, nor is the folder
-  after it. After a power cut just after saving, file systems other than ext4 (exFAT on
-  memory cards, btrfs, xfs) may leave an empty file in place of the picture.
-* The temporary name `.<name>.part` is fixed, so two saves of the same file at once (two
-  tabs) would write the same temporary file.
-* Only the permissions are kept, not the owner, extended attributes or ACLs.
+`writeFileSafely` (`src/core/save/file_io.cpp`) puts a new file in place of the old one, which loses
+the old one's owner, extended attributes and ACLs.
 
 ## 3. Files whose names are not UTF-8 are not listed
 
@@ -68,3 +60,8 @@ twice, while the tree may still be filling in the folders around it and moving r
   does. Every refusal for size now gives `kTooLargeError` (`src/core/model/image_source.h`);
   the thumbnail provider remembers which thumbnails failed so, and the cell says "File too
   big" or "Invalid image file".
+* Saving over a symbolic link replaced the link, not the file it led to, and a power cut just after
+  saving could leave an empty file. The file behind the link is now replaced, once the new data is
+  on the disk, and each save has a temporary file of its own.
+* The original kept beside a symbolic link was a link to the same file, so a metadata edit, which
+  wrote through the link, lost it. `keepOriginal` now keeps the file itself.

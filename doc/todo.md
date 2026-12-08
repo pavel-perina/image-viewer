@@ -5,7 +5,6 @@ Remove a line when it is done.
 
 ## Next
 
-- [ ] Safer saving: follow symbolic links, flush to disk, a unique temporary name ([bug 2](known-bugs.md))
 - [ ] A memory limit that depends on the machine's memory ([bug 1](known-bugs.md))
 - [ ] Leave the Qt Quick styles that are not used (FluentWinUI3, Imagine, Material, Universal) out of the
       AppImage and the Windows installer: about 22 MB unpacked in the AppImage
@@ -19,8 +18,8 @@ Remove a line when it is done.
 
 ## Small
 
-- [ ] The other [known bugs](known-bugs.md): names not in UTF-8, errors without the reason, a test that
-      fails under load
+- [ ] The other [known bugs](known-bugs.md): names not in UTF-8, errors without the reason, attributes lost
+      on saving, a test that fails under load
 - [ ] File chooser: selecting several files, `~` in a typed name, typing to jump to a name
 - [ ] Annotations: ask before shapes not applied are thrown away
 - [ ] Adjust: keep the chosen colour table for the next image

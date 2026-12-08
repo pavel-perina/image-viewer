@@ -91,8 +91,10 @@ its area. Change what it replaces rather than adding below it, so that no file s
 
 * Caches of decoded pictures are keyed by the file's time and size, so a changed file is never
   shown stale.
-* Files are written to a temporary file and renamed over the target, so that a failure leaves the
-  old file whole. An existing file is replaced only when asked.
+* Files are written to a temporary file, flushed to the disk and renamed over the target
+  (`writeFileSafely`, or `QSaveFile` in the UI), so that a failure or a power cut leaves the old file
+  or the new one, whole. The folder is not flushed: that decides only which of the two it is.
+  Symbolic links are followed. An existing file is replaced only when asked.
 
 ## Errors
 

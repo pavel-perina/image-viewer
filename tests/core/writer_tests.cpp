@@ -574,6 +574,38 @@ TEST_F(Writer, KeepsTheFirstOriginalBesideAFileReplacedInPlace) {
     EXPECT_FALSE(fs::exists(m_folder / "missing.jpg_original"));
 }
 
+// Saving over a symbolic link changes the file it leads to, in its own folder, and keeps the link;
+// the original kept beside the link is the old file, not a second way to the new one. A link to
+// nothing is refused and left alone. Inputs: a link to a file in another folder, and one to a
+// missing file. Truth: the bytes behind each name, and no temporary file left in either folder.
+TEST_F(Writer, SavingOverASymbolicLinkWritesTheFileItLeadsTo) {
+    const std::vector<std::uint8_t> before{1, 2, 3};
+    const std::vector<std::uint8_t> after{4, 5};
+    fs::create_directory(m_folder / "real");
+    const auto file = m_folder / "real" / "photo.jpg";
+    const auto link = m_folder / "link.jpg";
+    const auto broken = m_folder / "broken.jpg";
+    ASSERT_TRUE(writeFileSafely(file, before, false));
+    std::error_code ec;
+    fs::create_symlink(fs::path("real") / "photo.jpg", link, ec);
+    if (ec) {
+        GTEST_SKIP() << "no symbolic links here: " << ec.message();  // Windows without the right to
+    }
+    fs::create_symlink("missing.jpg", broken);
+
+    ASSERT_TRUE(keepOriginal(link));
+    ASSERT_TRUE(writeFileSafely(link, after, true));
+    EXPECT_TRUE(fs::is_symlink(link));
+    EXPECT_EQ(readFile(file), after);
+    EXPECT_EQ(readFile(originalPath(link)), before);
+
+    EXPECT_FALSE(writeFileSafely(broken, after, true));
+    EXPECT_TRUE(fs::is_symlink(broken));
+    for (const auto& entry : fs::recursive_directory_iterator(m_folder)) {
+        EXPECT_NE(entry.path().extension(), ".part") << entry.path();
+    }
+}
+
 // Geotagging writes a GPS directory that readers, ours and others, take as the position: in
 // both byte orders, south and west, below sea level, and into a file with no EXIF at all.
 // The picture is not touched, and a debug trailer stays, as nothing is hidden by this edit.
