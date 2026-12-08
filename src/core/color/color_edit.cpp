@@ -194,7 +194,7 @@ constexpr int kGamutSteps = 12;
 // Above the most chroma of any sRGB colour, blue's 0.31, as where halving for it starts.
 constexpr double kMostChroma = 0.4;
 // Skin of every complexion: a hue band in Oklab around 50 degrees, from measured skin (see
-// decisions.md), full at the centre and none 30 degrees away; at chromas up to 0.12, none from
+// adjust-colours.md), full at the centre and none 30 degrees away; at chromas up to 0.12, none from
 // 0.2, so a saturated orange is not taken for skin. Vibrance acts there at a third.
 constexpr double kSkinHue = 50;
 constexpr double kSkinHalfWidth = 30;

@@ -1,0 +1,119 @@
+# Adjust Colours
+
+Edit > Adjust Colours (A) is one edit, `ColorEdit` in `core/color/color_edit.h`. It changes each
+pixel by its own colour alone, and holds values with no reference to the picture, so a batch can
+repeat it. The panel is described in [tools.md](tools.md), what may follow in [plans.md](plans.md).
+
+## Stages, in this order
+
+| Stage | Works on | Set in section |
+| --- | --- | --- |
+| White balance and exposure, one matrix | linear light | White balance; Exposure and tone |
+| Tone, one table of gains | linear light, in stops | Exposure and tone |
+| A curve | samples as stored | none, kept for a free curve |
+| Lightness curve; saturation and vibrance | Oklab | none; Colour |
+| Colour table | samples as stored | Colour table |
+
+* An empty stage is skipped, and an edit with every stage empty returns the image to the bit.
+* Nothing is clipped before a stage that can use what lies beyond: values past white are kept until
+  Tone has used them. Float images are clipped only where a curve on samples is in use.
+* Curves are tables of 16385 samples with linear interpolation, so 16-bit values stay apart.
+* The Oklab stages work on planes for a chunk of rows at a time. Operations that look at neighbours
+  would need a margin of rows there. Hue is left alone; grading belongs to a tool of its own.
+* Gray images take exposure, tone and the curves and stay one channel; the rest is disabled.
+* The panel sets exposure with tone, though it is computed with white balance: the graph shows both
+  as one curve, and a gray picture then has the whole white balance section unavailable.
+
+## White balance
+
+For rendered pictures, whose original light cannot be recovered. The controls say what white the
+picture is taken as having and correct that to neutral (`core/color/white_balance.h`).
+
+* **Temperature,** 2000 to 15000 K, as raw editors read: 6500 changes nothing, lower makes the
+  picture bluer, higher warmer. The slider is even in mireds (a million over kelvins), as the eye
+  sees about the same change for each. **Tint,** -100 to 100: positive is more magenta, which
+  corrects green light.
+* Together they name one white point: on the Planckian locus by Krystek's approximation, and
+  perpendicular to it in CIE 1960 uv, 100 being 0.02. It is placed relative to the picture's own
+  white, so that 6500 K and tint 0 are exactly the identity.
+* The correction scales the picture's own R, G and B in linear light, as raw converters do. Bradford
+  adaptation models the eye better for small changes, but far from 6500 K it sent ordinary colours to
+  negative channels. Gains are normalised so that a neutral keeps its luminance. The smallest channel
+  of a white counts as at least 2 % of its largest.
+* The RGB to XYZ matrix comes from a matrix-shaper profile, else from sRGB. ICC keeps colorants at
+  D50; they are referred back to D65 by the profile's `chad`, or Bradford's matrix.
+* Colours pushed out of an integer image's range are moved towards the gray of their own luminance
+  until they fit, or clipped if fitting is off.
+* **Pick Gray** averages a patch of 1, 5, 11 or 21 pixels, or a dragged rectangle, in linear light,
+  from the picture as it entered Adjust, so the same place always gives the same values. Patches
+  mostly transparent, nearly black or clipped are refused with the reason. It stays on after a pick,
+  until its button or Esc.
+
+## Exposure and tone
+
+* **Exposure,** -3 to 3 EV, multiplies linear light by 2 to that power, folded into the matrix of
+  white balance, so it costs nothing more.
+* **Whites, Highlights, Midtones, Shadows,** -2 to 2 EV, are gains for zones measured in stops below
+  white. Whites rises about white; the others are bells about -1.25, -2.5 and -5 EV. They overlap: a
+  zone that moves 2 EV while its neighbours stay needs about 1.3 EV of width, or the curve turns back.
+  Narrower zones would need smaller ranges. Together they are held rising.
+* **Blacks** sets the black point, up to 2 % of white, or lifts the darkest tones along a toe.
+* **Contrast** is an S-curve about middle gray from -10 EV to white, two halves of logistic curves,
+  as powers were flat or vertical at white.
+* All of it is one table of gains by log2 of the pixel's tone (`ToneGains`), from -16 to 8 EV. R, G and
+  B are scaled together, keeping hue; what is still past white is fitted by chroma or clipped.
+* **Open: what a pixel's tone is read from.** It is the brightest channel now. Luminance takes a
+  saturated blue for a shadow, so lifting shadows pushes it out of range and bleaches it; the
+  brightest channel never does, but treats saturated colours as lighter than they look. `ToneNorm`
+  keeps luminance as the other choice, to be settled on photos of a blue sky and yellow flowers.
+* **The graph** (`ToneGraphView`) shows exposure and tone as one curve on axes in stops, flat along the
+  top where it clips, over the tones before (an area) and after (an outline). Tones are counted again
+  only when the picture, its white balance or the norm changes, and then moved along the curve, so it
+  follows a slider at once. Each 8- or 16-bit value is spread over the tones it stands for, as whole
+  counts drew a comb in the shadows. While a zone's slider is pointed at or held, the graph shades
+  how much of it acts on each tone.
+
+## Saturation and vibrance
+
+* Both act on Oklab chroma, which assumes sRGB. Saturation is an even gain.
+* **Vibrance** raised lets chroma grow in proportion to its room, the distance to the most chroma
+  sRGB has at that lightness and hue, so dull colours gain most and nothing leaves the range.
+  Lowered, strong colours lose most, at most half.
+* **Protect skin tones,** on by default, has vibrance act at a third on skin. The weight looks at hue
+  and chroma only, never lightness, so that dark skin is spared as light skin is (Xiao et al., Skin
+  Research and Technology 2017): full at Oklab hue 50 degrees and none 30 away; full to chroma 0.12
+  and none from 0.2. It is a box because it also holds back wood, brick and autumn leaves.
+* Colours pushed out of range have their chroma reduced at the same lightness and hue until they fit.
+  Clipping channels, offered for comparison, turns hues and flattens strong colours.
+
+## Colour tables
+
+* `.cube` files with 3D tables of 2 to 129 points a side, or 1D ones, applied to the samples as stored
+  with tetrahedral interpolation, which keeps grays gray when the table does.
+* Strength mixes the result with the colour before it, as looks are often made strong.
+* Tables come by name from a folder set in Settings, Viewing, with its subfolders, in a searched list;
+  the wheel steps through them to compare. "Load .cube..." takes one from elsewhere, and the first
+  sets the folder while none is set.
+
+## Preview
+
+* While adjusting, a shader (`assets/shaders/color_preview.frag`) runs the same stages from one
+  half-float lookup image (`color_lut`): 4096 samples for tone, 256 for the curves. Apply computes on
+  the CPU at full precision, and the preview stays until the result replaces it.
+* It works on the picture as converted for the screen, with white balance carried over into the
+  screen's RGB, so it is exact for sRGB and close for others. Apply is always exact.
+* It runs on every backend of Qt's RHI (Direct3D, Vulkan, Metal, OpenGL). With OpenGL it needs 3.3 or
+  ES 3.0, as it reads the lookup image with `texelFetch`. The software renderer has no shaders and
+  shows no preview; Apply still works.
+
+## Known limitations
+
+* Every stage decodes with the sRGB curve, so with another, such as Adobe RGB's, the preview is a
+  level or two off.
+* For images with more than 8 bits under auto contrast the preview is approximate: it works on the
+  stretched values, and the range is worked out again after applying.
+* Fitting by chroma keeps lightness, so a saturated blue that is lifted can turn almost gray. The known
+  remedy, Ottosson's projection towards L 0.5 or the cusp, is a change to `intoGamut` and its copy in
+  the shader. The cut is hard, so extreme gradients show a crease where it starts.
+* Film-look tables made for camera log footage look too bright and contrasty on ordinary photos.
+* The chosen table is cleared each time the tool opens.

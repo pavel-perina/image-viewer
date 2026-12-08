@@ -1,0 +1,121 @@
+# Plans
+
+Thought through, not built, and none of it promised. The short list of everything open is
+[todo.md](../todo.md). When something is built, what holds moves to the file of its area and goes from
+here.
+
+## Appearance
+
+* A dark and a less dark look, and perhaps the system's accent colour.
+* **The surround of the picture:** a choice in Viewing, dark for looking and a neutral middle gray for
+  editing, perhaps switched to the gray while Adjust is open. Against black a picture looks lighter
+  and more contrasty than it is (ISO 3664 and ISO 12646 answer with a neutral gray), so exposure set
+  there comes out too dark and flat. The panels stay dark, not lighter than the surround.
+
+## Formats
+
+* **Camera RAW,** first only the embedded preview and EXIF. Most (DNG, CR2, NEF, ARW, ORF, PEF, SRW, RW2)
+  are TIFF structures with a large JPEG, which our readers can mostly reach, though some keep it in a
+  maker note. CR3 and RAF need small readers of their own. The preview is often smaller than the
+  sensor, and the details should say so. Developing the raw data would need LibRaw (LGPL or CDDL) and
+  colour work of its own: much later, if at all.
+* Animation in GIF, WebP, AVIF, JPEG XL. Now the first frame is shown.
+* PCX, on the decompression the other old formats share.
+* HEIF/HEIC via WIC on Windows
+* SVG support
+
+## Browser
+
+* Folders in the grid too, each drawn with a few thumbnails of what is in it.
+* Options to show more than images: video, raw and all files.
+* Sorting by the date taken and by rating, which needs metadata read in the background.
+* Possibly two panels side by side, as file managers have. File icons depend on the system, so they
+  belong in an optional layer, as would finding the monitor's profile.
+* Possibly tabs for browsing multiple folders
+
+## Batch processing
+
+* A chain of steps for the selected pictures, such as resize, adjust, change metadata, then save in a
+  format, with names made of a prefix, a suffix, a counter or the date. Perhaps kept as recipes.
+* It offers the processing the program has. Edits are values without a reference to a picture, so they
+  can be repeated; for turns of JPEGs it could choose the lossless tools.
+
+## Adjust Colours
+
+Each can be built alone, in about this order. What exists is in [adjust-colours.md](adjust-colours.md).
+
+* **The info panel's histogram follows the edit,** and shows the original while Original is held. The
+  preview is on the GPU and gives none, so `ColorEdit` runs on the histogram's reduced level through
+  the work queue, on about a quarter of a megapixel while a slider is dragged.
+* **Colour by hue,** for light that one white balance cannot suit, such as tungsten, which lacks blue, or
+  shadows on snow, which have too much: an adjustment for a range of hues, perhaps limited by chroma
+  too, or a separate balance for shadows and highlights. To be tried on photos first.
+* **Export as .cube:** the edit as a 33-point table, computed in floats. It expects the RGB of the
+  picture it was made on, and says so in its title. Parts that depend on the place are left out.
+* **Automatic white balance,** as a suggestion that sets the controls, never applied unasked. To try
+  first: a power mean over pixels already nearly neutral in Oklab.
+* **A free curve,** when something is missing that Tone does not do: an output range, or data in a small
+  part of its range. One curve on R, G and B as stored, after Tone, where the stage already is; a
+  monotonic spline; points that can be typed; behind it the histogram of its input.
+* **Local tone:** Highlights and Shadows that keep the texture inside their zone, by reading the gain from
+  the pixel's surroundings. An edge-keeping guided filter on log luminance (He, Sun and Tang, 2010) at
+  a working size set by the radius, the same in the preview and in Apply; radius 0 gives the global
+  curve. Adjust would then no longer change each pixel alone, which is to be decided first.
+* **Masks and a second set of adjustments,** applied to what the first set gave and mixed by the mask in
+  linear light, in one pass. Geometric masks are signed distances (a line, an ellipse) with a feather,
+  in numbers relative to the picture's size, so a gradient filter and a vignette need no tools of
+  their own. Later masks: by luminance or colour, refined along edges, painted.
+
+## Editing
+
+* **Straighten:** an amount below 100 % for verticals; mapping a chosen quadrilateral to a rectangle; the
+  level some cameras store as a starting point.
+* **Annotations:** polygons and freehand strokes, which the shape model already has; a marker for dark
+  pictures; asking before shapes not applied are thrown away; a direction for the shadow.
+* **Measurement,** on the shapes of annotations.
+* **The strip builder:** names under the pictures, and a contact sheet, which its layout can already wrap.
+* **The edit list:** results kept as checkpoints under a memory limit, so that undo need not replay all;
+  repeating the last edit; saving a JPEG without loss when its edits are only turns, flips and crops.
+* Images too large to be held whole can only be viewed until editing works tile by tile. Saving over a
+  file with more pages or levels would have to keep them; now it goes to Save As.
+
+## Metadata blocks
+
+* Metadata kept as blocks: a schema name, the original bytes, and entries for display with tree paths as
+  keys, such as `ome:Pixels/PhysicalSizeX`. XMP, OME-TIFF and others are then added without changes
+  elsewhere. Blocks attach to the file and to each page. XML could use pugixml (MIT).
+* Saving writes the original bytes back, so what the program cannot interpret survives. Decoders would
+  have to keep it: now TIFF reads only the tags it names, JPEG keeps APP1 and APP2, PNG the EXIF chunk
+  and the XMP text.
+* A normalised layer answers what several blocks may hold (rating, capture time, physical pixel size),
+  with fixed rules for which wins. It is read in the background without decoding pixels.
+
+## TIFFs
+
+* Open/extract OME-TIFF XML as a text
+* Extract images from multipage tiff
+* Shift+wheel/arrows for prev-next page.
+* Possibly extract metadata such as Physical pixel size (derived field of view), z, channel, time
+
+## Images without a file
+
+* Screenshots and scans as documents with no path, named "Untitled 1" and unsaved until saved, outside
+  the folder's grid. The picture is written to the cache folder on arrival, so that the next start can
+  recover it. Pasting stays as it is: it writes a file at once.
+* Screenshots come from the XDG portal or Windows, scans from SANE or WIA. Check SANE's licence first.
+
+## Plugins
+
+For extensibility, and so that filters and formats can be prototyped without rebuilding the program.
+
+* A versioned C API loaded at run time, with no C++ library or Qt types across it. Each plugin exports
+  one init function that checks the version and registers what it provides. They load once, on a
+  worker, only from folders the user sets, and run inside the process.
+* **Filters** declare their parameters, one pixel format and how many neighbouring pixels they need. The
+  host builds the interface, converts the pixels, and the edit list stores the values. A filter may say
+  whether it applies to an image, and read metadata by key. Built-in filters use the same API, so it
+  stays honest. Tools that change the size or draw on the image are not filters.
+* **Metadata interpreters** explain blocks the program keeps but cannot read: they name a TIFF tag, XMP
+  namespace, PNG chunk or JPEG marker, get its bytes and return entries. They only read.
+* **Decoders** map onto `ImageSource`, and add extensions and metadata blocks.
+* Commands on a selection of files are built in first; an API can be cut from them once several exist.

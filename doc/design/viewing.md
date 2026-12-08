@@ -1,0 +1,121 @@
+# Looking at a picture
+
+The large view and the preview, and what they show beside the picture.
+
+## The large view and the preview
+
+* The browser and large view are two pages sharing one `BrowseContext`, each with its own
+  `ImageView`. A page's view loads only while the page is active.
+* The two views share the opened file (`SharedImage`, 2026-12-07), so going from one to the other
+  takes the decoded picture and its smaller levels along: a PNG of 12000 x 12000 took 2 s to
+  decode again at each switch, and now 2 ms. It is shared for as long as some view wants the
+  file, so no more than the picture shown is kept; with the preview collapsed nothing wants it
+  while browsing, and it is decoded again. A view opens the file anew when its time or size
+  changed, so what was decoded is never shown stale.
+* Decoding that the views share stops when no view wants the file, not when the view that
+  started it leaves: switching half way waits for the rest. A view lets go of its file only
+  after the event being handled, as the two views change in either order. Whoever reads on after
+  that, such as a save, decodes on its own. A view being destroyed interrupts shared decoding,
+  as it has to wait for its tasks, and closing the program must not wait for a large picture.
+
+## Wheel and zoom
+
+* In the large view the wheel moves between images and Ctrl+wheel zooms. The preview has no other
+  use for the wheel, so there it keeps zooming, which also works with Ctrl.
+* Zoom goes by steps on one ladder, three to a doubling (2^(k/3), x1.26 each), through 25, 50,
+  100, 200 and 400% exactly: + and - and a wheel's notch (`zoomStep` in core). From a zoom
+  between rungs, as fitting leaves it, a step goes to the next rung. 
+* A touchpad zooms smoothly, a doubling for a swipe of three notches' worth, and holds at 25,
+  50, 100, 200 and 400% for a tenth of a doubling on each side (`detentZoom`), with the rest of
+  the way stretched so that the zoom never jumps. Steps made it easy to land on those but lost
+  the smoothness; smooth alone made them hard to land on. It is told from a wheel by the device
+  the system names, or by the phases and pixel distances of its scrolls, which wheels do not
+  send.
+
+## Viewer handles
+
+* Handles over a zoomed image show the part in view as fractions of the image, so pixels
+  1000-2000 of 4000 give a handle from 25% to 50%. They are at least 32 pixels long.
+* They are light with a dark edge rather than from the colour scheme, as they lie on the image.
+* They show while the image pans or zooms and fade about half a second after it stops, so that a
+  static image has nothing over it.
+* They only indicate and take no mouse input. The image itself can be dragged, and a draggable
+  strip at the right edge would conflict with the panel that appears there in full screen.
+
+Holding the left button on an image that is shown whole and reduced shows that place at 100%, and
+releasing returns to the view as it was: a fitted image fits the window as it is by then, and an
+image that has changed in the meantime keeps its own view. Otherwise the cursor is a hand if there
+is anything to pan to. An image enlarged or at 100% and shown whole has neither, as holding would
+change nothing useful. The first press of a double click does this too, for that moment.
+
+## Histogram and details
+
+* A histogram measures the file's values, not what is on screen, with 256 or 65536 bins,
+  or 4096 for float. Gray or RGB is decided from the pixels, so a gray image stored as RGB
+  gets a gray histogram.
+* It is measured on the smallest level with at least a megapixel, staying below 16
+  megapixels if it can, so its cost does not grow with the image. Reduced levels soften
+  extremes, so clipping can look slightly lower than it is. The panel says which level.
+* `HistogramView` is a plain item with no knowledge of images, so other views can reuse it.
+* `SubimageInfo` carries how a page is stored and its EXIF, because both can differ per page.
+  `describeImage` turns them into text in core, so it needs no Qt and is easy to test.
+* EXIF comes from our own small reader for JPEG and from libtiff for TIFF.
+* The white-balance row prefers a recognised EXIF LightSource name (such as Cloudy),
+  falling back to Auto or Manual when the source is absent, unknown or unrecognised.
+  The named source is more useful than repeating Manual beside a preset. Software appears
+  under Image, since it can name camera firmware or an editor. Both come from EXIF/TIFF;
+  absent software and white-balance information leave no empty rows (2026-11-28).
+* The GPS position, from our reader only, so not yet for TIFF, shows under Location as
+  degrees with five decimals, about a metre. It is kept only when latitude, longitude and
+  their hemispheres are all present and in range. The coordinates open GeoHack, the page
+  Wikipedia uses for coordinates, which lists OpenStreetMap, Mapy.com, Google Maps,
+  topographic and national maps to choose from, instead of the viewer picking one service.
+  Opening a link sends the position to that site, and only on a click.
+
+## Comparing
+
+* Two pictures of the same size are shown one each side of a vertical line that can be
+  dragged: View > Before and After (B) for an edited image, and View > Compare Two Images for
+  two images chosen in the browser, the one shown against the other. Holding O, or the toolbar's
+  Original, shows the picture before editing alone while held.
+* The line is a fraction of the view's width, so it stays where it is while zooming and
+  scrolling. Both views zoom and scroll together whichever one is used: `ImageView.linkedView`
+  copies the viewport each way while both show pictures of the same size, and a view that
+  loads takes its partner's zoom and place instead of fitting.
+* Each side is a whole `ImageSurface`: the second is clipped left of the line
+  (`ImageSurface.clipLeft`) but keeps its full size, so its geometry, resampling and colour
+  preview are unchanged, and the mouse left of the line reaches the picture under it.
+  `CompareSplitter` does the linking, clipping, handle and labels for any two surfaces.
+* Before is the file's page without edits, read from the same decoded source as the view
+  (`ImageView.showPictureOf`), so nothing is read again. While adjusting colours it is the
+  picture without the preview instead, which is always the same size and is what the sliders
+  change. Applying ends it, as cancelling does.
+* Pictures of different sizes are refused with a message, as cropping, resizing or
+  straightening make them, and so are two files of different sizes. Comparing ends on another
+  image, and when Crop or Straighten starts. It is not a tool, so it works with Adjust Colours.
+* Holding a key needs its release, which `Shortcut` does not give, so `KeyHold` watches the
+  window's key events without taking them.
+
+## Probe
+
+* A mode of the large view, like crop, with its panel in the same place. It reads one pixel at
+  a time; averaging an area can come later if it is missed.
+* The pixel is read from the full-size level of the file, never from what is on screen, so a
+  zoomed-out view, a rough preview or the display's colour conversion do not change the numbers.
+  The view maps the pixel shown back to the stored one, through the orientation.
+* Values are shown as stored: 0 to 255, 0 to 65535, or floats as they are, which may lie outside
+  0 to 1. Fractions divide by the format's range, with five decimals for 16 bits, where three
+  would hide the difference. The hex is always 8-bit, as that is what other programs take.
+* With a colour profile that is not sRGB, the sRGB hex and values are added, converted through
+  the profile. The swatch shows the sRGB colour then. Raw values stay first, because they are
+  what the file holds.
+* A click or drag reads; releasing remembers the pixel read last. Arrows move by one pixel and
+  only read; Enter remembers. The right button pans and the wheel zooms, as in crop.
+* Remembered colours are kept in the settings, newest first, up to 48, without repeating the
+  same pixel twice in a row. Clicking one shows its values and copies its hex.
+
+## Known limitations
+
+* An image that changes on disk while shown is not reloaded, including one replaced by a copy.
+  Its thumbnail does update. The lossless JPEG tools are the exception, as they say which files
+  they changed.

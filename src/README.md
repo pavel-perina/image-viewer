@@ -21,8 +21,8 @@ side by side. Includes keep their path from `src`: `#include "core/formats/jpeg_
 
 The tier is not in the path. `tests/source_tiers.txt` lists the kit and reusable files by
 name, and `tests/core/source_tier_tests.cpp` fails on a listed file that uses anything above
-its tier. A file becomes reusable by a line in that list, not by a move. Why: "What may be
-reused is kept so by a list and a test" in `doc/design/decisions.md`.
+its tier. A file becomes reusable by a line in that list, not by a move. Why: "Three tiers of
+reuse" in `doc/design/decisions.md`.
 
 ## core
 

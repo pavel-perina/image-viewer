@@ -14,7 +14,8 @@ multiplatform and fast. Qt 6.8+ (QML), C++23, Linux and Windows.
 | `src/app` | Only `main()` and the Windows install rules. |
 | `assets` | What is not code: `fonts`, `shaders` (resampling `mks_*`, the colour preview), `icons`. |
 | `tests` | GoogleTest. `core` (`iv_core_tests`, no Qt), `ui` (`iv_ui_tests`, offscreen QML), `kit` (`iv_kit_tests`, the kit alone), `support` (helpers both share); `source_tiers.txt`. |
-| `doc/design` | `decisions.md` (what was decided and why), `main-window.md`, `adjust-sections.md`, `performance-notes.md`. |
+| `doc/design` | `decisions.md`: what holds for the whole program, and a list of the other files, one per area, to read only when working on it. `visual-style.md` before changing anything seen. |
+| `doc/todo.md` | Everything open, one line each; `doc/design/plans.md` has the longer plans. |
 | `doc` | `building-windows.md`, `building-linux.md` (native and the AppImage), `development.md` (backends, styles, benchmarks), `keyboard.md` (every key), `manual-checks.md`, `known-bugs.md`. |
 | `installer` | Windows: Inno Setup script and the PowerShell that stages it. Linux: `build-appimage.sh` and `linux/` (Containerfile, Conan profile, licence check). |
 | `tools` | Scripts that make test images for the checks by hand. |
@@ -76,7 +77,9 @@ kit or reusable file goes in `source_tiers.txt` too.
 9. **Caches of decoded images are keyed by the file's time and size**, so a changed file is
    never shown stale.
 10. **Every behaviour gets a test**, named for what the program promises.
-11. **A decision goes in `doc/design/decisions.md`**, with the reason, in the same change.
+11. **A decision goes in `doc/design`**, with the reason, in the same change: in `decisions.md` if it
+    binds the whole program, else in the file of its area. Replace what no longer holds instead
+    of adding below it.
 12. **Briefly document tests**, for example explain motivation why it exists, what are
     inputs and outputs and what is source of truth, if applicable
 
