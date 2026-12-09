@@ -983,6 +983,40 @@ TEST(Compare, TheSelectedPicturesAreComparedWithAFavourite) {
     EXPECT_EQ(f.context.selectedPaths(), QStringList{c});
 }
 
+// Side by side, each picture has half the room and the two still zoom and scroll together; the
+// choice is remembered. Inputs: two pictures of one size. Truth: where each view lies, the second
+// view not clipped, and the zoom and part shown of both.
+TEST(Compare, SideBySideGivesEachPictureHalfTheRoom) {
+    QTemporaryDir dir;
+    const QString a = writeGradient(dir, QStringLiteral("a.jpg"), 400, 300, false);
+    const QString b = writeGradient(dir, QStringLiteral("b.jpg"), 400, 300, true);
+    {
+        ComparePage f(a);
+        ASSERT_TRUE(settled(f.image));
+        f.page->setProperty("sideBySide", true);
+        QMetaObject::invokeMethod(f.page, "compareSelected", Q_ARG(QVariant, QVariant(QStringList{a, b})));
+        ASSERT_TRUE(waitUntil([&] { return f.active(); }));
+        auto* left = f.page->findChild<QQuickItem*>(QStringLiteral("otherSurface"));
+        const QRectF right = f.image->mapRectToScene(QRectF(0, 0, f.image->width(), f.image->height()));
+        const QRectF other = left->mapRectToScene(QRectF(0, 0, left->width(), left->height()));
+        EXPECT_NEAR(right.left(), f.view.width() / 2.0, 1.0);
+        EXPECT_LE(other.right(), right.left()) << "beside it, not under it";
+        EXPECT_NEAR(other.width(), right.width(), 1.0);
+        EXPECT_EQ(f.image->parentItem()->property("clipLeft").toReal(), 0.0);
+
+        f.image->zoomIn();
+        f.image->zoomIn();
+        EXPECT_DOUBLE_EQ(f.other->zoom(), f.image->zoom());
+        EXPECT_NEAR(f.other->visibleArea().center().x(), f.image->visibleArea().center().x(), 0.01);
+        EXPECT_NEAR(f.other->visibleArea().center().y(), f.image->visibleArea().center().y(), 0.01);
+    }
+    {
+        ComparePage again(a);
+        EXPECT_TRUE(again.page->property("sideBySide").toBool()) << "remembered";
+        again.page->setProperty("sideBySide", false);
+    }
+}
+
 // One picture of another size among several is left out, and the comparison goes on; with two,
 // it ends. Inputs: two pictures of 400 x 300 and one of 300 x 300 as the first candidate.
 TEST(Compare, APictureOfAnotherSizeIsLeftOutOfSeveral) {

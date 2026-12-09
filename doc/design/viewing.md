@@ -78,6 +78,11 @@ change nothing useful. The first press of a double click does this too, for that
   dragged: View > Before and After (B) for an edited image, and View > Compare Selected for two
   or more images chosen in the browser. Holding O, or the toolbar's
   Original, shows the picture before editing alone while held.
+* Side by Side, in the View menu and among the buttons over the candidate, puts each picture in
+  half the room instead, the favourite or Before on the left, still zooming and scrolling
+  together; the choice is remembered. It is an alternative, as over each other shows small
+  differences at one place best and side by side the whole of both. It still asks for pictures of
+  one size, so that the views can stay linked pixel for pixel.
 * The line is a fraction of the view's width, so it stays where it is while zooming and
   scrolling. Both views zoom and scroll together whichever one is used: `ImageView.linkedView`
   copies the viewport each way while both show pictures of the same size, and a view that

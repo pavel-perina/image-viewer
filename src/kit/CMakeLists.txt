@@ -106,6 +106,7 @@ set(iv_icons
     "tabler/alert-triangle-filled.svg=message-warning"
     "tabler/circle-x-filled.svg=message-error"
     "tabler/x.svg=leave-out"
+    "tabler/layout-columns.svg=side-by-side"
 )
 set(iv_icon_files)
 foreach(entry IN LISTS iv_icons)

@@ -1,3 +1,4 @@
+import QtCore
 import QtQuick
 import QtQuick.Controls
 import ImageViewer
@@ -42,6 +43,15 @@ Rectangle {
     // turn. Not a tool, so it goes with Adjust Colours.
     property string comparing: ""
     readonly property alias compareSet: compareSet
+    // The two pictures each in half the room rather than over each other; remembered.
+    property alias sideBySide: compareSettings.sideBySide
+    readonly property bool showingSideBySide: comparing !== "" && sideBySide
+
+    Settings {
+        id: compareSettings
+        category: "Compare"
+        property bool sideBySide: false
+    }
     // Shows the picture before editing alone while it is true, as while holding a key.
     property bool holdingOriginal: false
     property bool comparingForHold: false  // started by holding, so letting go ends it
@@ -330,9 +340,14 @@ Rectangle {
     ImageSurface {
         id: otherSurface
         objectName: "otherSurface"
-        anchors.fill: surface
+        anchors.left: parent.left
+        anchors.top: surface.top
+        anchors.bottom: surface.bottom
+        // Under the image, the same size, or the left half beside it.
+        width: page.showingSideBySide ? surface.anchors.leftMargin - 2 : surface.width
+        anchors.leftMargin: page.showingSideBySide ? 0 : surface.anchors.leftMargin
         visible: page.comparing !== ""
-        scrollBarsVisible: false
+        scrollBarsVisible: page.showingSideBySide
         wheelNavigates: page.comparing === "files"
         sharp: page.sharpResampling
     }
@@ -342,6 +357,9 @@ Rectangle {
         anchors.left: parent.left
         anchors.top: parent.top
         anchors.bottom: parent.bottom
+        // Side by side it takes the right half, and the other picture the left.
+        // Half of the room each, less the parting of 2 pixels.
+        anchors.leftMargin: page.showingSideBySide ? Math.round(((page.fullScreen ? page.width : page.sidePanel.x) + 2) / 2) : 0
         // The panel takes room from the image, except at full screen where it comes and goes
         // with the mouse, and refitting the image each time would be restless.
         anchors.right: page.fullScreen ? parent.right : page.sidePanel.left
@@ -354,9 +372,13 @@ Rectangle {
     CompareSplitter {
         id: compareSplitter
         objectName: "compareSplitter"
-        anchors.fill: surface
+        anchors.left: otherSurface.left
+        anchors.right: surface.right
+        anchors.top: surface.top
+        anchors.bottom: surface.bottom
         first: otherSurface
         second: surface
+        sideBySide: page.showingSideBySide
         active: page.comparing !== "" && otherSurface.view.status === ImageView.Ready
                 && surface.view.status === ImageView.Ready
                 && otherSurface.view.imageWidth === surface.view.imageWidth
@@ -411,6 +433,12 @@ Rectangle {
                 text: "Leave Out of Comparison (N)"
                 visible: compareSet.candidateCount > 1
                 onClicked: page.dropCandidate()
+            }
+            IconButton {
+                objectName: "compareSideBySide"
+                iconName: page.sideBySide ? "before-after" : "side-by-side"
+                text: page.sideBySide ? "Over Each Other" : "Side by Side"
+                onClicked: page.sideBySide = !page.sideBySide
             }
             IconButton {
                 objectName: "compareNext"

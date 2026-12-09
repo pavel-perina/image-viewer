@@ -374,6 +374,14 @@ ApplicationWindow {
         }
     }
     Action {
+        id: sideBySideAction
+        text: "Side by Side"
+        property string keywords: "compare split two"
+        checkable: true
+        checked: viewerPage.sideBySide
+        onTriggered: viewerPage.sideBySide = checked
+    }
+    Action {
         id: makeFavouriteAction
         text: "Make Favourite"
         property string keywords: "compare better keep best"
@@ -664,6 +672,7 @@ ApplicationWindow {
             MenuSeparator {}
             AppMenuItem { action: beforeAfterAction }
             AppMenuItem { action: compareAction }
+            AppMenuItem { action: sideBySideAction }
             AppMenuItem { action: makeFavouriteAction }
             AppMenuItem { action: leaveOutAction }
             MenuSeparator {}
