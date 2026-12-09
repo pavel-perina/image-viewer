@@ -105,6 +105,9 @@ public:
     Q_INVOKABLE void openUrl(const QUrl& url);
     // Moving to another image selects only that image.
     Q_INVOKABLE void setCurrentIndex(int index);
+    // Makes a file of the list current and leaves the selection as it is, as when comparing the
+    // selected files one by one. False if the file is not listed.
+    Q_INVOKABLE bool showKeepingSelection(const QString& path);
     // A click on a file. Plain selects only it, Ctrl toggles it, and Shift selects the range
     // from the anchor, the file last clicked without Shift. Ctrl and Shift adds that range.
     // Other modifiers are ignored.
