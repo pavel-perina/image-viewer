@@ -86,6 +86,13 @@ change nothing useful. The first press of a double click does this too, for that
   together; the choice is remembered. It is an alternative, as over each other shows small
   differences at one place best and side by side the whole of both. It still asks for pictures of
   one size, so that the views can stay linked pixel for pixel.
+* A drag with Shift moves one picture alone, to line up two taken a little apart, as a series
+  from the hand is. The two then move together again, that far apart, kept in image pixels so
+  that it holds at any zoom. Line Up Again among the buttons, another candidate or the end of the
+  comparison undoes it; 1:1 and Fit do not. The shift is the viewport's, apart from the place both
+  views share, so it holds past where panning stops: fitted whole, and after the loupe of a click
+  lets go, where it is most often made.
+* Make Favourite is hidden with one candidate, where it would only swap the sides.
 * The line is a fraction of the view's width, so it stays where it is while zooming and
   scrolling. Both views zoom and scroll together whichever one is used: `ImageView.linkedView`
   copies the viewport each way while both show pictures of the same size, and a view that

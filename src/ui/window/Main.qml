@@ -386,7 +386,7 @@ ApplicationWindow {
         text: "Make Favourite"
         property string keywords: "compare better keep best"
         shortcut: "K"
-        enabled: viewerPage.comparing === "files"
+        enabled: viewerPage.comparing === "files" && viewerPage.compareSet.candidateCount > 1
         onTriggered: viewerPage.makeFavourite()
     }
     Action {

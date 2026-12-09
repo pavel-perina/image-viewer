@@ -1018,7 +1018,7 @@ TEST(Compare, SideBySideGivesEachPictureHalfTheRoom) {
 }
 
 // K and N are not in the menu, only buttons over the candidate, yet their keys work while
-// comparing. Input: two of the four test files selected. Truth: the favourite after K.
+// comparing. Input: three of the four test files, as with two K would do nothing. Truth: the favourite after K.
 TEST(Compare, TheKeysWorkWithoutAMenuLine) {
     MainFixture f;
     ASSERT_NE(f.window, nullptr);
@@ -1030,14 +1030,93 @@ TEST(Compare, TheKeysWorkWithoutAMenuLine) {
         return view && view->status() == ImageView::Status::Ready;
     }));
     const QString shown = f.context->currentPath();
-    const QString other = f.dir.filePath(QStringLiteral("b.jpg")) == shown ? f.dir.filePath(QStringLiteral("a.jpg"))
-                                                                          : f.dir.filePath(QStringLiteral("b.jpg"));
-    QMetaObject::invokeMethod(page, "compareSelected", Q_ARG(QVariant, QVariant(QStringList{shown, other})));
+    QStringList paths{shown};
+    for (const QChar name : {u'a', u'b', u'c'}) {
+        const QString path = f.dir.filePath(QString(name) + QStringLiteral(".jpg"));
+        if (path != shown && paths.size() < 3) {
+            paths.append(path);
+        }
+    }
+    const QString other = paths[1];
+    QMetaObject::invokeMethod(page, "compareSelected", Q_ARG(QVariant, QVariant(paths)));
     auto* set = page->property("compareSet").value<QObject*>();
     ASSERT_EQ(set->property("favourite").toString(), other);
     f.window->requestActivate();
     QTest::keyClick(f.window, Qt::Key_K);
     EXPECT_EQ(set->property("favourite").toString(), shown);
+}
+
+// A drag with Shift moves one picture alone, to line up two taken a little apart; after that
+// the two move together again, still that far apart, until lined up again. Inputs: two pictures
+// of 1600 x 1200 at 100%, then fitted. Truth: the part of each picture shown, and where its corner
+// lies.
+TEST(Compare, AShiftDragMovesOnePictureAlone) {
+    QTemporaryDir dir;
+    const QString a = writeGradient(dir, QStringLiteral("a.jpg"), 1600, 1200, false);
+    const QString b = writeGradient(dir, QStringLiteral("b.jpg"), 1600, 1200, true);
+    ComparePage f(a);
+    ASSERT_TRUE(settled(f.image));
+    QMetaObject::invokeMethod(f.page, "compareSelected", Q_ARG(QVariant, QVariant(QStringList{a, b})));
+    ASSERT_TRUE(waitUntil([&] { return f.active(); }));
+    f.image->actualSize();
+    const auto drag = [&](Qt::KeyboardModifiers keys, QPoint by) {
+        const QPoint from(700, 300);
+        QTest::mousePress(&f.view, Qt::LeftButton, keys, from);
+        QTest::mouseEvent(QTest::MouseMove, &f.view, Qt::NoButton, keys, from + by / 2);
+        QTest::mouseEvent(QTest::MouseMove, &f.view, Qt::NoButton, keys, from + by);
+        QTest::mouseRelease(&f.view, Qt::LeftButton, keys, from + by);
+    };
+    const QRectF before = f.other->visibleArea();
+    ASSERT_EQ(f.image->visibleArea(), before);
+
+    drag(Qt::ShiftModifier, QPoint(-80, -40));
+    EXPECT_EQ(f.other->visibleArea(), before) << "the other picture stays";
+    const QPointF apart = f.image->visibleArea().topLeft() - before.topLeft();
+    EXPECT_GT(apart.x(), 0.0);
+    EXPECT_GT(apart.y(), 0.0);
+    EXPECT_TRUE(f.image->property("shifted").toBool());
+
+    drag(Qt::NoModifier, QPoint(-60, 0));
+    EXPECT_NE(f.other->visibleArea(), before) << "together again";
+    const QPointF still = f.image->visibleArea().topLeft() - f.other->visibleArea().topLeft();
+    EXPECT_NEAR(still.x(), apart.x(), 1.0 / 1600);
+    EXPECT_NEAR(still.y(), apart.y(), 1.0 / 1200);
+
+    // Fitted whole, as after the loupe of a click lets go, the picture stays moved.
+    f.image->fitToView();
+    const double fitted = f.image->zoom();
+    EXPECT_NEAR(f.image->imageToItem(QPointF()).x() - f.other->imageToItem(QPointF()).x(), -apart.x() * 1600 * fitted, 1.0);
+    EXPECT_TRUE(f.image->property("shifted").toBool());
+
+    f.image->resetShift();
+    EXPECT_FALSE(f.image->property("shifted").toBool());
+    EXPECT_EQ(f.other->visibleArea(), f.image->visibleArea());
+    EXPECT_EQ(f.image->imageToItem(QPointF()), f.other->imageToItem(QPointF()));
+}
+
+// The usual way: a click on a picture shown whole zooms in while held, a drag with Shift moves it
+// there, and letting go returns to the whole picture, still moved. Inputs: two pictures of
+// 1600 x 1200, fitted. Truth: where each picture's corner lies after letting go.
+TEST(Compare, AShiftDragUnderTheLoupeStaysAfterLettingGo) {
+    QTemporaryDir dir;
+    const QString a = writeGradient(dir, QStringLiteral("a.jpg"), 1600, 1200, false);
+    const QString b = writeGradient(dir, QStringLiteral("b.jpg"), 1600, 1200, true);
+    ComparePage f(a);
+    ASSERT_TRUE(settled(f.image));
+    QMetaObject::invokeMethod(f.page, "compareSelected", Q_ARG(QVariant, QVariant(QStringList{a, b})));
+    ASSERT_TRUE(waitUntil([&] { return f.active(); }));
+    const double fitted = f.image->zoom();
+    const QPoint from(700, 300);
+    QTest::mousePress(&f.view, Qt::LeftButton, Qt::ShiftModifier, from);
+    EXPECT_GT(f.image->zoom(), fitted) << "the loupe";
+    QTest::mouseEvent(QTest::MouseMove, &f.view, Qt::NoButton, Qt::ShiftModifier, from + QPoint(20, 10));
+    QTest::mouseEvent(QTest::MouseMove, &f.view, Qt::NoButton, Qt::ShiftModifier, from + QPoint(40, 20));
+    QTest::mouseRelease(&f.view, Qt::LeftButton, Qt::ShiftModifier, from + QPoint(40, 20));
+    EXPECT_DOUBLE_EQ(f.image->zoom(), fitted);
+    EXPECT_DOUBLE_EQ(f.other->zoom(), fitted);
+    const QPointF apart = f.image->imageToItem(QPointF()) - f.other->imageToItem(QPointF());
+    EXPECT_GT(apart.x(), 0.0) << "moved right under the loupe, and still";
+    EXPECT_GT(apart.y(), 0.0);
 }
 
 // One picture of another size among several is left out, and the comparison goes on; with two,

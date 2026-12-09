@@ -28,7 +28,16 @@ public:
     void zoomSteps(int steps, double viewX, double viewY);
     void panBy(double dx, double dy);
 
-    // Zoom and position to return to later. A fit mode fits the view as it is by then.
+    // Moves the image alone, by device pixels, kept in image pixels so that it holds through
+    // zooming, fitting and panning, and beyond where panning stops: to line up one picture with
+    // another taken a little apart. At most the image's size each way.
+    void shiftBy(double dx, double dy);
+    void setShift(double imageX, double imageY);
+    double shiftX() const { return m_shiftX; }
+    double shiftY() const { return m_shiftY; }
+
+    // Zoom and position to return to later, or to give to a view showing another picture; the
+    // shift is not in it. A fit mode fits the view as it is by then.
     struct State {
         FitMode fitMode = FitMode::ShrinkToFit;
         double zoom = 1;
@@ -43,8 +52,9 @@ public:
 
     FitMode fitMode() const { return m_fitMode; }
     double zoom() const { return m_zoom; }
-    double offsetX() const { return m_offsetX; }
-    double offsetY() const { return m_offsetY; }
+    // Where the image's corner is in the view, shift included.
+    double offsetX() const { return m_offsetX + m_shiftX * m_zoom; }
+    double offsetY() const { return m_offsetY + m_shiftY * m_zoom; }
     double viewWidth() const { return m_viewWidth; }
     double viewHeight() const { return m_viewHeight; }
 
@@ -62,8 +72,10 @@ private:
     double m_viewHeight = 0;
     FitMode m_fitMode = FitMode::ShrinkToFit;
     double m_zoom = 1;
-    double m_offsetX = 0;
+    double m_offsetX = 0;  // without the shift
     double m_offsetY = 0;
+    double m_shiftX = 0;
+    double m_shiftY = 0;
 };
 
 // The zoom `steps` rungs away on a ladder of three per doubling, 2^(k/3): each step is the

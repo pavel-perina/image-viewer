@@ -328,6 +328,16 @@ struct ImageView::Impl {
     // Comparing: the view that follows this one's zoom and scroll, and back.
     QPointer<ImageView> linked;
     bool following = false;  // taking the linked view's state, so not to send it back
+    // Lines the picture up with the linked one again, after a drag with Shift moved it.
+    void clearShift(bool redraw) {
+        if (viewport.shiftX() != 0 || viewport.shiftY() != 0) {
+            viewport.setShift(0, 0);
+            emit q->shiftChanged();
+            if (redraw) {
+                viewChanged();
+            }
+        }
+    }
 
     // The linked view, when it shows a picture of the same size as this one.
     Impl* matchingLink() const {
@@ -338,7 +348,9 @@ struct ImageView::Impl {
         return other.source && other.status == Status::Ready && other.shownSize() == shownSize() ? &other : nullptr;
     }
 
-    void follow(const Viewport::State& state) {
+    // Takes the zoom and place of the other view; each keeps its own shift.
+    void follow(const Impl& from) {
+        const Viewport::State state = from.viewport.state();
         const Viewport::State mine = viewport.state();
         if (mine.fitMode == state.fitMode && mine.zoom == state.zoom && mine.offsetX == state.offsetX &&
             mine.offsetY == state.offsetY) {
@@ -590,7 +602,7 @@ struct ImageView::Impl {
         }
         q->update();
         if (Impl* other = following ? nullptr : matchingLink()) {
-            other->follow(viewport.state());
+            other->follow(*this);
         }
     }
 
@@ -738,6 +750,7 @@ struct ImageView::Impl {
 
     void open(const QString& newPath) {
         const std::uint64_t request = ++latestRequest;
+        clearShift(false);
         setColorPreview(std::nullopt);
         queue.cancelGroup(group);
         inFlight.clear();
@@ -1451,10 +1464,23 @@ void ImageView::setLinkedView(ImageView* view) {
         return;
     }
     m_impl->linked = view;
+    m_impl->clearShift(true);
     emit linkedViewChanged();
     // The newly linked view takes this one's zoom and place.
     if (Impl* other = m_impl->matchingLink()) {
-        other->follow(m_impl->viewport.state());
+        other->follow(*m_impl);
+    }
+}
+
+bool ImageView::shifted() const { return m_impl->viewport.shiftX() != 0 || m_impl->viewport.shiftY() != 0; }
+
+void ImageView::resetShift() {
+    m_impl->clearShift(true);
+    if (m_impl->linked) {
+        m_impl->linked->m_impl->clearShift(true);
+    }
+    if (Impl* other = m_impl->matchingLink()) {
+        other->follow(*m_impl);
     }
 }
 
@@ -2184,8 +2210,16 @@ void ImageView::mousePressEvent(QMouseEvent* event) {
 void ImageView::mouseMoveEvent(QMouseEvent* event) {
     const QPointF delta = (event->position() - m_impl->lastDragPosition) * m_impl->devicePixelRatio();
     m_impl->lastDragPosition = event->position();
-    m_impl->viewport.panBy(delta.x(), delta.y());
-    m_impl->viewChanged();
+    Impl& d = *m_impl;
+    if (event->modifiers().testFlag(Qt::ShiftModifier) && d.matchingLink()) {
+        // Alone: the place both share stays, so the linked view does not move.
+        d.viewport.shiftBy(delta.x(), delta.y());
+        emit shiftChanged();
+        d.viewChanged();
+    } else {
+        d.viewport.panBy(delta.x(), delta.y());
+        d.viewChanged();
+    }
     event->accept();
 }
 

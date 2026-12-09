@@ -107,8 +107,9 @@ Rectangle {
         if (comparing === "files" && compareSet.candidateCount > 1)
             guard(() => { compareSet.step(by); showCompared() })
     }
+    // With one candidate it would only swap the sides.
     function makeFavourite() {
-        if (comparing === "files")
+        if (comparing === "files" && compareSet.candidateCount > 1)
             guard(() => { compareSet.makeFavourite(); showCompared() })
     }
     function dropCandidate() {
@@ -425,6 +426,7 @@ Rectangle {
                 objectName: "compareFavourite"
                 iconName: "non-starred"
                 text: "Make Favourite (K)"
+                visible: compareSet.candidateCount > 1
                 onClicked: page.makeFavourite()
             }
             IconButton {
@@ -433,6 +435,13 @@ Rectangle {
                 text: "Leave Out of Comparison (N)"
                 visible: compareSet.candidateCount > 1
                 onClicked: page.dropCandidate()
+            }
+            IconButton {
+                objectName: "compareLineUp"
+                iconName: "line-up"
+                text: "Line Up Again (a drag with Shift moves one picture alone)"
+                enabled: surface.view.shifted || otherSurface.view.shifted
+                onClicked: surface.view.resetShift()
             }
             IconButton {
                 objectName: "compareSideBySide"
