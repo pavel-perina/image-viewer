@@ -76,8 +76,8 @@ rules out GPL libraries, including a library's own dependencies.
 * Sharp resampling (Magic Kernel Sharp 2013).
 * An info panel with the histogram, the file, the camera and lens, and the GPS position, which
   opens in a choice of maps.
-* Before and after the edits, side by side with a line to drag, and two images compared the
-  same way.
+* Before and after the edits, side by side with a line to drag, and the selected images compared
+  the same way, a favourite against each of the others, to pick the best.
 * A colour probe reads single pixels, as stored and as sRGB; a click copies a value.
 
 ![The large view with the info panel: histogram, file, image and camera](doc/images/viewer.webp)

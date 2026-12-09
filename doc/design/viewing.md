@@ -75,8 +75,8 @@ change nothing useful. The first press of a double click does this too, for that
 ## Comparing
 
 * Two pictures of the same size are shown one each side of a vertical line that can be
-  dragged: View > Before and After (B) for an edited image, and View > Compare Two Images for
-  two images chosen in the browser, the one shown against the other. Holding O, or the toolbar's
+  dragged: View > Before and After (B) for an edited image, and View > Compare Selected for two
+  or more images chosen in the browser. Holding O, or the toolbar's
   Original, shows the picture before editing alone while held.
 * The line is a fraction of the view's width, so it stays where it is while zooming and
   scrolling. Both views zoom and scroll together whichever one is used: `ImageView.linkedView`
@@ -90,8 +90,22 @@ change nothing useful. The first press of a double click does this too, for that
   (`ImageView.showPictureOf`), so nothing is read again. While adjusting colours it is the
   picture without the preview instead, which is always the same size and is what the sliders
   change. Applying ends it, as cancelling does.
+* Comparing selected files is choosing the best of them: a favourite left of the line against
+  each of the others in turn, the candidates, right of it. The image shown is the first candidate,
+  so it stays where it is. Next and Previous, the wheel and the buttons over the candidate step
+  through the candidates in a ring; Make Favourite (K) swaps the two, so the old favourite is the
+  next to beat; Leave Out (N) drops the candidate, until one is left. Two images are the same with
+  one candidate. Buttons are there, not keys alone, as keys would not be found.
+* The candidate is the current file of the browsing context, made current without changing the
+  selection (`showKeepingSelection`), so the info panel, edits and saving work on it as on any
+  image, and stepping on asks about unsaved edits first. Ending, by Esc or the menu, shows the
+  favourite and selects it alone, so that what to do with the choice, or with the others, is a
+  command away. Nothing is rated or moved: that waits for ratings in the metadata.
+* `CompareSet` (`ui/viewer/compare_set.h`) holds the list, the favourite and the candidate, and
+  knows nothing of views.
 * Pictures of different sizes are refused with a message, as cropping, resizing or
-  straightening make them, and so are two files of different sizes. Comparing ends on another
+  straightening make them, and so are two files of different sizes. Of more than two, one of
+  another size is left out with a message and the rest go on. Comparing ends on another
   image, and when Crop or Straighten starts. It is not a tool, so it works with Adjust Colours.
 * Holding a key needs its release, which `Shortcut` does not give, so `KeyHold` watches the
   window's key events without taking them.

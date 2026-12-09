@@ -57,6 +57,8 @@ The short list is in the [README](../README.md#keys).
 | 1 | 100% |
 | F11 | Full screen |
 | I | Show or hide the info panel, when not at full screen |
+| K, N | Comparing selected images: make the candidate the favourite; leave it out |
+| Right, Left, mouse wheel | Comparing selected images: next or previous candidate |
 | Mouse at the right screen edge | At full screen, show the info panel until the mouse leaves it |
 
 The info panel shows a histogram and details about the file, the image and the camera. Where

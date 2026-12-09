@@ -2,6 +2,7 @@
 #include "ui/settings/preferences.h"
 #include "ui/window/app_info.h"
 #include "ui/window/display_output.h"
+#include "ui/viewer/compare_set.h"
 #include "ui/settings/retired_settings.h"
 #include "kit/look/theme_palette.h"
 #include "kit/search/command_list.h"
@@ -877,10 +878,10 @@ TEST(Compare, TwoFilesZoomAndScrollTogether) {
     const QString b = writeGradient(dir, QStringLiteral("b.jpg"), 400, 300, true);
     ComparePage f(a);
     ASSERT_TRUE(settled(f.image));
-    QMetaObject::invokeMethod(f.page, "compareWith", Q_ARG(QVariant, b));
+    QMetaObject::invokeMethod(f.page, "compareSelected", Q_ARG(QVariant, QVariant(QStringList{a, b})));
     EXPECT_EQ(f.comparing(), QStringLiteral("files"));
     ASSERT_TRUE(waitUntil([&] { return f.active(); }));
-    EXPECT_EQ(f.splitter->property("firstLabel").toString(), QStringLiteral("b.jpg"));
+    EXPECT_EQ(f.splitter->property("firstLabel").toString(), QStringLiteral("Favourite: b.jpg"));
 
     // Far enough to scroll, from whatever fit the layout gave so far.
     for (int i = 0; i < 8 && f.image->visibleArea().width() >= 0.8; ++i) {
@@ -908,13 +909,103 @@ TEST(Compare, TwoFilesZoomAndScrollTogether) {
     EXPECT_EQ(f.image->linkedView(), nullptr);
 }
 
+// The list behind comparing several pictures, alone: which is the favourite and which the
+// candidate after each step. Input: four paths with a repeat. Truth: the order given, with the
+// picture on screen as the first candidate so that it stays where it is.
+TEST(CompareSet, StepsThroughTheCandidatesAndKeepsTheFavourite) {
+    iv::CompareSet set;
+    EXPECT_FALSE(set.start({QStringLiteral("a")}, QStringLiteral("a"))) << "one picture is nothing to compare";
+    EXPECT_FALSE(set.active());
+
+    ASSERT_TRUE(set.start({QStringLiteral("a"), QStringLiteral("b"), QStringLiteral("c"), QStringLiteral("b"), QStringLiteral("d")},
+                          QStringLiteral("c")));
+    EXPECT_EQ(set.favourite(), QStringLiteral("a"));
+    EXPECT_EQ(set.candidate(), QStringLiteral("c"));
+    EXPECT_EQ(set.candidateCount(), 3);
+    EXPECT_EQ(set.candidateNumber(), 2);
+
+    set.step(1);
+    EXPECT_EQ(set.candidate(), QStringLiteral("d"));
+    set.step(1);
+    EXPECT_EQ(set.candidate(), QStringLiteral("b")) << "round the ring, passing over the favourite";
+    set.step(-1);
+    EXPECT_EQ(set.candidate(), QStringLiteral("d"));
+
+    set.makeFavourite();
+    EXPECT_EQ(set.favourite(), QStringLiteral("d"));
+    EXPECT_EQ(set.candidate(), QStringLiteral("a")) << "the old favourite is the one against it now";
+
+    set.drop();
+    EXPECT_EQ(set.candidate(), QStringLiteral("b")) << "the next one takes the place of the one left out";
+    EXPECT_EQ(set.candidateCount(), 2);
+    set.drop();
+    EXPECT_EQ(set.candidate(), QStringLiteral("c"));
+    EXPECT_EQ(set.candidateCount(), 1);
+    set.drop();
+    set.step(1);
+    EXPECT_EQ(set.candidate(), QStringLiteral("c")) << "the last candidate stays";
+    EXPECT_EQ(set.favourite(), QStringLiteral("d"));
+}
+
+// Several selected pictures are compared against a favourite, and ending leaves the favourite
+// shown and selected alone. Inputs: three pictures of one size, all selected. Truth: the files
+// shown each side of the line, the current file and the selection after each step.
+TEST(Compare, TheSelectedPicturesAreComparedWithAFavourite) {
+    QTemporaryDir dir;
+    const QString a = writeGradient(dir, QStringLiteral("a.jpg"), 400, 300, false);
+    const QString b = writeGradient(dir, QStringLiteral("b.jpg"), 400, 300, true);
+    const QString c = writeGradient(dir, QStringLiteral("c.jpg"), 400, 300, false);
+    ComparePage f(a);
+    ASSERT_TRUE(settled(f.image));
+    ASSERT_TRUE(waitUntil([&] { return f.context.fileCount() == 3; }));
+    f.context.selectAll();
+    QMetaObject::invokeMethod(f.page, "compareSelected", Q_ARG(QVariant, f.context.selectedPaths()));
+    ASSERT_TRUE(waitUntil([&] { return f.active(); }));
+    EXPECT_EQ(f.other->source(), b);
+    EXPECT_EQ(f.image->source(), a);
+
+    QMetaObject::invokeMethod(f.page, "stepCandidate", Q_ARG(QVariant, 1));
+    EXPECT_EQ(f.context.currentPath(), c);
+    EXPECT_EQ(f.comparing(), QStringLiteral("files")) << "another candidate is no other image";
+    EXPECT_EQ(f.context.selectedCount(), 3) << "the selection stays while comparing";
+    EXPECT_EQ(f.splitter->property("secondLabel").toString(), QStringLiteral("c.jpg  \u00b7  2 of 2"));
+
+    QMetaObject::invokeMethod(f.page, "makeFavourite");
+    EXPECT_EQ(f.other->source(), c);
+    EXPECT_EQ(f.context.currentPath(), b);
+    QMetaObject::invokeMethod(f.page, "dropCandidate");
+    EXPECT_EQ(f.context.currentPath(), a);
+    ASSERT_TRUE(waitUntil([&] { return f.active(); }));
+
+    QMetaObject::invokeMethod(f.page, "finishCompare");
+    EXPECT_EQ(f.comparing(), QString());
+    EXPECT_EQ(f.context.currentPath(), c);
+    EXPECT_EQ(f.context.selectedPaths(), QStringList{c});
+}
+
+// One picture of another size among several is left out, and the comparison goes on; with two,
+// it ends. Inputs: two pictures of 400 x 300 and one of 300 x 300 as the first candidate.
+TEST(Compare, APictureOfAnotherSizeIsLeftOutOfSeveral) {
+    QTemporaryDir dir;
+    const QString a = writeGradient(dir, QStringLiteral("a.jpg"), 300, 300, false);
+    const QString b = writeGradient(dir, QStringLiteral("b.jpg"), 400, 300, true);
+    const QString c = writeGradient(dir, QStringLiteral("c.jpg"), 400, 300, false);
+    ComparePage f(a);
+    ASSERT_TRUE(settled(f.image));
+    QMetaObject::invokeMethod(f.page, "compareSelected", Q_ARG(QVariant, QVariant(QStringList{a, b, c})));
+    ASSERT_TRUE(waitUntil([&] { return f.active(); }));
+    EXPECT_EQ(f.other->source(), b);
+    EXPECT_EQ(f.image->source(), c);
+    EXPECT_TRUE(f.page->property("compareNotice").toString().startsWith(QStringLiteral("a.jpg")));
+}
+
 TEST(Compare, PicturesOfDifferentSizesAreRefused) {
     QTemporaryDir dir;
     const QString a = writeGradient(dir, QStringLiteral("a.jpg"), 400, 300, false);
     const QString b = writeGradient(dir, QStringLiteral("b.jpg"), 300, 300, false);
     ComparePage f(a);
     ASSERT_TRUE(settled(f.image));
-    QMetaObject::invokeMethod(f.page, "compareWith", Q_ARG(QVariant, b));
+    QMetaObject::invokeMethod(f.page, "compareSelected", Q_ARG(QVariant, QVariant(QStringList{a, b})));
     ASSERT_TRUE(waitUntil([&] { return f.comparing().isEmpty(); }));
     EXPECT_FALSE(f.page->property("compareNotice").toString().isEmpty());
     EXPECT_FALSE(f.active());
