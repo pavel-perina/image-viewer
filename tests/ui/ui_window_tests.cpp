@@ -1017,6 +1017,29 @@ TEST(Compare, SideBySideGivesEachPictureHalfTheRoom) {
     }
 }
 
+// K and N are not in the menu, only buttons over the candidate, yet their keys work while
+// comparing. Input: two of the four test files selected. Truth: the favourite after K.
+TEST(Compare, TheKeysWorkWithoutAMenuLine) {
+    MainFixture f;
+    ASSERT_NE(f.window, nullptr);
+    f.window->setProperty("viewing", true);
+    auto* page = f.find("viewerPage");
+    ASSERT_NE(page, nullptr);
+    ASSERT_TRUE(waitUntil([&] {
+        auto* view = f.window->property("activeView").value<ImageView*>();
+        return view && view->status() == ImageView::Status::Ready;
+    }));
+    const QString shown = f.context->currentPath();
+    const QString other = f.dir.filePath(QStringLiteral("b.jpg")) == shown ? f.dir.filePath(QStringLiteral("a.jpg"))
+                                                                          : f.dir.filePath(QStringLiteral("b.jpg"));
+    QMetaObject::invokeMethod(page, "compareSelected", Q_ARG(QVariant, QVariant(QStringList{shown, other})));
+    auto* set = page->property("compareSet").value<QObject*>();
+    ASSERT_EQ(set->property("favourite").toString(), other);
+    f.window->requestActivate();
+    QTest::keyClick(f.window, Qt::Key_K);
+    EXPECT_EQ(set->property("favourite").toString(), shown);
+}
+
 // One picture of another size among several is left out, and the comparison goes on; with two,
 // it ends. Inputs: two pictures of 400 x 300 and one of 300 x 300 as the first candidate.
 TEST(Compare, APictureOfAnotherSizeIsLeftOutOfSeveral) {

@@ -670,11 +670,15 @@ ApplicationWindow {
             }
             AppMenuItem { action: hiddenFoldersAction }
             MenuSeparator {}
-            AppMenuItem { action: beforeAfterAction }
-            AppMenuItem { action: compareAction }
-            AppMenuItem { action: sideBySideAction }
-            AppMenuItem { action: makeFavouriteAction }
-            AppMenuItem { action: leaveOutAction }
+            // Make Favourite and Leave Out are buttons over the candidate, there only while
+            // comparing; their keys work without a line here.
+            AppMenu {
+                title: "&Compare"
+                AppMenuItem { action: beforeAfterAction }
+                AppMenuItem { action: compareAction }
+                MenuSeparator {}
+                AppMenuItem { action: sideBySideAction }
+            }
             MenuSeparator {}
             AppMenuItem { action: previousAction }
             AppMenuItem { action: nextAction }
@@ -914,6 +918,7 @@ ApplicationWindow {
 
         ViewerPage {
             id: viewerPage
+            objectName: "viewerPage"
             context: context
             active: window.viewing
             fullScreen: window.visibility === Window.FullScreen

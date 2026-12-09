@@ -75,10 +75,13 @@ change nothing useful. The first press of a double click does this too, for that
 ## Comparing
 
 * Two pictures of the same size are shown one each side of a vertical line that can be
-  dragged: View > Before and After (B) for an edited image, and View > Compare Selected for two
-  or more images chosen in the browser. Holding O, or the toolbar's
-  Original, shows the picture before editing alone while held.
-* Side by Side, in the View menu and among the buttons over the candidate, puts each picture in
+  dragged, both from View > Compare: Before and After (B) for an edited image, and Compare
+  Selected for two or more images chosen in the browser. Holding O, or the toolbar's Original,
+  shows the picture before editing alone while held.
+* The menu holds what starts a comparison and the choice of layout. Make Favourite and Leave Out
+  are only buttons over the candidate, with their keys, as they mean nothing outside a
+  comparison and would sit greyed out in the menu.
+* Side by Side, in View > Compare and among the buttons over the candidate, puts each picture in
   half the room instead, the favourite or Before on the left, still zooming and scrolling
   together; the choice is remembered. It is an alternative, as over each other shows small
   differences at one place best and side by side the whole of both. It still asks for pictures of
