@@ -244,6 +244,9 @@ std::string cameraSummary(const ExifData& exif) {
             text += (text.empty() ? "" : " ") + part;
         }
     };
+    if (exif.focalLength && *exif.focalLength > 0) {
+        add(std::format("{:g}mm", std::round(*exif.focalLength * 10) / 10));
+    }
     if (exif.exposureSeconds && *exif.exposureSeconds > 0) {
         std::string exposure = exposureText(*exif.exposureSeconds);
         std::erase(exposure, ' ');

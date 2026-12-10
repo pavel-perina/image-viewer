@@ -53,7 +53,7 @@ class ImageView : public QQuickItem {
     // Rows of {section, label, value} describing the file and the current page.
     Q_PROPERTY(QVariantList details READ details NOTIFY detailsChanged)
     // The same in a line: "400x300 0.12MP 24bit PNG 12kB 2021-12-24 12:34:56", and
-    // "1/60s f/4 ISO-500 EV -0.33", which is empty for an image without these.
+    // "50mm 1/60s f/4 ISO-500 EV -0.33", which is empty for an image without these.
     Q_PROPERTY(QString summary READ summary NOTIFY detailsChanged)
     Q_PROPERTY(QString cameraSummary READ cameraSummary NOTIFY detailsChanged)
     // The wheel asks for another image with navigateRequested, and zooms only with Ctrl.

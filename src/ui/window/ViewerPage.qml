@@ -380,6 +380,7 @@ Rectangle {
         first: otherSurface
         second: surface
         sideBySide: page.showingSideBySide
+        showsCamera: page.comparing === "files"
         active: page.comparing !== "" && otherSurface.view.status === ImageView.Ready
                 && surface.view.status === ImageView.Ready
                 && otherSurface.view.imageWidth === surface.view.imageWidth
@@ -405,7 +406,7 @@ Rectangle {
         anchors.right: surface.right
         anchors.top: surface.top
         anchors.rightMargin: 8
-        anchors.topMargin: 44
+        anchors.topMargin: compareSplitter.labelsBottom + 4
         visible: page.comparing === "files"
         width: compareRow.implicitWidth + 8
         height: compareRow.implicitHeight + 8

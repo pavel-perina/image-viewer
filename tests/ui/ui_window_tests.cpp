@@ -1119,6 +1119,29 @@ TEST(Compare, AShiftDragUnderTheLoupeStaysAfterLettingGo) {
     EXPECT_GT(apart.y(), 0.0);
 }
 
+// Comparing files shows each picture's focal length and exposure under its name, to tell the
+// frames of a series apart; a picture without them shows its name alone. Inputs: one JPEG with
+// the example EXIF (50mm, 1/250 s, f/2.8, ISO 400, -2/3 EV) and one without. Truth: that EXIF.
+TEST(Compare, EachPictureShowsItsExposureUnderItsName) {
+    QTemporaryDir dir;
+    const QString a = dir.filePath(QStringLiteral("a.jpg"));
+    const QString b = dir.filePath(QStringLiteral("b.jpg"));
+    JpegOptions camera;
+    camera.exif = iv::test::exampleExifBlock(true);
+    writeJpeg(a, camera);
+    JpegOptions plain;
+    plain.width = camera.height;  // upright as the other, which EXIF turns a quarter
+    plain.height = camera.width;
+    writeJpeg(b, plain);
+    ComparePage f(a);
+    ASSERT_TRUE(settled(f.image));
+    QMetaObject::invokeMethod(f.page, "compareSelected", Q_ARG(QVariant, QVariant(QStringList{a, b})));
+    ASSERT_TRUE(waitUntil([&] { return f.active(); }));
+    const auto tag = [&](const char* name) { return f.page->findChild<QObject*>(QString::fromLatin1(name))->property("text").toString(); };
+    EXPECT_EQ(tag("compareSecondLabel"), QStringLiteral("a.jpg\n50mm 1/250s f/2.8 ISO-400 EV -0.67"));
+    EXPECT_EQ(tag("compareFirstLabel"), QStringLiteral("Favourite: b.jpg"));
+}
+
 // One picture of another size among several is left out, and the comparison goes on; with two,
 // it ends. Inputs: two pictures of 400 x 300 and one of 300 x 300 as the first candidate.
 TEST(Compare, APictureOfAnotherSizeIsLeftOutOfSeveral) {

@@ -92,6 +92,9 @@ change nothing useful. The first press of a double click does this too, for that
   comparison undoes it; 1:1 and Fit do not. The shift is the viewport's, apart from the place both
   views share, so it holds past where panning stops: fitted whole, and after the loupe of a click
   lets go, where it is most often made.
+* Under each file's name is its focal length and exposure, the camera line of the preview panel,
+  as frames of a series differ mostly there; more would be the info panel's job. Not for Before
+  and After, which is one picture.
 * Make Favourite is hidden with one candidate, where it would only swap the sides.
 * The line is a fraction of the view's width, so it stays where it is while zooming and
   scrolling. Both views zoom and scroll together whichever one is used: `ImageView.linkedView`

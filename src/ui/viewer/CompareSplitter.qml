@@ -20,6 +20,10 @@ Item {
     property string firstLabel: "Before"
     property string secondLabel: "After"
     property bool sideBySide: false
+    // Each picture's focal length and exposure under its label, for pictures of a series.
+    property bool showsCamera: false
+    // Where the labels end, for what goes below them.
+    readonly property real labelsBottom: secondTag.y + secondTag.height
 
     readonly property real lineX: sideBySide ? first.width : lineAtPosition
     readonly property real lineAtPosition: {
@@ -41,19 +45,25 @@ Item {
         background: Rectangle { color: Theme.badge; radius: 3 }
     }
 
+    function tagText(label, camera) {
+        return showsCamera && camera !== "" ? label + "\n" + camera : label
+    }
+
     Tag {
         objectName: "compareFirstLabel"
         x: 8
         y: 8
         visible: text !== "" && splitter.lineX > width + 16
-        text: splitter.firstLabel
+        text: splitter.tagText(splitter.firstLabel, splitter.first.view.cameraSummary)
     }
     Tag {
+        id: secondTag
         objectName: "compareSecondLabel"
         x: splitter.width - width - 8
         y: 8
+        horizontalAlignment: Text.AlignRight
         visible: text !== "" && (!splitter.firstOnly || splitter.sideBySide) && splitter.width - splitter.lineX > width + 16
-        text: splitter.secondLabel
+        text: splitter.tagText(splitter.secondLabel, splitter.second.view.cameraSummary)
     }
 
     // The line, with a grip in the middle; it alone takes the mouse.
