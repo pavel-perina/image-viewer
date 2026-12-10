@@ -64,12 +64,12 @@ void Viewport::zoomBy(double factor, double viewX, double viewY) {
         next = 1.0;
     }
 
-    const double imageX = (viewX - m_offsetX) / m_zoom;
-    const double imageY = (viewY - m_offsetY) / m_zoom;
+    const double imageX = (viewX - offsetX()) / m_zoom;
+    const double imageY = (viewY - offsetY()) / m_zoom;
     m_zoom = next;
     m_fitMode = FitMode::Manual;
-    m_offsetX = viewX - imageX * m_zoom;
-    m_offsetY = viewY - imageY * m_zoom;
+    m_offsetX = viewX - (imageX + m_shiftX) * m_zoom;
+    m_offsetY = viewY - (imageY + m_shiftY) * m_zoom;
     clampOffset();
 }
 
@@ -126,6 +126,17 @@ void Viewport::panBy(double dx, double dy) {
     clampOffset();
 }
 
+void Viewport::shiftBy(double dx, double dy) {
+    if (m_zoom > 0) {
+        setShift(m_shiftX + dx / m_zoom, m_shiftY + dy / m_zoom);
+    }
+}
+
+void Viewport::setShift(double imageX, double imageY) {
+    m_shiftX = std::clamp<double>(imageX, -m_image.width, m_image.width);
+    m_shiftY = std::clamp<double>(imageY, -m_image.height, m_image.height);
+}
+
 void Viewport::clampOffset() {
     const auto clampAxis = [](double offset, double scaled, double view) {
         // Whole pixels keep the image crisp at 100%.
@@ -136,10 +147,10 @@ void Viewport::clampOffset() {
 }
 
 RectD Viewport::visibleRect() const {
-    const double left = std::max(0.0, -m_offsetX / m_zoom);
-    const double top = std::max(0.0, -m_offsetY / m_zoom);
-    const double right = std::min<double>(m_image.width, (m_viewWidth - m_offsetX) / m_zoom);
-    const double bottom = std::min<double>(m_image.height, (m_viewHeight - m_offsetY) / m_zoom);
+    const double left = std::max(0.0, -offsetX() / m_zoom);
+    const double top = std::max(0.0, -offsetY() / m_zoom);
+    const double right = std::min<double>(m_image.width, (m_viewWidth - offsetX()) / m_zoom);
+    const double bottom = std::min<double>(m_image.height, (m_viewHeight - offsetY()) / m_zoom);
     return {left, top, std::max(0.0, right - left), std::max(0.0, bottom - top)};
 }
 

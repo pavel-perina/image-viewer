@@ -463,9 +463,12 @@ TEST(Summary, DescribesTheExposureInALine) {
     exif.iso = 500;
     exif.exposureBias = -1.0 / 3;
     EXPECT_EQ(cameraSummary(exif), "1/60s f/4 ISO-500 EV -0.33");
+    exif.focalLength = 23.0;
+    EXPECT_EQ(cameraSummary(exif), "23mm 1/60s f/4 ISO-500 EV -0.33");
     exif.exposureBias = 0;
     exif.fNumber.reset();
-    EXPECT_EQ(cameraSummary(exif), "1/60s ISO-500");
+    exif.focalLength = 18.46;
+    EXPECT_EQ(cameraSummary(exif), "18.5mm 1/60s ISO-500");
 }
 
 TEST(Summary, GivesSizesInDecimalUnits) {

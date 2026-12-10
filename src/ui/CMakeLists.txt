@@ -15,6 +15,8 @@ qt_add_library(iv_ui STATIC
     tools/adjust/color_table_list.h
     viewer/color_settings.cpp
     viewer/color_settings.h
+    viewer/compare_set.cpp
+    viewer/compare_set.h
     tools/crop/crop_overlay.cpp
     tools/crop/crop_overlay.h
     tools/straighten/straighten_overlay.cpp

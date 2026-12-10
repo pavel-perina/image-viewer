@@ -27,7 +27,7 @@ std::string mapLink(double latitude, double longitude);
 std::string coordinatesText(double latitude, double longitude);
 
 // One compact line of each, for where there is no room for the rows above: "400x300 0.12MP 24bit
-// PNG", and "1/60s f/4 ISO-500 EV -0.33", which is empty without any of these.
+// PNG", and "50mm 1/60s f/4 ISO-500 EV -0.33", which is empty without any of these.
 std::string imageSummary(const SubimageInfo& subimage);
 std::string cameraSummary(const ExifData& exif);
 

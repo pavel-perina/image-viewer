@@ -6,6 +6,8 @@ import ImageViewer
 // shows left of it and the second, on top, right of it. While active their views zoom and scroll
 // together. The line stays at its place in the window, whatever the zoom. Place it over the
 // second surface, with the first under it at the same place.
+// Side by side, each surface is given half the room, with the first on the left, and the line
+// only parts them; place it over both.
 Item {
     id: splitter
 
@@ -17,15 +19,21 @@ Item {
     property bool firstOnly: false
     property string firstLabel: "Before"
     property string secondLabel: "After"
+    property bool sideBySide: false
+    // Each picture's focal length and exposure under its label, for pictures of a series.
+    property bool showsCamera: false
+    // Where the labels end, for what goes below them.
+    readonly property real labelsBottom: secondTag.y + secondTag.height
 
-    readonly property real lineX: {
+    readonly property real lineX: sideBySide ? first.width : lineAtPosition
+    readonly property real lineAtPosition: {
         const dpr = Window.window ? Window.window.devicePixelRatio : 1
         return Math.round((firstOnly ? 1 : position) * width * dpr) / dpr
     }
 
     visible: active
 
-    Binding { target: splitter.second; property: "clipLeft"; value: splitter.lineX; when: splitter.active }
+    Binding { target: splitter.second; property: "clipLeft"; value: splitter.lineX; when: splitter.active && !splitter.sideBySide }
     Binding { target: splitter.first.view; property: "linkedView"; value: splitter.second.view; when: splitter.active }
     Binding { target: splitter.second.view; property: "linkedView"; value: splitter.first.view; when: splitter.active }
 
@@ -37,19 +45,25 @@ Item {
         background: Rectangle { color: Theme.badge; radius: 3 }
     }
 
+    function tagText(label, camera) {
+        return showsCamera && camera !== "" ? label + "\n" + camera : label
+    }
+
     Tag {
         objectName: "compareFirstLabel"
         x: 8
         y: 8
         visible: text !== "" && splitter.lineX > width + 16
-        text: splitter.firstLabel
+        text: splitter.tagText(splitter.firstLabel, splitter.first.view.cameraSummary)
     }
     Tag {
+        id: secondTag
         objectName: "compareSecondLabel"
         x: splitter.width - width - 8
         y: 8
-        visible: text !== "" && !splitter.firstOnly && splitter.width - splitter.lineX > width + 16
-        text: splitter.secondLabel
+        horizontalAlignment: Text.AlignRight
+        visible: text !== "" && (!splitter.firstOnly || splitter.sideBySide) && splitter.width - splitter.lineX > width + 16
+        text: splitter.tagText(splitter.secondLabel, splitter.second.view.cameraSummary)
     }
 
     // The line, with a grip in the middle; it alone takes the mouse.
@@ -57,6 +71,7 @@ Item {
         id: handle
         objectName: "compareHandle"
         visible: !splitter.firstOnly
+        enabled: !splitter.sideBySide
         x: splitter.lineX - width / 2
         width: 16
         height: splitter.height
@@ -70,6 +85,7 @@ Item {
         }
         Rectangle {
             anchors.centerIn: parent
+            visible: !splitter.sideBySide  // a parting, with nothing to drag
             width: 16
             height: 40
             radius: 4

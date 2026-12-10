@@ -53,7 +53,7 @@ class ImageView : public QQuickItem {
     // Rows of {section, label, value} describing the file and the current page.
     Q_PROPERTY(QVariantList details READ details NOTIFY detailsChanged)
     // The same in a line: "400x300 0.12MP 24bit PNG 12kB 2021-12-24 12:34:56", and
-    // "1/60s f/4 ISO-500 EV -0.33", which is empty for an image without these.
+    // "50mm 1/60s f/4 ISO-500 EV -0.33", which is empty for an image without these.
     Q_PROPERTY(QString summary READ summary NOTIFY detailsChanged)
     Q_PROPERTY(QString cameraSummary READ cameraSummary NOTIFY detailsChanged)
     // The wheel asks for another image with navigateRequested, and zooms only with Ctrl.
@@ -116,6 +116,10 @@ class ImageView : public QQuickItem {
     // Another view that zooms and scrolls with this one while both show pictures of the same size,
     // for comparing them. Set it on both.
     Q_PROPERTY(iv::ImageView* linkedView READ linkedView WRITE setLinkedView NOTIFY linkedViewChanged)
+    // Dragged with Shift, a linked view moves alone, to line up pictures taken a little apart; it
+    // stays that far from the other, in image pixels, until reset, linked anew or given another
+    // picture.
+    Q_PROPERTY(bool shifted READ shifted NOTIFY shiftChanged)
 
 public:
     enum class Status { Null, Loading, Ready, Error };
@@ -193,6 +197,8 @@ public:
     QString colorCubeName() const;
     ImageView* linkedView() const;
     void setLinkedView(ImageView* view);
+    bool shifted() const;
+    Q_INVOKABLE void resetShift();  // of this view and the linked one
 
     Q_INVOKABLE void zoomIn();
     Q_INVOKABLE void zoomOut();
@@ -312,6 +318,7 @@ signals:
     void editChanged();
     void colorPreviewChanged();
     void linkedViewChanged();
+    void shiftChanged();
     void probed(const QVariantMap& pixel);
     void grayPicked(const QVariantMap& result);
     void straightenReady();

@@ -54,13 +54,6 @@ ApplicationWindow {
     }
     property bool pendingToolNeedsEdit: true
 
-    // Of two images chosen in the browser, the one not shown.
-    readonly property string compareTarget: {
-        const paths = context.selectedPaths
-        if (paths.length !== 2)
-            return ""
-        return paths[0] === context.currentPath ? paths[1] : paths[1] === context.currentPath ? paths[0] : ""
-    }
 
     Connections {
         target: viewerPage.view
@@ -280,8 +273,20 @@ ApplicationWindow {
     }
 
     // Moves to another image, which leaves the edited one.
-    function next() { window.leaveImage(() => context.next()) }
-    function previous() { window.leaveImage(() => context.previous()) }
+    // While comparing selected files, through the candidates instead.
+    function next() {
+        if (viewerPage.comparing === "files")
+            viewerPage.stepCandidate(1)
+        else
+            window.leaveImage(() => context.next())
+    }
+    function previous() {
+        if (viewerPage.comparing === "files")
+            viewerPage.stepCandidate(-1)
+        else
+            window.leaveImage(() => context.previous())
+    }
+    readonly property bool steppingCandidates: viewerPage.comparing === "files" && viewerPage.compareSet.candidateCount > 1
 
     Action { id: openAction; text: "&Open..."; shortcut: StandardKey.Open; onTriggered: openDialog.start(context.directory, "") }
     // Ctrl+Q written out: StandardKey.Quit has no keys on Windows, which counts on Alt+F4.
@@ -294,8 +299,8 @@ ApplicationWindow {
         enabled: (window.viewing || context.currentPath !== "") && !window.toolActive
         onTriggered: window.viewing ? window.leaveImage(() => window.viewing = false) : window.viewing = true
     }
-    Action { id: previousAction; text: "Previous"; enabled: context.hasPrevious && !window.toolActive; onTriggered: window.previous() }
-    Action { id: nextAction; text: "Next"; enabled: context.hasNext && !window.toolActive; onTriggered: window.next() }
+    Action { id: previousAction; text: "Previous"; enabled: (context.hasPrevious || window.steppingCandidates) && !window.toolActive; onTriggered: window.previous() }
+    Action { id: nextAction; text: "Next"; enabled: (context.hasNext || window.steppingCandidates) && !window.toolActive; onTriggered: window.next() }
     Action {
         id: previousPageAction
         text: "Prev Page"
@@ -354,19 +359,43 @@ ApplicationWindow {
     }
     Action {
         id: compareAction
-        text: "Compare T&wo Images"
-        property string keywords: "side by side diff"
+        text: "Co&mpare Selected"
+        property string keywords: "side by side diff best favourite choose"
         checkable: true
         checked: viewerPage.comparing === "files"
-        enabled: viewerPage.comparing === "files" || (window.compareTarget !== "" && !window.toolActive)
+        enabled: viewerPage.comparing === "files" || (context.selectedCount >= 2 && !window.toolActive)
         onTriggered: {
             if (viewerPage.comparing === "files") {
-                viewerPage.stopCompare()
+                viewerPage.finishCompare()
                 return
             }
-            const other = window.compareTarget
-            window.startTool(() => viewerPage.compareWith(other), false)
+            const paths = context.selectedPaths
+            window.startTool(() => viewerPage.compareSelected(paths), false)
         }
+    }
+    Action {
+        id: sideBySideAction
+        text: "Side by Side"
+        property string keywords: "compare split two"
+        checkable: true
+        checked: viewerPage.sideBySide
+        onTriggered: viewerPage.sideBySide = checked
+    }
+    Action {
+        id: makeFavouriteAction
+        text: "Make Favourite"
+        property string keywords: "compare better keep best"
+        shortcut: "K"
+        enabled: viewerPage.comparing === "files" && viewerPage.compareSet.candidateCount > 1
+        onTriggered: viewerPage.makeFavourite()
+    }
+    Action {
+        id: leaveOutAction
+        text: "Leave Out of Comparison"
+        property string keywords: "compare drop reject worse"
+        shortcut: "N"
+        enabled: viewerPage.comparing === "files" && viewerPage.compareSet.candidateCount > 1
+        onTriggered: viewerPage.dropCandidate()
     }
     // Holding O, or the toolbar's Original, shows the picture before editing.
     KeyHold {
@@ -641,8 +670,15 @@ ApplicationWindow {
             }
             AppMenuItem { action: hiddenFoldersAction }
             MenuSeparator {}
-            AppMenuItem { action: beforeAfterAction }
-            AppMenuItem { action: compareAction }
+            // Make Favourite and Leave Out are buttons over the candidate, there only while
+            // comparing; their keys work without a line here.
+            AppMenu {
+                title: "&Compare"
+                AppMenuItem { action: beforeAfterAction }
+                AppMenuItem { action: compareAction }
+                MenuSeparator {}
+                AppMenuItem { action: sideBySideAction }
+            }
             MenuSeparator {}
             AppMenuItem { action: previousAction }
             AppMenuItem { action: nextAction }
@@ -882,6 +918,7 @@ ApplicationWindow {
 
         ViewerPage {
             id: viewerPage
+            objectName: "viewerPage"
             context: context
             active: window.viewing
             fullScreen: window.visibility === Window.FullScreen

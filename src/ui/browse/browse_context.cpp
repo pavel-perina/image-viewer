@@ -453,6 +453,19 @@ void BrowseContext::setCurrentIndex(int index) {
     m_impl->selectOnly(this, index);
 }
 
+bool BrowseContext::showKeepingSelection(const QString& path) {
+    const QFileInfo file(path);
+    if (QDir(file.absolutePath()) != QDir(m_impl->directory)) {
+        return false;
+    }
+    const int index = m_impl->files.find(file.fileName());
+    if (index < 0) {
+        return false;
+    }
+    m_impl->moveCurrent(this, index);
+    return true;
+}
+
 void BrowseContext::clickFile(int index, Qt::KeyboardModifiers modifiers) {
     if (index < 0 || index >= fileCount()) {
         return;

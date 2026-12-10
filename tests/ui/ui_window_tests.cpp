@@ -2,6 +2,7 @@
 #include "ui/settings/preferences.h"
 #include "ui/window/app_info.h"
 #include "ui/window/display_output.h"
+#include "ui/viewer/compare_set.h"
 #include "ui/settings/retired_settings.h"
 #include "kit/look/theme_palette.h"
 #include "kit/search/command_list.h"
@@ -877,10 +878,10 @@ TEST(Compare, TwoFilesZoomAndScrollTogether) {
     const QString b = writeGradient(dir, QStringLiteral("b.jpg"), 400, 300, true);
     ComparePage f(a);
     ASSERT_TRUE(settled(f.image));
-    QMetaObject::invokeMethod(f.page, "compareWith", Q_ARG(QVariant, b));
+    QMetaObject::invokeMethod(f.page, "compareSelected", Q_ARG(QVariant, QVariant(QStringList{a, b})));
     EXPECT_EQ(f.comparing(), QStringLiteral("files"));
     ASSERT_TRUE(waitUntil([&] { return f.active(); }));
-    EXPECT_EQ(f.splitter->property("firstLabel").toString(), QStringLiteral("b.jpg"));
+    EXPECT_EQ(f.splitter->property("firstLabel").toString(), QStringLiteral("Favourite: b.jpg"));
 
     // Far enough to scroll, from whatever fit the layout gave so far.
     for (int i = 0; i < 8 && f.image->visibleArea().width() >= 0.8; ++i) {
@@ -908,13 +909,262 @@ TEST(Compare, TwoFilesZoomAndScrollTogether) {
     EXPECT_EQ(f.image->linkedView(), nullptr);
 }
 
+// The list behind comparing several pictures, alone: which is the favourite and which the
+// candidate after each step. Input: four paths with a repeat. Truth: the order given, with the
+// picture on screen as the first candidate so that it stays where it is.
+TEST(CompareSet, StepsThroughTheCandidatesAndKeepsTheFavourite) {
+    iv::CompareSet set;
+    EXPECT_FALSE(set.start({QStringLiteral("a")}, QStringLiteral("a"))) << "one picture is nothing to compare";
+    EXPECT_FALSE(set.active());
+
+    ASSERT_TRUE(set.start({QStringLiteral("a"), QStringLiteral("b"), QStringLiteral("c"), QStringLiteral("b"), QStringLiteral("d")},
+                          QStringLiteral("c")));
+    EXPECT_EQ(set.favourite(), QStringLiteral("a"));
+    EXPECT_EQ(set.candidate(), QStringLiteral("c"));
+    EXPECT_EQ(set.candidateCount(), 3);
+    EXPECT_EQ(set.candidateNumber(), 2);
+
+    set.step(1);
+    EXPECT_EQ(set.candidate(), QStringLiteral("d"));
+    set.step(1);
+    EXPECT_EQ(set.candidate(), QStringLiteral("b")) << "round the ring, passing over the favourite";
+    set.step(-1);
+    EXPECT_EQ(set.candidate(), QStringLiteral("d"));
+
+    set.makeFavourite();
+    EXPECT_EQ(set.favourite(), QStringLiteral("d"));
+    EXPECT_EQ(set.candidate(), QStringLiteral("a")) << "the old favourite is the one against it now";
+
+    set.drop();
+    EXPECT_EQ(set.candidate(), QStringLiteral("b")) << "the next one takes the place of the one left out";
+    EXPECT_EQ(set.candidateCount(), 2);
+    set.drop();
+    EXPECT_EQ(set.candidate(), QStringLiteral("c"));
+    EXPECT_EQ(set.candidateCount(), 1);
+    set.drop();
+    set.step(1);
+    EXPECT_EQ(set.candidate(), QStringLiteral("c")) << "the last candidate stays";
+    EXPECT_EQ(set.favourite(), QStringLiteral("d"));
+}
+
+// Several selected pictures are compared against a favourite, and ending leaves the favourite
+// shown and selected alone. Inputs: three pictures of one size, all selected. Truth: the files
+// shown each side of the line, the current file and the selection after each step.
+TEST(Compare, TheSelectedPicturesAreComparedWithAFavourite) {
+    QTemporaryDir dir;
+    const QString a = writeGradient(dir, QStringLiteral("a.jpg"), 400, 300, false);
+    const QString b = writeGradient(dir, QStringLiteral("b.jpg"), 400, 300, true);
+    const QString c = writeGradient(dir, QStringLiteral("c.jpg"), 400, 300, false);
+    ComparePage f(a);
+    ASSERT_TRUE(settled(f.image));
+    ASSERT_TRUE(waitUntil([&] { return f.context.fileCount() == 3; }));
+    f.context.selectAll();
+    QMetaObject::invokeMethod(f.page, "compareSelected", Q_ARG(QVariant, f.context.selectedPaths()));
+    ASSERT_TRUE(waitUntil([&] { return f.active(); }));
+    EXPECT_EQ(f.other->source(), b);
+    EXPECT_EQ(f.image->source(), a);
+
+    QMetaObject::invokeMethod(f.page, "stepCandidate", Q_ARG(QVariant, 1));
+    EXPECT_EQ(f.context.currentPath(), c);
+    EXPECT_EQ(f.comparing(), QStringLiteral("files")) << "another candidate is no other image";
+    EXPECT_EQ(f.context.selectedCount(), 3) << "the selection stays while comparing";
+    EXPECT_EQ(f.splitter->property("secondLabel").toString(), QStringLiteral("c.jpg  \u00b7  2 of 2"));
+
+    QMetaObject::invokeMethod(f.page, "makeFavourite");
+    EXPECT_EQ(f.other->source(), c);
+    EXPECT_EQ(f.context.currentPath(), b);
+    QMetaObject::invokeMethod(f.page, "dropCandidate");
+    EXPECT_EQ(f.context.currentPath(), a);
+    ASSERT_TRUE(waitUntil([&] { return f.active(); }));
+
+    QMetaObject::invokeMethod(f.page, "finishCompare");
+    EXPECT_EQ(f.comparing(), QString());
+    EXPECT_EQ(f.context.currentPath(), c);
+    EXPECT_EQ(f.context.selectedPaths(), QStringList{c});
+}
+
+// Side by side, each picture has half the room and the two still zoom and scroll together; the
+// choice is remembered. Inputs: two pictures of one size. Truth: where each view lies, the second
+// view not clipped, and the zoom and part shown of both.
+TEST(Compare, SideBySideGivesEachPictureHalfTheRoom) {
+    QTemporaryDir dir;
+    const QString a = writeGradient(dir, QStringLiteral("a.jpg"), 400, 300, false);
+    const QString b = writeGradient(dir, QStringLiteral("b.jpg"), 400, 300, true);
+    {
+        ComparePage f(a);
+        ASSERT_TRUE(settled(f.image));
+        f.page->setProperty("sideBySide", true);
+        QMetaObject::invokeMethod(f.page, "compareSelected", Q_ARG(QVariant, QVariant(QStringList{a, b})));
+        ASSERT_TRUE(waitUntil([&] { return f.active(); }));
+        auto* left = f.page->findChild<QQuickItem*>(QStringLiteral("otherSurface"));
+        const QRectF right = f.image->mapRectToScene(QRectF(0, 0, f.image->width(), f.image->height()));
+        const QRectF other = left->mapRectToScene(QRectF(0, 0, left->width(), left->height()));
+        EXPECT_NEAR(right.left(), f.view.width() / 2.0, 1.0);
+        EXPECT_LE(other.right(), right.left()) << "beside it, not under it";
+        EXPECT_NEAR(other.width(), right.width(), 1.0);
+        EXPECT_EQ(f.image->parentItem()->property("clipLeft").toReal(), 0.0);
+
+        f.image->zoomIn();
+        f.image->zoomIn();
+        EXPECT_DOUBLE_EQ(f.other->zoom(), f.image->zoom());
+        EXPECT_NEAR(f.other->visibleArea().center().x(), f.image->visibleArea().center().x(), 0.01);
+        EXPECT_NEAR(f.other->visibleArea().center().y(), f.image->visibleArea().center().y(), 0.01);
+    }
+    {
+        ComparePage again(a);
+        EXPECT_TRUE(again.page->property("sideBySide").toBool()) << "remembered";
+        again.page->setProperty("sideBySide", false);
+    }
+}
+
+// K and N are not in the menu, only buttons over the candidate, yet their keys work while
+// comparing. Input: three of the four test files, as with two K would do nothing. Truth: the favourite after K.
+TEST(Compare, TheKeysWorkWithoutAMenuLine) {
+    MainFixture f;
+    ASSERT_NE(f.window, nullptr);
+    f.window->setProperty("viewing", true);
+    auto* page = f.find("viewerPage");
+    ASSERT_NE(page, nullptr);
+    ASSERT_TRUE(waitUntil([&] {
+        auto* view = f.window->property("activeView").value<ImageView*>();
+        return view && view->status() == ImageView::Status::Ready;
+    }));
+    const QString shown = f.context->currentPath();
+    QStringList paths{shown};
+    for (const QChar name : {u'a', u'b', u'c'}) {
+        const QString path = f.dir.filePath(QString(name) + QStringLiteral(".jpg"));
+        if (path != shown && paths.size() < 3) {
+            paths.append(path);
+        }
+    }
+    const QString other = paths[1];
+    QMetaObject::invokeMethod(page, "compareSelected", Q_ARG(QVariant, QVariant(paths)));
+    auto* set = page->property("compareSet").value<QObject*>();
+    ASSERT_EQ(set->property("favourite").toString(), other);
+    f.window->requestActivate();
+    QTest::keyClick(f.window, Qt::Key_K);
+    EXPECT_EQ(set->property("favourite").toString(), shown);
+}
+
+// A drag with Shift moves one picture alone, to line up two taken a little apart; after that
+// the two move together again, still that far apart, until lined up again. Inputs: two pictures
+// of 1600 x 1200 at 100%, then fitted. Truth: the part of each picture shown, and where its corner
+// lies.
+TEST(Compare, AShiftDragMovesOnePictureAlone) {
+    QTemporaryDir dir;
+    const QString a = writeGradient(dir, QStringLiteral("a.jpg"), 1600, 1200, false);
+    const QString b = writeGradient(dir, QStringLiteral("b.jpg"), 1600, 1200, true);
+    ComparePage f(a);
+    ASSERT_TRUE(settled(f.image));
+    QMetaObject::invokeMethod(f.page, "compareSelected", Q_ARG(QVariant, QVariant(QStringList{a, b})));
+    ASSERT_TRUE(waitUntil([&] { return f.active(); }));
+    f.image->actualSize();
+    const auto drag = [&](Qt::KeyboardModifiers keys, QPoint by) {
+        const QPoint from(700, 300);
+        QTest::mousePress(&f.view, Qt::LeftButton, keys, from);
+        QTest::mouseEvent(QTest::MouseMove, &f.view, Qt::NoButton, keys, from + by / 2);
+        QTest::mouseEvent(QTest::MouseMove, &f.view, Qt::NoButton, keys, from + by);
+        QTest::mouseRelease(&f.view, Qt::LeftButton, keys, from + by);
+    };
+    const QRectF before = f.other->visibleArea();
+    ASSERT_EQ(f.image->visibleArea(), before);
+
+    drag(Qt::ShiftModifier, QPoint(-80, -40));
+    EXPECT_EQ(f.other->visibleArea(), before) << "the other picture stays";
+    const QPointF apart = f.image->visibleArea().topLeft() - before.topLeft();
+    EXPECT_GT(apart.x(), 0.0);
+    EXPECT_GT(apart.y(), 0.0);
+    EXPECT_TRUE(f.image->property("shifted").toBool());
+
+    drag(Qt::NoModifier, QPoint(-60, 0));
+    EXPECT_NE(f.other->visibleArea(), before) << "together again";
+    const QPointF still = f.image->visibleArea().topLeft() - f.other->visibleArea().topLeft();
+    EXPECT_NEAR(still.x(), apart.x(), 1.0 / 1600);
+    EXPECT_NEAR(still.y(), apart.y(), 1.0 / 1200);
+
+    // Fitted whole, as after the loupe of a click lets go, the picture stays moved.
+    f.image->fitToView();
+    const double fitted = f.image->zoom();
+    EXPECT_NEAR(f.image->imageToItem(QPointF()).x() - f.other->imageToItem(QPointF()).x(), -apart.x() * 1600 * fitted, 1.0);
+    EXPECT_TRUE(f.image->property("shifted").toBool());
+
+    f.image->resetShift();
+    EXPECT_FALSE(f.image->property("shifted").toBool());
+    EXPECT_EQ(f.other->visibleArea(), f.image->visibleArea());
+    EXPECT_EQ(f.image->imageToItem(QPointF()), f.other->imageToItem(QPointF()));
+}
+
+// The usual way: a click on a picture shown whole zooms in while held, a drag with Shift moves it
+// there, and letting go returns to the whole picture, still moved. Inputs: two pictures of
+// 1600 x 1200, fitted. Truth: where each picture's corner lies after letting go.
+TEST(Compare, AShiftDragUnderTheLoupeStaysAfterLettingGo) {
+    QTemporaryDir dir;
+    const QString a = writeGradient(dir, QStringLiteral("a.jpg"), 1600, 1200, false);
+    const QString b = writeGradient(dir, QStringLiteral("b.jpg"), 1600, 1200, true);
+    ComparePage f(a);
+    ASSERT_TRUE(settled(f.image));
+    QMetaObject::invokeMethod(f.page, "compareSelected", Q_ARG(QVariant, QVariant(QStringList{a, b})));
+    ASSERT_TRUE(waitUntil([&] { return f.active(); }));
+    const double fitted = f.image->zoom();
+    const QPoint from(700, 300);
+    QTest::mousePress(&f.view, Qt::LeftButton, Qt::ShiftModifier, from);
+    EXPECT_GT(f.image->zoom(), fitted) << "the loupe";
+    QTest::mouseEvent(QTest::MouseMove, &f.view, Qt::NoButton, Qt::ShiftModifier, from + QPoint(20, 10));
+    QTest::mouseEvent(QTest::MouseMove, &f.view, Qt::NoButton, Qt::ShiftModifier, from + QPoint(40, 20));
+    QTest::mouseRelease(&f.view, Qt::LeftButton, Qt::ShiftModifier, from + QPoint(40, 20));
+    EXPECT_DOUBLE_EQ(f.image->zoom(), fitted);
+    EXPECT_DOUBLE_EQ(f.other->zoom(), fitted);
+    const QPointF apart = f.image->imageToItem(QPointF()) - f.other->imageToItem(QPointF());
+    EXPECT_GT(apart.x(), 0.0) << "moved right under the loupe, and still";
+    EXPECT_GT(apart.y(), 0.0);
+}
+
+// Comparing files shows each picture's focal length and exposure under its name, to tell the
+// frames of a series apart; a picture without them shows its name alone. Inputs: one JPEG with
+// the example EXIF (50mm, 1/250 s, f/2.8, ISO 400, -2/3 EV) and one without. Truth: that EXIF.
+TEST(Compare, EachPictureShowsItsExposureUnderItsName) {
+    QTemporaryDir dir;
+    const QString a = dir.filePath(QStringLiteral("a.jpg"));
+    const QString b = dir.filePath(QStringLiteral("b.jpg"));
+    JpegOptions camera;
+    camera.exif = iv::test::exampleExifBlock(true);
+    writeJpeg(a, camera);
+    JpegOptions plain;
+    plain.width = camera.height;  // upright as the other, which EXIF turns a quarter
+    plain.height = camera.width;
+    writeJpeg(b, plain);
+    ComparePage f(a);
+    ASSERT_TRUE(settled(f.image));
+    QMetaObject::invokeMethod(f.page, "compareSelected", Q_ARG(QVariant, QVariant(QStringList{a, b})));
+    ASSERT_TRUE(waitUntil([&] { return f.active(); }));
+    const auto tag = [&](const char* name) { return f.page->findChild<QObject*>(QString::fromLatin1(name))->property("text").toString(); };
+    EXPECT_EQ(tag("compareSecondLabel"), QStringLiteral("a.jpg\n50mm 1/250s f/2.8 ISO-400 EV -0.67"));
+    EXPECT_EQ(tag("compareFirstLabel"), QStringLiteral("Favourite: b.jpg"));
+}
+
+// One picture of another size among several is left out, and the comparison goes on; with two,
+// it ends. Inputs: two pictures of 400 x 300 and one of 300 x 300 as the first candidate.
+TEST(Compare, APictureOfAnotherSizeIsLeftOutOfSeveral) {
+    QTemporaryDir dir;
+    const QString a = writeGradient(dir, QStringLiteral("a.jpg"), 300, 300, false);
+    const QString b = writeGradient(dir, QStringLiteral("b.jpg"), 400, 300, true);
+    const QString c = writeGradient(dir, QStringLiteral("c.jpg"), 400, 300, false);
+    ComparePage f(a);
+    ASSERT_TRUE(settled(f.image));
+    QMetaObject::invokeMethod(f.page, "compareSelected", Q_ARG(QVariant, QVariant(QStringList{a, b, c})));
+    ASSERT_TRUE(waitUntil([&] { return f.active(); }));
+    EXPECT_EQ(f.other->source(), b);
+    EXPECT_EQ(f.image->source(), c);
+    EXPECT_TRUE(f.page->property("compareNotice").toString().startsWith(QStringLiteral("a.jpg")));
+}
+
 TEST(Compare, PicturesOfDifferentSizesAreRefused) {
     QTemporaryDir dir;
     const QString a = writeGradient(dir, QStringLiteral("a.jpg"), 400, 300, false);
     const QString b = writeGradient(dir, QStringLiteral("b.jpg"), 300, 300, false);
     ComparePage f(a);
     ASSERT_TRUE(settled(f.image));
-    QMetaObject::invokeMethod(f.page, "compareWith", Q_ARG(QVariant, b));
+    QMetaObject::invokeMethod(f.page, "compareSelected", Q_ARG(QVariant, QVariant(QStringList{a, b})));
     ASSERT_TRUE(waitUntil([&] { return f.comparing().isEmpty(); }));
     EXPECT_FALSE(f.page->property("compareNotice").toString().isEmpty());
     EXPECT_FALSE(f.active());

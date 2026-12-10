@@ -235,6 +235,35 @@ TEST(Viewport, ResizingKeepsFittingUntilTheUserZooms) {
     EXPECT_DOUBLE_EQ(vp.zoom(), 0.5);
 }
 
+// A shift moves the image alone, past where panning stops, and holds through zoom and fitting;
+// the state saved or given to another view leaves it out. Input: 2000 x 1000 in a view of
+// 500 x 500. Truth: the corner's place worked out by hand.
+TEST(Viewport, AShiftMovesTheImageAloneAtAnyZoom) {
+    Viewport vp;
+    vp.setImageSize({2000, 1000});
+    vp.setViewSize(500, 500);
+    const Viewport::State fitted = vp.state();
+    EXPECT_DOUBLE_EQ(vp.offsetY(), 125);  // 250 high, centred
+
+    vp.shiftBy(20, -10);  // 80 and -40 image pixels at 25%
+    EXPECT_DOUBLE_EQ(vp.shiftX(), 80);
+    EXPECT_DOUBLE_EQ(vp.offsetX(), 20) << "past the left edge, where panning would stop";
+    EXPECT_DOUBLE_EQ(vp.offsetY(), 115);
+    EXPECT_EQ(vp.state().offsetX, fitted.offsetX) << "the shift is not in the state";
+
+    vp.zoomBy(4, 250, 250);  // to 100%
+    const double cornerX = vp.offsetX();
+    vp.restore(fitted);
+    EXPECT_DOUBLE_EQ(vp.offsetX(), 20) << "fitted again, still moved";
+    vp.zoomBy(4, 250, 250);
+    EXPECT_DOUBLE_EQ(vp.offsetX(), cornerX);
+
+    vp.setShift(5000, 0);
+    EXPECT_DOUBLE_EQ(vp.shiftX(), 2000) << "at most the image's width";
+    vp.setShift(0, 0);
+    EXPECT_DOUBLE_EQ(vp.offsetX(), vp.state().offsetX);
+}
+
 TEST(Viewport, ReturnsToAStateItSaved) {
     Viewport vp;
     vp.setImageSize({2000, 1000});

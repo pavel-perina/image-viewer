@@ -1,3 +1,4 @@
+import QtCore
 import QtQuick
 import QtQuick.Controls
 import ImageViewer
@@ -38,9 +39,19 @@ Rectangle {
     // slider of the tool's panel that has the keys takes Enter for its own, then gives them back.
     readonly property bool enterApplies: toolActive && !probing && !sidePanel.editing
     // Comparing two pictures of the same size, one each side of a line: "edit" for before and
-    // after editing, "files" for the image shown against another file. Not a tool, so it goes
-    // with Adjust Colours.
+    // after editing, "files" for the selected files, a favourite against each of the others in
+    // turn. Not a tool, so it goes with Adjust Colours.
     property string comparing: ""
+    readonly property alias compareSet: compareSet
+    // The two pictures each in half the room rather than over each other; remembered.
+    property alias sideBySide: compareSettings.sideBySide
+    readonly property bool showingSideBySide: comparing !== "" && sideBySide
+
+    Settings {
+        id: compareSettings
+        category: "Compare"
+        property bool sideBySide: false
+    }
     // Shows the picture before editing alone while it is true, as while holding a key.
     property bool holdingOriginal: false
     property bool comparingForHold: false  // started by holding, so letting go ends it
@@ -68,22 +79,64 @@ Rectangle {
             startBeforeAfter()
     }
 
-    // The image shown against another file, which has to be the same size.
-    function compareWith(path) {
-        if (view.status !== ImageView.Ready || path === "" || path === view.source)
+    // The selected files, which have to be the same size: the image shown is the first
+    // candidate, and the favourite another of them.
+    function compareSelected(paths) {
+        if (view.status !== ImageView.Ready || !compareSet.start(paths, view.source))
             return
         if (!adjusting)
             leaveTool()  // comparing goes with Adjust Colours, and with no other tool
-        otherSurface.source = path
-        compareSplitter.firstLabel = path.substring(path.lastIndexOf("/") + 1)
-        compareSplitter.secondLabel = page.context.currentName
         comparing = "files"
+        showCompared()
+    }
+
+    function fileName(path) { return path.substring(path.lastIndexOf("/") + 1) }
+
+    // The favourite left of the line, the candidate as the image shown, right of it.
+    function showCompared() {
+        otherSurface.source = compareSet.favourite
+        compareSplitter.firstLabel = "Favourite: " + fileName(compareSet.favourite)
+        compareSplitter.secondLabel = fileName(compareSet.candidate)
+                + (compareSet.candidateCount > 1 ? "  \u00b7  " + compareSet.candidateNumber + " of " + compareSet.candidateCount : "")
+        if (page.context.currentPath !== compareSet.candidate)
+            page.context.showKeepingSelection(compareSet.candidate)
+    }
+
+    // Each leaves the candidate shown, so edits to it are saved or given up first.
+    function stepCandidate(by) {
+        if (comparing === "files" && compareSet.candidateCount > 1)
+            guard(() => { compareSet.step(by); showCompared() })
+    }
+    // With one candidate it would only swap the sides.
+    function makeFavourite() {
+        if (comparing === "files" && compareSet.candidateCount > 1)
+            guard(() => { compareSet.makeFavourite(); showCompared() })
+    }
+    function dropCandidate() {
+        if (comparing === "files" && compareSet.candidateCount > 1)
+            guard(() => { compareSet.drop(); showCompared() })
+    }
+
+    // Ends comparing files with the favourite shown and selected alone, so that what to do with
+    // the choice, or with the others, is a command away.
+    function finishCompare() {
+        if (comparing !== "files") {
+            stopCompare()
+            return
+        }
+        const favourite = compareSet.favourite
+        guard(() => {
+            stopCompare()
+            if (page.context.showKeepingSelection(favourite))
+                page.context.clickFile(page.context.currentIndex)
+        })
     }
 
     function stopCompare() {
         comparing = ""
         comparingForHold = false
         otherSurface.source = ""
+        compareSet.clear()
     }
 
     onHoldingOriginalChanged: {
@@ -102,6 +155,13 @@ Rectangle {
         if (a.status !== ImageView.Ready || b.status !== ImageView.Ready) {
             stopCompare()
         } else if (a.imageWidth !== b.imageWidth || a.imageHeight !== b.imageHeight) {
+            if (comparing === "files" && compareSet.candidateCount > 1) {
+                // One of several is left out, and the rest go on; it has just opened, unedited.
+                compareNotice = fileName(compareSet.candidate) + " differs in size from the favourite, so it is left out."
+                compareSet.drop()
+                showCompared()
+                return
+            }
             compareNotice = comparing === "edit" ? "The edited picture differs in size from the original, so they cannot be compared."
                                                  : "The pictures differ in size, so they cannot be compared."
             stopCompare()
@@ -252,7 +312,7 @@ Rectangle {
         else if (toolActive && !probing)
             leaveTool()
         else if (comparing !== "")
-            stopCompare()
+            finishCompare()
         else if (probing)
             stopProbe()
         else
@@ -281,10 +341,15 @@ Rectangle {
     ImageSurface {
         id: otherSurface
         objectName: "otherSurface"
-        anchors.fill: surface
+        anchors.left: parent.left
+        anchors.top: surface.top
+        anchors.bottom: surface.bottom
+        // Under the image, the same size, or the left half beside it.
+        width: page.showingSideBySide ? surface.anchors.leftMargin - 2 : surface.width
+        anchors.leftMargin: page.showingSideBySide ? 0 : surface.anchors.leftMargin
         visible: page.comparing !== ""
-        scrollBarsVisible: false
-        wheelNavigates: false
+        scrollBarsVisible: page.showingSideBySide
+        wheelNavigates: page.comparing === "files"
         sharp: page.sharpResampling
     }
 
@@ -293,21 +358,29 @@ Rectangle {
         anchors.left: parent.left
         anchors.top: parent.top
         anchors.bottom: parent.bottom
+        // Side by side it takes the right half, and the other picture the left.
+        // Half of the room each, less the parting of 2 pixels.
+        anchors.leftMargin: page.showingSideBySide ? Math.round(((page.fullScreen ? page.width : page.sidePanel.x) + 2) / 2) : 0
         // The panel takes room from the image, except at full screen where it comes and goes
         // with the mouse, and refitting the image each time would be restless.
         anchors.right: page.fullScreen ? parent.right : page.sidePanel.left
         source: page.active ? page.context.currentPath : ""
         histogramEnabled: (page.panelShown && !page.toolActive) || page.adjusting
         sharp: page.sharpResampling
-        wheelNavigates: !page.toolActive && page.comparing === ""
+        wheelNavigates: (!page.toolActive && page.comparing === "") || page.comparing === "files"
     }
 
     CompareSplitter {
         id: compareSplitter
         objectName: "compareSplitter"
-        anchors.fill: surface
+        anchors.left: otherSurface.left
+        anchors.right: surface.right
+        anchors.top: surface.top
+        anchors.bottom: surface.bottom
         first: otherSurface
         second: surface
+        sideBySide: page.showingSideBySide
+        showsCamera: page.comparing === "files"
         active: page.comparing !== "" && otherSurface.view.status === ImageView.Ready
                 && surface.view.status === ImageView.Ready
                 && otherSurface.view.imageWidth === surface.view.imageWidth
@@ -322,6 +395,69 @@ Rectangle {
     Connections {
         target: otherSurface.view
         function onStatusChanged() { page.checkCompareSizes() }
+        function onNavigateRequested(steps) { page.stepCandidate(steps) }
+    }
+
+    CompareSet { id: compareSet }
+
+    // Over the candidate, under its name: to the other candidates, and the choice between the two.
+    Rectangle {
+        objectName: "compareButtons"
+        anchors.right: surface.right
+        anchors.top: surface.top
+        anchors.rightMargin: 8
+        anchors.topMargin: compareSplitter.labelsBottom + 4
+        visible: page.comparing === "files"
+        width: compareRow.implicitWidth + 8
+        height: compareRow.implicitHeight + 8
+        color: Theme.badge
+        radius: Theme.controlRadius
+        Row {
+            id: compareRow
+            anchors.centerIn: parent
+            spacing: 2
+            IconButton {
+                objectName: "comparePrevious"
+                iconName: "image-previous"
+                text: "Previous Candidate"
+                visible: compareSet.candidateCount > 1
+                onClicked: page.stepCandidate(-1)
+            }
+            IconButton {
+                objectName: "compareFavourite"
+                iconName: "non-starred"
+                text: "Make Favourite (K)"
+                visible: compareSet.candidateCount > 1
+                onClicked: page.makeFavourite()
+            }
+            IconButton {
+                objectName: "compareDrop"
+                iconName: "leave-out"
+                text: "Leave Out of Comparison (N)"
+                visible: compareSet.candidateCount > 1
+                onClicked: page.dropCandidate()
+            }
+            IconButton {
+                objectName: "compareLineUp"
+                iconName: "line-up"
+                text: "Line Up Again (a drag with Shift moves one picture alone)"
+                enabled: surface.view.shifted || otherSurface.view.shifted
+                onClicked: surface.view.resetShift()
+            }
+            IconButton {
+                objectName: "compareSideBySide"
+                iconName: page.sideBySide ? "before-after" : "side-by-side"
+                text: page.sideBySide ? "Over Each Other" : "Side by Side"
+                onClicked: page.sideBySide = !page.sideBySide
+            }
+            IconButton {
+                objectName: "compareNext"
+                iconName: "image-next"
+                text: "Next Candidate"
+                visible: compareSet.candidateCount > 1
+                onClicked: page.stepCandidate(1)
+            }
+        }
     }
 
     Label {
@@ -415,7 +551,9 @@ Rectangle {
             // The view has dropped its colour preview with the picture.
             page.cancelAnnotate()
             page.tool = ""
-            page.stopCompare()
+            // Another candidate goes on comparing; any other image ends it.
+            if (page.comparing !== "files" || surface.view.source !== compareSet.candidate)
+                page.stopCompare()
         }
         function onStatusChanged() {
             if (surface.view.status !== ImageView.Ready) {
@@ -440,6 +578,10 @@ Rectangle {
     Connections {
         target: surface.view
         function onNavigateRequested(steps) {
+            if (page.comparing === "files") {
+                page.stepCandidate(steps)
+                return
+            }
             const last = page.context.fileCount - 1
             const index = Math.max(0, Math.min(last, page.context.currentIndex + steps))
             if (index !== page.context.currentIndex)

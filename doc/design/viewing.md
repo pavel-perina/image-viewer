@@ -75,9 +75,27 @@ change nothing useful. The first press of a double click does this too, for that
 ## Comparing
 
 * Two pictures of the same size are shown one each side of a vertical line that can be
-  dragged: View > Before and After (B) for an edited image, and View > Compare Two Images for
-  two images chosen in the browser, the one shown against the other. Holding O, or the toolbar's
-  Original, shows the picture before editing alone while held.
+  dragged, both from View > Compare: Before and After (B) for an edited image, and Compare
+  Selected for two or more images chosen in the browser. Holding O, or the toolbar's Original,
+  shows the picture before editing alone while held.
+* The menu holds what starts a comparison and the choice of layout. Make Favourite and Leave Out
+  are only buttons over the candidate, with their keys, as they mean nothing outside a
+  comparison and would sit greyed out in the menu.
+* Side by Side, in View > Compare and among the buttons over the candidate, puts each picture in
+  half the room instead, the favourite or Before on the left, still zooming and scrolling
+  together; the choice is remembered. It is an alternative, as over each other shows small
+  differences at one place best and side by side the whole of both. It still asks for pictures of
+  one size, so that the views can stay linked pixel for pixel.
+* A drag with Shift moves one picture alone, to line up two taken a little apart, as a series
+  from the hand is. The two then move together again, that far apart, kept in image pixels so
+  that it holds at any zoom. Line Up Again among the buttons, another candidate or the end of the
+  comparison undoes it; 1:1 and Fit do not. The shift is the viewport's, apart from the place both
+  views share, so it holds past where panning stops: fitted whole, and after the loupe of a click
+  lets go, where it is most often made.
+* Under each file's name is its focal length and exposure, the camera line of the preview panel,
+  as frames of a series differ mostly there; more would be the info panel's job. Not for Before
+  and After, which is one picture.
+* Make Favourite is hidden with one candidate, where it would only swap the sides.
 * The line is a fraction of the view's width, so it stays where it is while zooming and
   scrolling. Both views zoom and scroll together whichever one is used: `ImageView.linkedView`
   copies the viewport each way while both show pictures of the same size, and a view that
@@ -90,8 +108,22 @@ change nothing useful. The first press of a double click does this too, for that
   (`ImageView.showPictureOf`), so nothing is read again. While adjusting colours it is the
   picture without the preview instead, which is always the same size and is what the sliders
   change. Applying ends it, as cancelling does.
+* Comparing selected files is choosing the best of them: a favourite left of the line against
+  each of the others in turn, the candidates, right of it. The image shown is the first candidate,
+  so it stays where it is. Next and Previous, the wheel and the buttons over the candidate step
+  through the candidates in a ring; Make Favourite (K) swaps the two, so the old favourite is the
+  next to beat; Leave Out (N) drops the candidate, until one is left. Two images are the same with
+  one candidate. Buttons are there, not keys alone, as keys would not be found.
+* The candidate is the current file of the browsing context, made current without changing the
+  selection (`showKeepingSelection`), so the info panel, edits and saving work on it as on any
+  image, and stepping on asks about unsaved edits first. Ending, by Esc or the menu, shows the
+  favourite and selects it alone, so that what to do with the choice, or with the others, is a
+  command away. Nothing is rated or moved: that waits for ratings in the metadata.
+* `CompareSet` (`ui/viewer/compare_set.h`) holds the list, the favourite and the candidate, and
+  knows nothing of views.
 * Pictures of different sizes are refused with a message, as cropping, resizing or
-  straightening make them, and so are two files of different sizes. Comparing ends on another
+  straightening make them, and so are two files of different sizes. Of more than two, one of
+  another size is left out with a message and the rest go on. Comparing ends on another
   image, and when Crop or Straighten starts. It is not a tool, so it works with Adjust Colours.
 * Holding a key needs its release, which `Shortcut` does not give, so `KeyHold` watches the
   window's key events without taking them.
