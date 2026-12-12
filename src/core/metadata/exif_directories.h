@@ -27,6 +27,10 @@ private:
     Result<Directory> directory(std::size_t link, bool header = false) const;
     Result<Directory> pageDirectory(int page) const;
     std::size_t find(const Directory& dir, unsigned tag) const;
+    // Where the last byte anything points to ends: the directories, their values and the
+    // thumbnail. Some cameras pad the block to the size of a JPEG marker with bytes nothing
+    // points to. Nothing when the structure is not understood throughout.
+    std::optional<std::size_t> usedEnd() const;
     Result<std::span<const std::uint8_t>> value(std::size_t entry) const;
     std::uint64_t number(std::size_t at, unsigned width) const;
     void put(std::vector<std::uint8_t>& bytes, std::size_t at, unsigned width, std::uint64_t number) const;

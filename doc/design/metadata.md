@@ -37,6 +37,11 @@ in [viewing.md](viewing.md).
   offsets. Container writers copy the encoded image data for JPEG, PNG, WebP, JPEG XL,
   and TIFF. JPEG XL files with original-JPEG reconstruction data are protected because
   replacing metadata can invalidate that reconstruction.
+* EXIF in a JPEG must fit one marker of 64 KB, and some cameras (a Fuji X100V) pad it to
+  nearly that with bytes after the thumbnail that nothing points to. Before directories are
+  appended, the block is cut after the last byte its directories, values and thumbnail
+  reach, so a position or time still fits. MakerNote offsets hold, as nothing before the
+  cut moves; a block whose structure is not understood throughout is left whole.
 * Data after a JPEG's end is protected only when something may point into it: an MPF
   index, XMP that describes a container, motion photo or gain map, or the signature of a
   JPEG or MP4 inside it. Such files are refused, as an edit could move or drop the

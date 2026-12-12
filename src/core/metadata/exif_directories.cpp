@@ -15,6 +15,11 @@ constexpr unsigned kGpsIfd = 0x8825;
 constexpr unsigned kDateOriginal = 0x9003;
 constexpr unsigned kOffsetOriginal = 0x9011;
 constexpr unsigned kXmp = 700;
+constexpr unsigned kInteropIfd = 0xa005;
+constexpr unsigned kStripOffsets = 273;
+constexpr unsigned kStripByteCounts = 279;
+constexpr unsigned kThumbnailOffset = 513;
+constexpr unsigned kThumbnailLength = 514;
 
 const std::vector<std::uint8_t> kEmptyExif{'I', 'I', 42, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 
@@ -160,6 +165,90 @@ Result<std::span<const std::uint8_t>> ExifDirectories::value(std::size_t entry) 
     return m_bytes.subspan(static_cast<std::size_t>(at), static_cast<std::size_t>(length));
 }
 
+std::optional<std::size_t> ExifDirectories::usedEnd() const {
+    if (!m_valid) {
+        return std::nullopt;
+    }
+    std::size_t end = 2 * m_pointerSize;
+    std::set<std::size_t> visited;
+    const auto number = [&](std::span<const std::uint8_t> value, std::size_t index, std::size_t width) {
+        std::uint64_t n = 0;
+        for (std::size_t i = 0; i < width; ++i) {
+            n |= std::uint64_t(value[index * width + (m_little ? i : width - i - 1)]) << (8 * i);
+        }
+        return n;
+    };
+    // The numbers of an entry as offsets or lengths: SHORT, LONG or LONG8 only.
+    const auto numbers = [&](std::size_t entry) -> std::optional<std::vector<std::uint64_t>> {
+        const auto value = this->value(entry);
+        const auto type = this->number(entry + 2, 2);
+        const std::size_t width = type == 3 ? 2 : type == 4 || type == 13 ? 4 : type == 16 || type == 18 ? 8 : 0;
+        if (!value || width == 0) {
+            return std::nullopt;
+        }
+        std::vector<std::uint64_t> result(value->size() / width);
+        for (std::size_t i = 0; i < result.size(); ++i) {
+            result[i] = number(*value, i, width);
+        }
+        return result;
+    };
+    // Data reached by an offset in one entry and its length in another.
+    const auto addData = [&](const Directory& dir, unsigned offsetTag, unsigned lengthTag) {
+        const auto offsetEntry = find(dir, offsetTag);
+        const auto lengthEntry = find(dir, lengthTag);
+        if (!offsetEntry && !lengthEntry) {
+            return true;
+        }
+        const auto offsets = offsetEntry ? numbers(offsetEntry) : std::nullopt;
+        const auto lengths = lengthEntry ? numbers(lengthEntry) : std::nullopt;
+        if (!offsets || !lengths || offsets->size() != lengths->size()) {
+            return false;
+        }
+        for (std::size_t i = 0; i < offsets->size(); ++i) {
+            if (!fits((*offsets)[i], (*lengths)[i])) {
+                return false;
+            }
+            end = std::max<std::size_t>(end, (*offsets)[i] + (*lengths)[i]);
+        }
+        return true;
+    };
+    const auto walk = [&](this const auto& self, const Directory& dir) -> bool {
+        if (!dir.offset) {
+            return true;
+        }
+        if (!visited.insert(dir.offset).second) {
+            return false;
+        }
+        end = std::max(end, dir.end + m_pointerSize);
+        for (std::size_t i = 0; i < dir.count; ++i) {
+            const auto entry = dir.offset + m_countSize + i * m_entrySize;
+            const auto value = this->value(entry);
+            if (!value) {
+                return false;
+            }
+            if (value->size() > m_pointerSize) {
+                end = std::max<std::size_t>(end, static_cast<std::size_t>(value->data() - m_bytes.data()) + value->size());
+            }
+            const auto tag = this->number(entry, 2);
+            if (tag == kExifIfd || tag == kGpsIfd || tag == kInteropIfd) {
+                const auto sub = directory(entry + 4 + m_pointerSize);
+                if (!sub || !self(*sub)) {
+                    return false;
+                }
+            }
+        }
+        return addData(dir, kThumbnailOffset, kThumbnailLength) && addData(dir, kStripOffsets, kStripByteCounts);
+    };
+    auto dir = directory(m_pointerSize, true);
+    while (dir && dir->offset) {
+        if (!walk(*dir)) {
+            return std::nullopt;
+        }
+        dir = directory(dir->end, true);
+    }
+    return dir ? std::optional<std::size_t>(end) : std::nullopt;
+}
+
 bool ExifDirectories::located(int page) const {
     const auto root = pageDirectory(page);
     if (!root) {
@@ -247,6 +336,13 @@ Result<bool> ExifDirectories::edit(std::vector<std::uint8_t>& bytes, const Metad
     }
 
     auto output = std::vector<std::uint8_t>(m_bytes.begin(), m_bytes.end());
+    if (!standalone) {
+        // EXIF in a JPEG has to fit a marker of 64 kB, which padding after the data would fill;
+        // nothing points into it, so it goes before anything is appended.
+        if (const auto end = usedEnd(); end && *end < output.size()) {
+            output.resize(*end);
+        }
+    }
     const unsigned slot = 4 + m_pointerSize;
     const auto exifLink = find(*root, kExifIfd);
     const auto gpsLink = find(*root, kGpsIfd);
