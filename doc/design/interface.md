@@ -84,6 +84,9 @@ the panels of the tools in [tools.md](tools.md).
   closes the window if the program was started on a picture and the browser has not been shown since,
   as quick viewers do, and otherwise goes back to the browser; or always one of the two. Esc in the
   browser does nothing, so a stray press never closes the program.
+* **Confirm exit**, off by default, asks Yes or No before the window closes, however it is closed.
+  It does not ask again after the question about unsaved edits, which is confirmation enough, and
+  a running file job asks its own question first.
 * `AppScrollArea` scrolls Settings and the tool panels, with a fixed gutter at the right, and scrolls
   a field reached by Tab into view. In Settings the bar stays visible while the content overflows; in
   tool panels it fades.

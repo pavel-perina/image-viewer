@@ -44,6 +44,12 @@ SettingsPage {
             wrapMode: Text.WordWrap
         }
         CheckBox {
+            objectName: "confirmExitCheck"
+            text: "Confirm exit"
+            checked: page.draft.confirmExit
+            onToggled: page.draft.confirmExit = checked
+        }
+        CheckBox {
             objectName: "keepOriginalsCheck"
             text: "Keep the original of a file changed in place"
             checked: page.draft.keepOriginals

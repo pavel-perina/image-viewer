@@ -872,6 +872,37 @@ TEST(Main, ClosingDuringAFileJobAsksFirst) {
     EXPECT_TRUE(f.warnings.isEmpty()) << f.warnings.join(QLatin1Char('\n')).toStdString();
 }
 
+// With Confirm Exit chosen, closing the window asks first: No keeps it, Yes closes it. Off, it
+// closes at once. Input: the window on four test files. Truth: whether the window is visible.
+TEST(Main, ConfirmExitAsksBeforeClosing) {
+    struct Choice {
+        Choice() { iv::Preferences::instance()->setConfirmExit(true); }
+        ~Choice() { iv::Preferences::instance()->setConfirmExit(false); }
+    };
+    {
+        Choice choice;
+        MainFixture f;
+        ASSERT_NE(f.window, nullptr);
+        auto* dialog = f.find(QStringLiteral("exitDialog"));
+        ASSERT_NE(dialog, nullptr);
+        f.window->close();
+        ASSERT_TRUE(waitUntil([&] { return dialog->property("opened").toBool(); }));
+        QMetaObject::invokeMethod(dialog, "reject");
+        waitUntil([] { return false; }, 100);
+        EXPECT_TRUE(f.window->isVisible()) << "No keeps the window";
+
+        f.window->close();
+        ASSERT_TRUE(waitUntil([&] { return dialog->property("opened").toBool(); }));
+        QMetaObject::invokeMethod(dialog, "accept");
+        EXPECT_TRUE(waitUntil([&] { return !f.window->isVisible(); }));
+    }
+    MainFixture f;
+    ASSERT_NE(f.window, nullptr);
+    f.window->close();
+    EXPECT_TRUE(waitUntil([&] { return !f.window->isVisible(); }));
+    EXPECT_FALSE(f.find(QStringLiteral("exitDialog"))->property("visible").toBool());
+}
+
 TEST(Compare, TwoFilesZoomAndScrollTogether) {
     QTemporaryDir dir;
     const QString a = writeGradient(dir, QStringLiteral("a.jpg"), 400, 300, false);

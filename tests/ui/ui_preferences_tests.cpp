@@ -34,6 +34,7 @@ const QList<Choice> choices{
     {"trimEdges", "FileOperations/trimEdges", false, true},
     {"trashAfterJxl", "FileOperations/trashAfterJxl", false, true},
     {"keepOriginals", "FileOperations/keepOriginals", true, false},
+    {"confirmExit", "Behaviour/confirmExit", false, true},
     {"panelPinned", "InfoPanel/panelPinned", false, true},
     {"panelAnimated", "InfoPanel/panelAnimated", true, false},
     {"histogramLogScale", "InfoPanel/logScale", false, true},

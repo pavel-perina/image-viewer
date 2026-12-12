@@ -43,6 +43,8 @@ class Preferences : public QObject {
     // Keep a file as it was, as photo.jpg_original, before an edit in place: lossless JPEG
     // rotation and the metadata edits.
     Q_PROPERTY(bool keepOriginals READ keepOriginals WRITE setKeepOriginals NOTIFY keepOriginalsChanged)
+    // Closing the window asks first, against closing it by mistake.
+    Q_PROPERTY(bool confirmExit READ confirmExit WRITE setConfirmExit NOTIFY confirmExitChanged)
     Q_PROPERTY(bool panelPinned READ panelPinned WRITE setPanelPinned NOTIFY panelPinnedChanged)
     Q_PROPERTY(bool panelAnimated READ panelAnimated WRITE setPanelAnimated NOTIFY panelAnimatedChanged)
     Q_PROPERTY(bool histogramLogScale READ histogramLogScale WRITE setHistogramLogScale NOTIFY histogramLogScaleChanged)
@@ -103,6 +105,8 @@ public:
     void setTrashAfterJxl(bool value);
     bool keepOriginals() const;
     void setKeepOriginals(bool value);
+    bool confirmExit() const;
+    void setConfirmExit(bool value);
     bool panelPinned() const;
     void setPanelPinned(bool value);
     bool panelAnimated() const;
@@ -135,6 +139,7 @@ signals:
     void trimEdgesChanged();
     void trashAfterJxlChanged();
     void keepOriginalsChanged();
+    void confirmExitChanged();
     void panelPinnedChanged();
     void panelAnimatedChanged();
     void histogramLogScaleChanged();

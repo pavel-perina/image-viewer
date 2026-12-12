@@ -186,6 +186,20 @@ TEST_F(SettingsDraftFixture, EscapeActionWaitsForApplyAndResetsWithBehaviour) {
 // Why: keeping originals is on until the user trusts in-place edits; off is a choice set on the
 // Behaviour page, waits for Apply, and Reset of that page turns it on again. Truth: the
 // preference and the settings file.
+// Why: confirming exit is off by default, a choice on the Behaviour page that waits for Apply
+// and goes with Reset of that page. Truth: the preference and the settings file.
+TEST_F(SettingsDraftFixture, ConfirmExitIsOffAndResetsWithBehaviour) {
+    EXPECT_FALSE(preferences.confirmExit());
+    ASSERT_TRUE(draft.begin());
+    draft.setConfirmExit(true);
+    EXPECT_FALSE(preferences.confirmExit()) << "not before Apply";
+    draft.apply();
+    EXPECT_TRUE(iv::Preferences(dir.filePath("settings.ini")).confirmExit());
+    draft.resetBehaviour();
+    draft.apply();
+    EXPECT_FALSE(preferences.confirmExit());
+}
+
 TEST_F(SettingsDraftFixture, KeepOriginalsIsOnAndResetsWithBehaviour) {
     EXPECT_TRUE(preferences.keepOriginals());
     ASSERT_TRUE(draft.begin());

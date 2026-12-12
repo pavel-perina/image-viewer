@@ -82,6 +82,7 @@ ApplicationWindow {
     // The window closes only once no file job is running and nothing is left unsaved. A job
     // still running is waited for, or stopped before its next file, with the window open, so
     // its progress shows and the window never hangs on the job's last file while closing.
+    // With Confirm Exit chosen it asks first, unless it has just asked about unsaved edits.
     property bool closingConfirmed: false
     property bool closeWhenIdle: false
     onClosing: (close) => {
@@ -91,12 +92,17 @@ ApplicationWindow {
                 runningJobDialog.open()
             return
         }
-        if (window.edited && !window.closingConfirmed) {
+        if (window.closingConfirmed)
+            return
+        if (window.edited) {
             close.accepted = false
             window.leaveImage(() => {
                 window.closingConfirmed = true
                 window.close()
             })
+        } else if (Preferences.confirmExit) {
+            close.accepted = false
+            exitDialog.open()
         }
     }
 
@@ -169,6 +175,20 @@ ApplicationWindow {
                 proceed()
         }
         onRejected: window.pendingLeave = null
+    }
+
+    MessageBox {
+        id: exitDialog
+        objectName: "exitDialog"
+        kind: "question"
+        title: "Exit"
+        text: "Close Image Viewer?"
+        standardButtons: Dialog.Yes | Dialog.No
+        focusedButton: Dialog.Yes
+        onAccepted: {
+            window.closingConfirmed = true
+            window.close()
+        }
     }
 
     MessageBox {

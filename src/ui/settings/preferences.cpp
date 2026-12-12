@@ -30,6 +30,7 @@ struct Preferences::Impl {
     bool trimEdges = false;
     bool trashAfterJxl = false;
     bool keepOriginals = true;
+    bool confirmExit = false;
     bool panelPinned = false;
     bool panelAnimated = true;
     bool histogramLogScale = false;
@@ -107,6 +108,10 @@ Preferences::Preferences(std::unique_ptr<QSettings> settings, QObject* parent)
     {
         const bool value = m_impl->settings->value(QStringLiteral("FileOperations/keepOriginals"), true).toBool();
         m_impl->keepOriginals = value;
+    }
+    {
+        const bool value = m_impl->settings->value(QStringLiteral("Behaviour/confirmExit"), false).toBool();
+        m_impl->confirmExit = value;
     }
     {
         const bool value = m_impl->settings->value(QStringLiteral("InfoPanel/panelPinned"), false).toBool();
@@ -324,6 +329,15 @@ void Preferences::setKeepOriginals(bool value) {
     m_impl->keepOriginals = value;
     m_impl->settings->setValue(QStringLiteral("FileOperations/keepOriginals"), value);
     emit keepOriginalsChanged();
+}
+
+bool Preferences::confirmExit() const { return m_impl->confirmExit; }
+
+void Preferences::setConfirmExit(bool value) {
+    if (m_impl->confirmExit == value) return;
+    m_impl->confirmExit = value;
+    m_impl->settings->setValue(QStringLiteral("Behaviour/confirmExit"), value);
+    emit confirmExitChanged();
 }
 
 bool Preferences::panelPinned() const { return m_impl->panelPinned; }
