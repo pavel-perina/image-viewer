@@ -69,8 +69,8 @@ struct SubimageInfo {
     StoredFormat stored;
     ExifData exif;
     // The metadata as stored, to be written out again: EXIF as a TIFF structure without the
-    // "Exif\0\0" before it, and the XMP packet. Empty when absent. A TIFF file's own EXIF
-    // directory is not kept, as libtiff has no bytes of it to hand over.
+    // "Exif\0\0" before it, and the XMP packet. Empty when absent. A TIFF page's EXIF is
+    // gathered into a block like a JPEG's, without the MakerNote.
     std::vector<std::uint8_t> rawExif;
     std::vector<std::uint8_t> xmp;
 };

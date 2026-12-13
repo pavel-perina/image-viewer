@@ -32,6 +32,7 @@
 #endif
 
 #include "core/metadata/exif.h"
+#include "core/metadata/exif_directories.h"
 #include "core/metadata/xmp.h"
 #include "core/save/file_io.h"
 #include "core/edit/image_ops.h"
@@ -497,11 +498,14 @@ Result<std::vector<std::uint8_t>> encodeTiff(const ImageBuffer& image, const Wri
     const GrayChoice gray = grayChoiceFor(metadata);
     const Packed pixels = pack(image, Depth::Float, gray.allowed);
     const std::vector<std::uint8_t>& icc = pixels.colours == 1 ? gray.profile : metadata.iccProfile;
+    // In the EXIF's byte order, so that its directories can be added as they are.
+    const std::vector<std::uint8_t> exif = exifFor(metadata, pixels.width, pixels.height);
+    const char* mode = exif.empty() ? "w" : exif[0] == 'M' ? "wb" : "wl";
     MemoryFile file;
     TIFFOpenOptions* openOptions = TIFFOpenOptionsAlloc();
     TIFFOpenOptionsSetErrorHandlerExtR(openOptions, captureTiffError, &file);
     TIFFOpenOptionsSetWarningHandlerExtR(openOptions, ignoreTiffWarning, nullptr);
-    TIFF* tiff = TIFFClientOpenExt("memory", "w", &file, memoryRead, memoryWrite, memorySeek, memoryClose, memorySize,
+    TIFF* tiff = TIFFClientOpenExt("memory", mode, &file, memoryRead, memoryWrite, memorySeek, memoryClose, memorySize,
                                    memoryMap, memoryUnmap, openOptions);
     TIFFOpenOptionsFree(openOptions);
     if (!tiff) {
@@ -543,6 +547,10 @@ Result<std::vector<std::uint8_t>> encodeTiff(const ImageBuffer& image, const Wri
     TIFFClose(tiff);
     if (!ok) {
         return std::unexpected("cannot write TIFF: " + file.error);
+    }
+    if (!exif.empty()) {
+        // EXIF that is not understood is left out rather than failing the save.
+        (void)ExifDirectories::addToTiff(file.data, exif);
     }
     return std::move(file.data);
 }

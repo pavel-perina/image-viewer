@@ -51,6 +51,9 @@ twice, while the tree may still be filling in the folders around it and moving r
 
 ## Fixed
 
+* A geotagged TIFF showed no position, and saving to TIFF, as after a resize, dropped the EXIF.
+  A TIFF page's EXIF is now read as one block, as a JPEG's, and written into a saved TIFF,
+  without the MakerNote (`ExifDirectories::pageExif` and `addToTiff`).
 * The colour table's texture called its window while the window was being destroyed, at quit
   (UBSan: member call on an object of type `QObject`, `src/ui/viewer/color_lut.cpp`). It now
   follows the window with a `QPointer`.

@@ -454,6 +454,8 @@ DialogWindow {
                 onMenuRequested: (index) => entryMenu.popup(index >= 0 ? listing.get(index) : null)
                 onRenameRequested: (index) => entryMenu.rename(listing.get(index))
                 onTrashRequested: (index) => entryMenu.trash(listing.get(index))
+                onCopyRequested: (index, cut) => entryMenu.copy(listing.get(index), cut)
+                onPasteRequested: entryMenu.paste()
             }
         }
 

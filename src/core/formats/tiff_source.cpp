@@ -14,6 +14,7 @@
 #include <tiffio.h>
 
 #include "core/metadata/exif.h"
+#include "core/metadata/exif_directories.h"
 #include "core/metadata/image_details.h"
 
 namespace iv {
@@ -101,6 +102,7 @@ struct Directory {
     std::vector<std::uint64_t> subIfds;
     std::uint64_t exifOffset = 0;
     std::vector<std::uint8_t> xmp;
+    std::vector<std::uint8_t> rawExif;  // the page's EXIF as a block of its own
     StoredFormat stored;
     ExifData exif;
     bool useRgbaInterface = false;
@@ -207,6 +209,36 @@ std::optional<double> rationalTag(TIFF* tiff, std::uint32_t tag) {
     }
     float value = 0;
     return TIFFGetField(tiff, tag, &value) ? std::optional<double>(value) : std::nullopt;
+}
+
+// Each page's EXIF as a block of its own, from the file libtiff has mapped, to be written out
+// again and to read what libtiff does not, such as the position. Its fields fill what the tags
+// read through libtiff leave empty. Nothing when the file cannot be mapped.
+void readPageExif(TIFF* tiff, std::vector<std::vector<Directory>>& pages) {
+    void* base = nullptr;
+    toff_t size = 0;
+    const thandle_t client = TIFFClientdata(tiff);
+    if (!TIFFGetMapFileProc(tiff)(client, &base, &size) || !base) {
+        return;
+    }
+    const std::span file(static_cast<const std::uint8_t*>(base), static_cast<std::size_t>(size));
+    for (auto& page : pages) {
+        Directory& main = page.front();
+        main.rawExif = ExifDirectories::pageExif(file, main.offset);
+        if (main.rawExif.empty()) {
+            continue;
+        }
+        ExifData read = parseExif(main.rawExif);
+        const ExifData& tags = main.exif;
+        for (auto [field, fallback] : {std::pair{&read.make, &tags.make}, {&read.model, &tags.model},
+                                       {&read.software, &tags.software}, {&read.dateTaken, &tags.dateTaken}}) {
+            if (field->empty()) {
+                *field = *fallback;
+            }
+        }
+        main.exif = std::move(read);
+    }
+    TIFFGetUnmapFileProc(tiff)(client, base, size);
 }
 
 // Moves libtiff away from the current directory, so it cannot be part of walking the chain.
@@ -740,6 +772,7 @@ void addPage(std::vector<Directory> levels, std::vector<SubimageInfo>& subimages
     info.stored = main.stored;
     info.exif = main.exif;
     info.exif.orientation = main.orientation;
+    info.rawExif = main.rawExif;
     info.xmp = main.xmp;
     info.stored.storedLevels = static_cast<int>(usable.size());
     for (const Directory& level : usable) {
@@ -801,6 +834,7 @@ Result<std::shared_ptr<ImageSource>> openTiffSource(const std::filesystem::path&
             readExifDirectory(tiff, main.exif, main.exifOffset);
         }
     }
+    readPageExif(tiff, pages);
 
     std::vector<SubimageInfo> subimages;
     std::vector<std::vector<Directory>> directories;

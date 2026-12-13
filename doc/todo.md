@@ -20,7 +20,9 @@ Remove a line when it is done.
 
 - [ ] The other [known bugs](known-bugs.md): names not in UTF-8, errors without the reason, attributes lost
       on saving, a test that fails under load
-- [ ] File chooser: selecting several files, `~` in a typed name, typing to jump to a name
+- [ ] Saved TIFFs lack XResolution and YResolution, and exiftool counts Deflate as not baseline TIFF
+- [ ] File chooser: selecting several files, `~` in a typed name, typing to jump to a name, Move To and
+      dropping files on its folder tree
 - [ ] Annotations: ask before shapes not applied are thrown away
 - [ ] Adjust: keep the chosen colour table for the next image
 - [ ] Make the file chooser's `OpenWith` only when it is first needed

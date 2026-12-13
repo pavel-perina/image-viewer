@@ -282,6 +282,40 @@ TEST_F(Writer, MetadataTimestampRoundTripsAcrossContainersWithoutReencoding) {
     }
 }
 
+// A TIFF keeps the EXIF of what it was made from, and gives it on again when saved anew or as
+// another format, as saving with metadata kept promises. Input: the example camera EXIF, with
+// a position, in both byte orders. Truth: its fields as parseExif reads them from the block.
+TEST_F(Writer, TiffKeepsTheExifThroughSavingAgain) {
+    const ImageBuffer image = makeImage({64, 48}, PixelFormat::Bgrx8, smooth);
+    for (const bool little : {true, false}) {
+        SCOPED_TRACE(little ? "little-endian" : "big-endian");
+        const std::vector<std::uint8_t> block = test::exampleExifBlock(little);
+        const ExifData camera = parseExif(block);
+        ASSERT_TRUE(camera.latitude && camera.exposureSeconds);
+        const auto expectCamera = [&](const ExifData& exif) {
+            EXPECT_EQ(exif.make, camera.make);
+            EXPECT_EQ(exif.model, camera.model);
+            EXPECT_EQ(exif.dateTaken, camera.dateTaken);
+            EXPECT_EQ(exif.exposureSeconds, camera.exposureSeconds);
+            EXPECT_EQ(exif.fNumber, camera.fNumber);
+            EXPECT_EQ(exif.focalLength, camera.focalLength);
+            EXPECT_EQ(exif.iso, camera.iso);
+            EXPECT_EQ(exif.latitude, camera.latitude);
+            EXPECT_EQ(exif.longitude, camera.longitude);
+            EXPECT_EQ(exif.orientation, Orientation::Normal) << "the pixels are written upright";
+        };
+        const ReadBack tiff = roundTrip(image, TiffWriteOptions{}, {{}, block, {}});
+        expectCamera(tiff.info.exif);
+        ASSERT_FALSE(tiff.info.rawExif.empty());
+        EXPECT_EQ(tiff.info.rawExif[0], little ? 'I' : 'M');
+
+        const ReadBack again = roundTrip(image, TiffWriteOptions{.compression = TiffCompression::None}, {{}, tiff.info.rawExif, {}});
+        expectCamera(again.info.exif);
+        const ReadBack jpeg = roundTrip(image, JpegWriteOptions{}, {{}, tiff.info.rawExif, {}});
+        expectCamera(jpeg.info.exif);
+    }
+}
+
 // A camera EXIF sample with both endian orders has orientation and GPS, but no offset.
 // The original JPEG scans and ICC are the source of truth for preservation.
 TEST_F(Writer, MetadataAddsAnOffsetAndRemovesLocationWithoutChangingJpegScans) {
@@ -656,6 +690,58 @@ TEST_F(Writer, MetadataSetsALocation) {
     }
 }
 
+// Some cameras pad the EXIF of a JPEG to nearly the 64 kB a marker holds, with bytes after the
+// thumbnail that nothing points to, so a GPS directory appended after them would not fit.
+// Input: the example EXIF with a thumbnail added and filler up to 65400 bytes, as a Fuji X100V
+// writes. Truth: the position is set, the camera's fields and the thumbnail stay, and the
+// filler is gone.
+TEST_F(Writer, MetadataSetsALocationInAJpegWhoseExifFillsItsMarker) {
+    std::vector<std::uint8_t> block = test::exampleExifBlock(true);  // "Exif\0\0" and a little-endian TIFF
+    constexpr std::size_t kTiff = 6;
+    const auto u16 = [&](std::size_t at) { return unsigned(block[kTiff + at] | block[kTiff + at + 1] << 8); };
+    const auto put32 = [&](std::size_t at, std::uint32_t n) {
+        for (int i = 0; i < 4; ++i) block[kTiff + at + i] = static_cast<std::uint8_t>(n >> (8 * i));
+    };
+    const std::size_t ifd0 = u16(4);
+    const std::size_t next = ifd0 + 2 + 12 * u16(ifd0);
+    ASSERT_EQ(u16(next), 0u) << "the example has no second directory";
+    // A second directory pointing at a thumbnail, then the filler.
+    const std::uint8_t thumbnail[]{0xff, 0xd8, 1, 2, 3, 4, 5, 6, 7, 0xff, 0xd9};
+    if (block.size() % 2) block.push_back(0);
+    const std::size_t ifd1 = block.size() - kTiff;
+    block.resize(block.size() + 2 + 2 * 12 + 4, 0);
+    block[kTiff + ifd1] = 2;
+    const std::size_t thumbAt = ifd1 + 2 + 24 + 4;
+    const std::uint16_t entries[2][2]{{513, 4}, {514, 4}};
+    const std::uint32_t values[2]{static_cast<std::uint32_t>(thumbAt), sizeof thumbnail};
+    for (int i = 0; i < 2; ++i) {
+        const std::size_t e = kTiff + ifd1 + 2 + 12 * i;
+        block[e] = static_cast<std::uint8_t>(entries[i][0]);
+        block[e + 1] = static_cast<std::uint8_t>(entries[i][0] >> 8);
+        block[e + 2] = static_cast<std::uint8_t>(entries[i][1]);
+        put32(e - kTiff + 4, 1);
+        put32(e - kTiff + 8, values[i]);
+    }
+    put32(next, static_cast<std::uint32_t>(ifd1));
+    block.insert(block.end(), std::begin(thumbnail), std::end(thumbnail));
+    for (std::uint8_t filler = 6; block.size() < 65400; ++filler) block.push_back(filler);
+
+    test::JpegOptions options;
+    options.exif = block;
+    auto bytes = test::encodeJpeg(options);
+    const ExifData before = parseExif(test::decodeJpeg(bytes).exif);
+    ASSERT_EQ(editMetadata(bytes, {MetadataOperation::SetLocation, {}, {}, {50.08, 14.42, {}}}), true);
+    const std::vector<std::uint8_t> written = test::decodeJpeg(bytes).exif;
+    const ExifData after = parseExif(written);
+    ASSERT_TRUE(after.latitude && after.longitude);
+    EXPECT_NEAR(*after.latitude, 50.08, 1e-7);
+    EXPECT_EQ(after.model, before.model);
+    EXPECT_EQ(after.exposureSeconds, before.exposureSeconds);
+    EXPECT_LT(written.size(), 4000u) << "the filler is cut";
+    const auto found = std::ranges::search(written, thumbnail);
+    EXPECT_FALSE(found.empty()) << "the thumbnail stays";
+}
+
 // The geotagging dialog leaves photos with a position alone unless told otherwise, so it
 // must know which have one: from the start of a JPEG alone, as it reads no more. A GPS
 // directory with no fix in it, as some cameras write, is no position.
@@ -719,6 +805,11 @@ TEST_F(Writer, MetadataSetsALocationInATiff) {
     ASSERT_TRUE(source) << source.error();
     const auto tile = (*source)->readTile({0, 0, 0, 0}, {});
     EXPECT_TRUE(tile) << (tile ? "" : tile.error());
+    // The viewer reads the position back, for the info panel and the map.
+    const ExifData shown = (*source)->subimages().front().exif;
+    ASSERT_TRUE(shown.latitude && shown.longitude);
+    EXPECT_NEAR(*shown.latitude, -1.5, 1e-7);
+    EXPECT_NEAR(*shown.longitude, -2.25, 1e-7);
 }
 
 // A bare JPEG XL codestream and a simple WebP must gain metadata without encoding their pixels.

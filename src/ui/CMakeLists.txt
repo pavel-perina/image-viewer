@@ -110,6 +110,7 @@ qt_add_qml_module(iv_ui
         browse/FileChooser.qml
         browse/FileListView.qml
         browse/FolderTree.qml
+        browse/TransferDialog.qml
         files/FrameDialog.qml
         viewer/ImageScrollBars.qml
         viewer/ImageSurface.qml

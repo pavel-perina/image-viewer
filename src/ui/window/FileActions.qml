@@ -114,18 +114,7 @@ Item {
 
     // Asks first if files of the same names are there.
     function transfer(paths, folder, moving) {
-        const conflicts = context.conflictCount(paths, folder)
-        if (conflicts > 0) {
-            conflictDialog.paths = paths
-            conflictDialog.folder = folder
-            conflictDialog.moving = moving
-            conflictDialog.conflicts = conflicts
-            conflictDialog.open()
-        } else if (moving) {
-            context.moveTo(paths, folder, BrowseContext.SkipExisting)
-        } else {
-            context.copyTo(paths, folder, BrowseContext.SkipExisting)
-        }
+        transferDialog.transfer(paths, folder, moving)
     }
 
     function transferToChosen(folder) {
@@ -645,49 +634,10 @@ Item {
         onChosen: (path) => root.transferToChosen(path)
     }
 
-    MessageBox {
-        id: conflictDialog
-        kind: "question"
-        property var paths: []
-        property string folder
-        property bool moving: false
-        property int conflicts: 0
-        title: "Files Already Exist"
-        text: (paths.length === 1 ? "This file already exists in\n" : conflicts + " of " + paths.length + " files already exist in\n")
-              + folder + "\n\nReplacing sends the existing files to the trash."
-        onOpened: conflictCancel.forceActiveFocus()
-
-        function choose(conflict) {
-            close()
-            if (moving)
-                root.context.moveTo(paths, folder, conflict)
-            else
-                root.context.copyTo(paths, folder, conflict)
-        }
-
-        footer: DialogButtonBox {
-            Button {
-                text: "Skip"
-                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
-                onClicked: conflictDialog.choose(BrowseContext.SkipExisting)
-            }
-            Button {
-                text: "Keep Both"
-                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
-                onClicked: conflictDialog.choose(BrowseContext.KeepBoth)
-            }
-            Button {
-                text: "Replace"
-                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
-                onClicked: conflictDialog.choose(BrowseContext.ReplaceExisting)
-            }
-            Button {
-                id: conflictCancel
-                text: "Cancel"
-                DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
-                onClicked: conflictDialog.close()
-            }
-        }
+    TransferDialog {
+        id: transferDialog
+        objectName: "conflictDialog"
+        context: root.context
     }
 
     MessageBox {

@@ -36,6 +36,7 @@ The short list is in the [README](../README.md#keys).
 | Ctrl+Shift+C | Copy the full path as text |
 | Ctrl+Shift+N | New folder |
 | F5 | Scan the folder again |
+| Ctrl+C, Ctrl+X, Ctrl+V in the file chooser's list | Copy or cut the current file, paste into the folder shown, as in the browser |
 | Ctrl+F, /, or typing in the file chooser's list | Filter the files by name, fzf-style: 'exact, ^start, end$, !not. Up, Down and the page keys move, Enter opens, Esc clears |
 | Alt+Left, Alt+Right, mouse side buttons | Back and forward through the folders visited |
 | Alt+Up | Parent folder |
