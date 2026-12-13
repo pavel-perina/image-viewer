@@ -20,6 +20,8 @@ Item {
     // Where the thumbnail is fitted, centred.
     readonly property alias pictureArea: thumbnailArea
 
+    signal failed()  // the thumbnail could not be made
+
     SelectionBackground {
         anchors.fill: parent
         anchors.margins: 2
@@ -56,6 +58,7 @@ Item {
             sourceSize: Qt.size(Math.max(1, cell.width - 2 * Theme.thumbnailPadding),
                                 Math.max(1, cell.height - Theme.thumbnailPadding - Theme.thumbnailNameHeight))
             source: cell.thumbnail
+            onStatusChanged: if (status === Image.Error) cell.failed()
         }
     }
 

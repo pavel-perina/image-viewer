@@ -28,6 +28,8 @@ namespace {
 
 constexpr int kScanPriority = 100;
 constexpr int kRefreshDelayMs = 200;  // copying many files changes the directory many times
+constexpr int kRetryDelayMs = 5000;   // a program writing a file may pause, and nothing is in a hurry
+constexpr qsizetype kMaxWatchedFiles = 100;  // a folder may be full of damaged files
 
 QStringList imageNameFilters() {
     QStringList filters;
@@ -121,7 +123,11 @@ void BrowseContext::Impl::open(BrowseContext* owner, const QString& path) {
     if (!directory.isEmpty()) {
         watcher.removePath(directory);
     }
+    if (const QStringList failed = watcher.files(); !failed.isEmpty()) {
+        watcher.removePaths(failed);
+    }
     refreshTimer.stop();
+    retryTimer.stop();
     directory = newDirectory;
     watcher.addPath(directory);
     files.reset(directory, {});
@@ -282,6 +288,10 @@ BrowseContext::BrowseContext(QObject* parent) : QObject(parent), m_impl(std::mak
     m_impl->refreshTimer.setInterval(kRefreshDelayMs);
     connect(&m_impl->refreshTimer, &QTimer::timeout, this, [this] { refresh(); });
     connect(&m_impl->watcher, &QFileSystemWatcher::directoryChanged, &m_impl->refreshTimer, qOverload<>(&QTimer::start));
+    m_impl->retryTimer.setSingleShot(true);
+    m_impl->retryTimer.setInterval(kRetryDelayMs);
+    connect(&m_impl->retryTimer, &QTimer::timeout, this, [this] { refresh(); });
+    connect(&m_impl->watcher, &QFileSystemWatcher::fileChanged, &m_impl->retryTimer, qOverload<>(&QTimer::start));
     connect(&m_impl->jobs, &FileJobRunner::changed, this, &BrowseContext::jobChanged);
     connect(this, &BrowseContext::filesChanged, this, &BrowseContext::summaryChanged);
     connect(this, &BrowseContext::selectionChanged, this, &BrowseContext::summaryChanged);
@@ -533,6 +543,21 @@ void BrowseContext::previous() {
 void BrowseContext::refresh() {
     if (!m_impl->directory.isEmpty()) {
         m_impl->scan(this);
+    }
+}
+
+void BrowseContext::retryWhenChanged(const QString& name) {
+    Impl& d = *m_impl;
+    const auto entry = std::ranges::find(d.allEntries, name, &FileEntry::name);
+    const QString path = QDir(d.directory).filePath(name);
+    if (entry == d.allEntries.end() || d.watcher.files().contains(path) || d.watcher.files().size() >= kMaxWatchedFiles) {
+        return;
+    }
+    d.watcher.addPath(path);
+    // It may have changed between the scan and now, unseen.
+    const QFileInfo info(path);
+    if (info.lastModified().toMSecsSinceEpoch() != entry->modified || info.size() != entry->size) {
+        d.retryTimer.start();
     }
 }
 

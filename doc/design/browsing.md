@@ -113,6 +113,12 @@ Folders, thumbnails, the file chooser and what is done with files.
 * Folders can be created, renamed and trashed from the tree, but not yet copied or moved.
 * The folder is watched and scanned again 200 ms after changes stop coming in. F5 does it
   by hand, for network folders that do not report changes.
+* A folder does not report a file in it growing, so a picture found while another program still
+  writes it would keep "Invalid image file". A file whose thumbnail failed is therefore watched
+  itself, and the folder scanned again when the file has been left alone for 5 s; its new time
+  makes its thumbnail be asked for again. Asking the system whether a file is open for writing
+  would mean asking over and over, in a different way on each system. At most 100 files are
+  watched, as a folder may be full of damaged ones.
 * Thumbnails drag out as files (`text/uri-list`), the selection or the one under the pointer, to
   any application or to a folder of the tree. The drag is a copy unless Ctrl, Shift or the other
   side asks for a move, as in file managers. It is started by `BrowseContext::dragFiles` rather

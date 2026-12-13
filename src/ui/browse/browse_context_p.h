@@ -28,7 +28,7 @@ struct HistoryEntry {
 };
 
 struct BrowseContext::Impl {
-    explicit Impl(BrowseContext* owner) : files(owner), watcher(owner), refreshTimer(owner), jobs(owner) {}
+    explicit Impl(BrowseContext* owner) : files(owner), watcher(owner), refreshTimer(owner), retryTimer(owner), jobs(owner) {}
 
     using Done = std::function<void(const FileJobResult&)>;
 
@@ -38,8 +38,9 @@ struct BrowseContext::Impl {
     QString directory;
     QString currentName;
     FileListModel files;
-    QFileSystemWatcher watcher;
+    QFileSystemWatcher watcher;  // of the directory, and of files whose thumbnails failed
     QTimer refreshTimer;
+    QTimer retryTimer;  // since a file whose thumbnail failed last changed
     SortKey sortKey = SortByName;
     bool sortDescending = false;
     bool showHiddenFolders = false;

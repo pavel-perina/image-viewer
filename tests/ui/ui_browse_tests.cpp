@@ -218,6 +218,41 @@ TEST(ThumbnailProvider, SaysWhetherAFileIsTooBigOrInvalid) {
     EXPECT_EQ(failure(text), QStringLiteral("Invalid image file"));
 }
 
+// Why: a picture found while another program still wrote it kept "Invalid image file" until F5,
+// as the folder does not report a file in it growing.
+// Input: a folder with a TIFF whose directory is not written yet, as its writer leaves it until
+// the end; once its thumbnail has failed the rest is written into the same file.
+// Truth: the cell first has no thumbnail and then has one, with nothing asked by hand.
+TEST(BrowserPage, AThumbnailThatFailedIsMadeOnceTheFileIsWritten) {
+    QTemporaryDir elsewhere;
+    const QString whole = elsewhere.filePath(QStringLiteral("whole.tif"));
+    iv::test::writeTiff(QFileInfo(whole).filesystemFilePath(), {TiffImage{}});
+    QFile finished(whole);
+    ASSERT_TRUE(finished.open(QIODevice::ReadOnly));
+    const QByteArray bytes = finished.readAll();
+    const auto write = [](const QString& path, const QByteArray& content) {
+        QFile file(path);
+        EXPECT_TRUE(file.open(QIODevice::WriteOnly));
+        EXPECT_EQ(file.write(content), content.size());
+    };
+    MainFixture f([&](const QTemporaryDir& dir) {
+        QByteArray begun = bytes.first(bytes.size() / 2);
+        begun.replace(4, 4, QByteArray(4, '\0'));  // where the directory will be
+        write(dir.filePath(QStringLiteral("a.tif")), begun);
+    }, QString());
+    ASSERT_NE(f.window, nullptr);
+    const auto status = [&] {
+        QQuickItem* cell = nullptr;
+        QMetaObject::invokeMethod(f.find(QStringLiteral("thumbnailGrid")), "itemAtIndex", Q_RETURN_ARG(QQuickItem*, cell), Q_ARG(int, 0));
+        return cell ? cell->property("thumbnailImage").value<QObject*>()->property("status").toInt() : -1;
+    };
+    constexpr int kReady = 1;
+    constexpr int kError = 3;
+    ASSERT_TRUE(waitUntil([&] { return status() == kError; }));
+    write(f.dir.filePath(QStringLiteral("a.tif")), bytes);
+    EXPECT_TRUE(waitUntil([&] { return status() == kReady; }, 15000));
+}
+
 TEST(ThumbnailProvider, MakesTheRequestedSize) {
     QTemporaryDir dir;
     const QString path = dir.filePath(QStringLiteral("a.jpg"));

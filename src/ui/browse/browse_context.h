@@ -189,6 +189,10 @@ public:
     Q_INVOKABLE void cancelJob();  // stops before the next file
 
     Q_INVOKABLE bool isFolder(const QString& path) const;
+    // A thumbnail of a file in the directory could not be made, perhaps because the file is still
+    // being written: scans again once it has changed and then been left alone for a while.
+    Q_INVOKABLE void retryWhenChanged(const QString& name);
+
     // Saves the image on the clipboard as a new file in the directory.
     Q_INVOKABLE void pasteImage();
 

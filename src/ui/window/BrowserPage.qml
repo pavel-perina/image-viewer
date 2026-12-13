@@ -269,6 +269,7 @@ SplitView {
                     keysHere: grid.activeFocus
                     // The current image is shown large, and can be outside the selection.
                     current: cell.index === page.context.currentIndex
+                    onFailed: page.context.retryWhenChanged(cell.name)
 
                     TapHandler {
                         id: cellTap
