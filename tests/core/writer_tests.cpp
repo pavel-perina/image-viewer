@@ -1119,7 +1119,8 @@ double largestAlphaDifference(const ImageBuffer& a, const ImageBuffer& b) {
 }
 
 // Why: converting between lossless formats must not change a transparent picture at all.
-// Input: a made-up picture with every degree of alpha, at 8 and 16 bits. It is written and
+// Input: a made-up picture with every degree of alpha, at 8 and 16 bits and, for TIFF, which
+// alone here holds them, in floats. It is written and
 // read back with the program's own readers; the truth is the picture itself, every sample of
 // every pixel, the colours under full transparency included.
 TEST_F(Writer, LosslessFormatsGiveBackATransparentPictureExactly) {
@@ -1131,14 +1132,20 @@ TEST_F(Writer, LosslessFormatsGiveBackATransparentPictureExactly) {
 #ifdef IV_HAVE_JXL
     ASSERT_TRUE(canWrite(JxlWriteOptions{}));
 #endif
-    for (const PixelFormat format : {PixelFormat::Bgrx8, PixelFormat::Rgba16}) {
+    for (const PixelFormat format : {PixelFormat::Bgrx8, PixelFormat::Rgba16, PixelFormat::Rgba32F}) {
         const ImageBuffer image = makeTransparent(format);
-        for (const WriteOptions& options : {WriteOptions{PngWriteOptions{}}, WriteOptions{WebpWriteOptions{.lossless = true}},
+        for (const WriteOptions& options : {WriteOptions{PngWriteOptions{}}, WriteOptions{TiffWriteOptions{}},
+                                            WriteOptions{WebpWriteOptions{.lossless = true}},
                                             WriteOptions{JxlWriteOptions{.lossless = true}}}) {
             if (!canWrite(options) || (format == PixelFormat::Rgba16 && std::holds_alternative<WebpWriteOptions>(options))) {
                 continue;  // WebP holds 8 bits
             }
-            SCOPED_TRACE(std::string(extensionFor(options)) + (format == PixelFormat::Bgrx8 ? ", 8 bits" : ", 16 bits"));
+            if (format == PixelFormat::Rgba32F && !std::holds_alternative<TiffWriteOptions>(options)) {
+                continue;
+            }
+            SCOPED_TRACE(std::string(extensionFor(options)) + (format == PixelFormat::Bgrx8    ? ", 8 bits"
+                                                               : format == PixelFormat::Rgba16 ? ", 16 bits"
+                                                                                               : ", float"));
             EXPECT_TRUE(holdsAlpha(options));
             const ReadBack back = roundTrip(image, options);
             ASSERT_FALSE(back.pixels.isNull());
@@ -1186,26 +1193,23 @@ TEST_F(Writer, LossyFormatsKeepAlpha) {
     }
 }
 
-// JPEG has no alpha, and TIFF's is not written yet: they get the picture as it looks on mid
-// gray, so the fully transparent right edge comes back gray 128, and the file has no alpha.
-TEST_F(Writer, FormatsWithoutAlphaGetThePictureOnMidGray) {
+// JPEG has no alpha: it gets the picture as it looks on mid gray, so the fully transparent
+// right edge comes back gray 128, and the file has no alpha.
+TEST_F(Writer, JpegGetsATransparentPictureOnMidGray) {
     const ImageBuffer image = makeTransparent(PixelFormat::Bgrx8);
-    for (const WriteOptions& options : {WriteOptions{JpegWriteOptions{.quality = 100, .chroma = ChromaSubsampling::Full}},
-                                        WriteOptions{TiffWriteOptions{}}}) {
-        SCOPED_TRACE(std::string(extensionFor(options)));
-        EXPECT_FALSE(holdsAlpha(options));
-        const ReadBack back = roundTrip(image, options);
-        ASSERT_FALSE(back.pixels.isNull());
-        EXPECT_FALSE(back.info.alpha);
-        EXPECT_FALSE(back.pixels.hasAlpha());
-        for (int c = 0; c < 3; ++c) {
-            EXPECT_NEAR(sampleAt(back.pixels, 62, 24, c), 128, 2);
-        }
+    const JpegWriteOptions options{.quality = 100, .chroma = ChromaSubsampling::Full};
+    EXPECT_FALSE(holdsAlpha(options));
+    const ReadBack back = roundTrip(image, options);
+    ASSERT_FALSE(back.pixels.isNull());
+    EXPECT_FALSE(back.info.alpha);
+    EXPECT_FALSE(back.pixels.hasAlpha());
+    for (int c = 0; c < 3; ++c) {
+        EXPECT_NEAR(sampleAt(back.pixels, 62, 24, c), 128, 2);
     }
 }
 
-// Gray pixels with alpha are written as gray with alpha where the format has that, which PNG
-// and JPEG XL do, and come back with their alpha, exactly. The file says what it holds.
+// Gray pixels with alpha are written as gray with alpha where the format has that, which PNG,
+// TIFF and JPEG XL do, and come back with their alpha, exactly. The file says what it holds.
 TEST_F(Writer, GrayPixelsWithAlphaAreWrittenAsGrayWithAlpha) {
     ImageBuffer image = makeImage({64, 48}, PixelFormat::Bgrx8, [](int x, int, int) { return x / 63.0; });
     for (int y = 0; y < image.height(); ++y) {
@@ -1214,7 +1218,8 @@ TEST_F(Writer, GrayPixelsWithAlphaAreWrittenAsGrayWithAlpha) {
         }
     }
     image = image.withAlpha(true);
-    for (const WriteOptions& options : {WriteOptions{PngWriteOptions{}}, WriteOptions{JxlWriteOptions{.lossless = true}}}) {
+    for (const WriteOptions& options : {WriteOptions{PngWriteOptions{}}, WriteOptions{TiffWriteOptions{}},
+                                        WriteOptions{JxlWriteOptions{.lossless = true}}}) {
         if (!canWrite(options)) {
             continue;
         }

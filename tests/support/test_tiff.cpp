@@ -55,7 +55,10 @@ void writeBlock(TIFF* tiff, const TiffImage& image, int x0, int y0, int width, i
                     const std::uint16_t v = inside ? image.wide16(x0 + x, y0 + y, oneSample ? sample : s) : 0;
                     std::memcpy(bytes.data() + (base + s) * 2, &v, sizeof(v));
                 } else {
-                    putSample(bytes, base + s, channel(pixel, oneSample ? sample : s), image);
+                    const int which = oneSample ? sample : s;
+                    const bool extra = image.alpha && which == image.samples - 1;
+                    const std::uint8_t value = !extra ? channel(pixel, which) : inside ? image.alpha(x0 + x, y0 + y) : 0;
+                    putSample(bytes, base + s, value, image);
                 }
             }
         }
@@ -81,6 +84,10 @@ void writeTags(TIFF* tiff, const TiffImage& image) {
                             : image.samples >= 3   ? PHOTOMETRIC_RGB
                                                    : PHOTOMETRIC_MINISBLACK;
     TIFFSetField(tiff, TIFFTAG_PHOTOMETRIC, static_cast<std::uint16_t>(photometric));
+    if (image.extraSample >= 0) {
+        const auto type = static_cast<std::uint16_t>(image.extraSample);
+        TIFFSetField(tiff, TIFFTAG_EXTRASAMPLES, 1, &type);
+    }
     if (image.reduced) {
         TIFFSetField(tiff, TIFFTAG_SUBFILETYPE, static_cast<std::uint32_t>(FILETYPE_REDUCEDIMAGE));
     }

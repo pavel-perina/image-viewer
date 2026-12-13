@@ -29,7 +29,7 @@ namespace {
 // Raise when the schema changes; the old file is then replaced.
 constexpr int kSchemaVersion = 1;
 // Raise when thumbnails would come out differently, so that old ones are made again.
-constexpr int kFilterVersion = 1;
+constexpr int kFilterVersion = 2;  // 2: TIFFs with alpha
 constexpr int kJpegQuality = 92;
 #ifdef IV_HAVE_JXL
 // About as large as JPEG at the quality above, with about 40% less RMS error.

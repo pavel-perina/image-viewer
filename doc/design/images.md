@@ -39,8 +39,7 @@ Formats, levels and tiles, colour management, resampling and transparency.
   get overviews like any flat image. WebP, AVIF and JPEG XL are optional at build time. PNG is
   required, like JPEG and TIFF: it is the most common format after JPEG, and libpng is on every
   system.
-* Alpha is decoded, kept and written for PNG, WebP, AVIF and JPEG XL, see "Transparency". TIFF
-  still drops it.
+* Alpha is decoded, kept and written for PNG, TIFF, WebP, AVIF and JPEG XL, see "Transparency".
 * AV1 and JPEG XL have no flag for lossless. AVIF storing RGB directly is treated as lossless.
   JPEG XL keeping the original colour space is called "likely lossless".
 
@@ -196,9 +195,9 @@ Formats, levels and tiles, colour management, resampling and transparency.
   shows alone, so edges stay right. Colours are multiplied only inside filters, in floating
   point, and for the screen. Files that store them multiplied (AVIF and JPEG XL may) are
   divided when read.
-* PNG, WebP, AVIF and JPEG XL decode alpha and write it, and edits keep it. What does not need it
+* PNG, TIFF, WebP, AVIF and JPEG XL decode alpha and write it, and edits keep it. What does not need it
   sees the picture on mid gray, by calling `flattened`: thumbnails, the probe, the histogram, Auto
-  Contrast, and writing to JPEG and TIFF. Lossless WebP and JPEG XL are told to keep the colours
+  Contrast, and writing to JPEG. Lossless WebP and JPEG XL are told to keep the colours
   under full transparency, which they otherwise replace with what compresses best: the picture
   would look the same, but would not be the same numbers. AVIF writes alpha without loss at any
   quality, as it is small beside the colours and its losses show as fringes. Gray pixels with alpha
@@ -235,8 +234,12 @@ Formats, levels and tiles, colour management, resampling and transparency.
   showing alpha (it shows the pixel on mid gray), and a warning when saving to a format
   without alpha, such as JPEG, with a fill colour to choose. Saving to such a format puts
   the picture on mid gray without a word, and so will a batch conversion.
-* TIFF is left as it is until a transparent TIFF is met. Its alpha stored multiplied could not
-  be divided back exactly in 8 bits.
+* A TIFF's first extra sample is its alpha if the file says so, in 8 and 16 bits and floats; an
+  extra sample of no said meaning stays unshown, as it may be a mask, and so does alpha among
+  signed or 32-bit integers, whose opaque value is not certain, and in what libtiff converts to
+  RGBA for us. Colours stored multiplied ("associated") are divided on reading, which in 8 bits
+  is not exact, but nearer than not showing alpha. Written is always the other kind, with the
+  colours as they are.
 
 ## Known limitations
 

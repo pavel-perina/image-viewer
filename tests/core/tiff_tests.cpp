@@ -166,6 +166,105 @@ INSTANTIATE_TEST_SUITE_P(
         FormatCase{"Rgb8Lzw", 8, 3, SAMPLEFORMAT_UINT, 0, PLANARCONFIG_CONTIG, COMPRESSION_LZW, PixelFormat::Bgrx8}),
     [](const testing::TestParamInfo<FormatCase>& info) { return std::string(info.param.name); });
 
+// Why: TIFFs with alpha were shown without it, with whatever colours lie under what is
+// transparent. Input: made-up files of each depth, in strips, tiles and separate planes, RGB
+// and gray, with alpha stored straight and multiplied into the colours, all of one picture: a
+// colour at full, half and no alpha. The truth: that colour and alpha, in 8-bit steps.
+TEST(Tiff, AlphaIsReadWithTheColoursUndivided) {
+    const Rgb colour{200, 100, 40};
+    const auto alphaOf = [](int x) -> std::uint8_t { return x < 100 ? 255 : x < 200 ? 128 : 0; };
+    for (const int bits : {8, 16, 32, 64}) {
+        for (const int samples : {4, 2}) {
+            for (const int tile : {0, 256}) {
+                for (const int planar : {PLANARCONFIG_CONTIG, PLANARCONFIG_SEPARATE}) {
+                    for (const int kind : {EXTRASAMPLE_UNASSALPHA, EXTRASAMPLE_ASSOCALPHA}) {
+                        SCOPED_TRACE(std::to_string(bits) + " bits, " + std::to_string(samples) + " samples, tile " +
+                                     std::to_string(tile) + ", planar " + std::to_string(planar) + ", kind " + std::to_string(kind));
+                        const bool multiplied = kind == EXTRASAMPLE_ASSOCALPHA;
+                        TiffImage image;
+                        image.width = 300;
+                        image.height = 280;
+                        image.bits = bits;
+                        image.samples = samples;
+                        image.sampleFormat = bits >= 32 ? SAMPLEFORMAT_IEEEFP : SAMPLEFORMAT_UINT;
+                        image.tileSize = tile;
+                        image.planar = planar;
+                        image.extraSample = kind;
+                        image.alpha = [&](int x, int) { return alphaOf(x); };
+                        image.pixel = [&](int x, int) {
+                            const auto stored = [&](int v) {
+                                return static_cast<std::uint8_t>(multiplied ? (v * alphaOf(x) + 127) / 255 : v);
+                            };
+                            return Rgb{stored(colour.r), stored(colour.g), stored(colour.b)};
+                        };
+                        TempDir dir;
+                        writeTiff(dir.file("t.tif"), {image});
+                        const auto source = open(dir.file("t.tif"));
+                        ASSERT_TRUE(source);
+                        const SubimageInfo& info = source->subimages()[0];
+                        EXPECT_TRUE(info.alpha);
+                        EXPECT_EQ(info.stored.colorModel, std::string(samples == 4 ? "RGB" : "Grayscale") +
+                                                              (multiplied ? " + premultiplied alpha" : " + alpha"));
+                        const auto pixels = readLevel(*source, 0, 0, {});
+                        ASSERT_TRUE(pixels) << pixels.error();
+                        ASSERT_TRUE(pixels->hasAlpha());
+
+                        // R, G, B and alpha in 8-bit steps, whatever the format.
+                        const auto at = [&](int x, int y) {
+                            std::array<double, 4> out{};
+                            for (std::size_t c = 0; c < 4; ++c) {
+                                constexpr std::size_t kBgra[] = {2, 1, 0, 3};
+                                const std::size_t i = static_cast<std::size_t>(x) * 4 + (bits == 8 ? kBgra[c] : c);
+                                const std::byte* row = pixels->row(y);
+                                if (bits == 8) {
+                                    out[c] = reinterpret_cast<const std::uint8_t*>(row)[i];
+                                } else if (bits == 16) {
+                                    out[c] = reinterpret_cast<const std::uint16_t*>(row)[i] / 257.0;
+                                } else {
+                                    out[c] = reinterpret_cast<const float*>(row)[i] * 255.0;
+                                }
+                            }
+                            return out;
+                        };
+                        const int shown[] = {colour.r, samples == 4 ? colour.g : colour.r, samples == 4 ? colour.b : colour.r};
+                        // Storing them multiplied in 8-bit steps loses up to one step at half alpha.
+                        const double tolerance = multiplied ? 1.01 : 0.01;
+                        for (const int x : {50, 150, 290}) {
+                            const auto pixel = at(x, 279);
+                            EXPECT_NEAR(pixel[3], alphaOf(x), 0.01) << "x " << x;
+                            for (std::size_t c = 0; c < 3 && (x < 200 || !multiplied); ++c) {
+                                EXPECT_NEAR(pixel[c], shown[c], tolerance) << "x " << x << " channel " << c;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// An extra sample that is not said to be alpha, or whose full value is not known, is no alpha:
+// taking a mask or a signed number for it would hide the picture. Input: a fourth sample of 0
+// that is unspecified, and one called alpha among signed samples. Truth: the colours, opaque.
+TEST(Tiff, OtherExtraSamplesAreNoAlpha) {
+    for (const bool signedSamples : {false, true}) {
+        SCOPED_TRACE(signedSamples);
+        TiffImage image;
+        image.samples = 4;
+        image.sampleFormat = signedSamples ? SAMPLEFORMAT_INT : SAMPLEFORMAT_UINT;
+        image.extraSample = signedSamples ? EXTRASAMPLE_UNASSALPHA : EXTRASAMPLE_UNSPECIFIED;
+        image.alpha = [](int, int) -> std::uint8_t { return 0; };
+        image.pixel = [](int, int) { return Rgb{200, 100, 40}; };
+        TempDir dir;
+        writeTiff(dir.file("t.tif"), {image});
+        const auto source = open(dir.file("t.tif"));
+        ASSERT_TRUE(source);
+        EXPECT_FALSE(source->subimages()[0].alpha);
+        EXPECT_TRUE(source->subimages()[0].stored.colorModel.ends_with("(not shown)"));
+        expectColor(shownPixel(*source, 0, 0, 30, 30), {200, 100, 40});
+    }
+}
+
 TEST(Tiff, MinIsWhiteIsInverted) {
     TempDir dir;
     TiffImage image;

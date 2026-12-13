@@ -71,9 +71,9 @@ struct WriteMetadata {
 // reduced to 8 bits for JPEG and WebP. Float values are taken as 0 to 1 where they must be
 // reduced. Images whose pixels are all gray are written as grayscale where the format allows,
 // with an RGB profile turned into a gray one like it where that can be done exactly. Alpha is
-// written by PNG, WebP, AVIF and JPEG XL, with the colours as they are: lossless ones keep
-// them under full transparency too. JPEG and TIFF get the picture on mid gray. Without alpha
-// the fourth channel is never written.
+// written by PNG, TIFF, WebP, AVIF and JPEG XL, with the colours as they are: lossless ones
+// keep them under full transparency too. JPEG gets the picture on mid gray. Without alpha the
+// fourth channel is never written.
 Result<std::vector<std::uint8_t>> encodeImage(const ImageBuffer& image, const WriteMetadata& metadata,
                                               const WriteOptions& options);
 

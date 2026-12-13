@@ -9,6 +9,7 @@
 #include <new>
 #include <optional>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 #include <tiffio.h>
@@ -80,6 +81,13 @@ private:
     TIFF* m_tiff = nullptr;
 };
 
+// What the first sample after the colours says of them.
+enum class Alpha {
+    None,        // there is none, or it is not shown
+    Straight,    // "unassociated": the colours are as they are
+    Multiplied,  // "associated": the colours are multiplied by it
+};
+
 // One IFD, as much as is needed to read and classify it.
 struct Directory {
     std::uint64_t offset = 0;
@@ -106,6 +114,7 @@ struct Directory {
     StoredFormat stored;
     ExifData exif;
     bool useRgbaInterface = false;
+    Alpha alpha = Alpha::None;
     PixelFormat format = PixelFormat::Bgrx8;
     std::string problem;  // why this directory cannot be read, if it cannot
 };
@@ -165,7 +174,10 @@ StoredFormat describeStored(TIFF* tiff, const Directory& d) {
     std::uint16_t* extraTypes = nullptr;
     if (TIFFGetField(tiff, TIFFTAG_EXTRASAMPLES, &extraCount, &extraTypes) && extraCount > 0) {
         const bool alpha = extraTypes && (extraTypes[0] == EXTRASAMPLE_ASSOCALPHA || extraTypes[0] == EXTRASAMPLE_UNASSALPHA);
-        stored.colorModel += alpha ? " + alpha (not shown)" : " + extra samples (not shown)";
+        stored.colorModel += d.alpha == Alpha::Straight     ? " + alpha"
+                             : d.alpha == Alpha::Multiplied ? " + premultiplied alpha"
+                             : alpha                        ? " + alpha (not shown)"
+                                                            : " + extra samples (not shown)";
     }
     if (d.photometric == PHOTOMETRIC_YCBCR) {
         std::uint16_t h = 2;
@@ -308,8 +320,28 @@ bool canReadDirectly(const Directory& d) {
     }
 }
 
+int colourSamples(const Directory& d) { return d.photometric == PHOTOMETRIC_RGB ? 3 : 1; }
+
+// Alpha that is shown: of samples read directly whose opaque value is known, the largest one or
+// 1.0 for floats, so not of signed or 32-bit integers.
+Alpha alphaOf(TIFF* tiff, const Directory& d) {
+    std::uint16_t count = 0;
+    std::uint16_t* types = nullptr;
+    if (!canReadDirectly(d) || d.samples <= colourSamples(d) || !TIFFGetField(tiff, TIFFTAG_EXTRASAMPLES, &count, &types) ||
+        count == 0 || !types) {
+        return Alpha::None;
+    }
+    if (d.sampleFormat != SAMPLEFORMAT_IEEEFP && (d.sampleFormat == SAMPLEFORMAT_INT || d.bits > 16)) {
+        return Alpha::None;
+    }
+    return types[0] == EXTRASAMPLE_UNASSALPHA   ? Alpha::Straight
+           : types[0] == EXTRASAMPLE_ASSOCALPHA ? Alpha::Multiplied
+                                                : Alpha::None;
+}
+
 PixelFormat directFormat(const Directory& d) {
-    const bool color = d.photometric == PHOTOMETRIC_RGB;
+    // No gray format has alpha, so gray with it is read as colour.
+    const bool color = d.photometric == PHOTOMETRIC_RGB || d.alpha != Alpha::None;
     if (d.bits == 8) {
         return color ? PixelFormat::Bgrx8 : PixelFormat::Gray8;
     }
@@ -352,6 +384,7 @@ Directory readDirectory(TIFF* tiff) {
         d.subIfds.assign(subIfds, subIfds + subIfdCount);
     }
 
+    d.alpha = alphaOf(tiff, d);
     d.stored = describeStored(tiff, d);
     readBasicCameraTags(tiff, d);
 
@@ -389,6 +422,26 @@ Directory readDirectory(TIFF* tiff) {
     return d;
 }
 
+// Takes colours stored multiplied by alpha back to what they were. Where nothing shows there is
+// no telling, and they stay as stored.
+template <typename Sample>
+void divideByAlpha(Sample* row, int width, float opaque) {
+    for (int x = 0; x < width; ++x, row += 4) {
+        const float alpha = static_cast<float>(row[3]);
+        if (!(alpha > 0) || alpha == opaque) {
+            continue;
+        }
+        for (int c = 0; c < 3; ++c) {
+            const float colour = static_cast<float>(row[c]) * opaque / alpha;
+            if constexpr (std::is_integral_v<Sample>) {
+                row[c] = static_cast<Sample>(std::min(colour + 0.5F, opaque));
+            } else {
+                row[c] = colour;
+            }
+        }
+    }
+}
+
 // Writes one row of decoded samples in the output format.
 template <typename In, typename Convert>
 void convertRow(const std::uint8_t* input, std::size_t step, const Directory& d, int width, const ImageBuffer& out,
@@ -399,20 +452,25 @@ void convertRow(const std::uint8_t* input, std::size_t step, const Directory& d,
                     sizeof(In));
         return value;
     };
+    // Gray with alpha fills three channels from one.
     const bool color = d.photometric == PHOTOMETRIC_RGB;
+    const int green = color ? 1 : 0;
+    const int blue = color ? 2 : 0;
+    const bool alpha = d.alpha != Alpha::None;
+    const bool multiplied = d.alpha == Alpha::Multiplied;
+    const int alphaSample = colourSamples(d);
 
     switch (out.format()) {
     case PixelFormat::Bgrx8: {
         auto* row = reinterpret_cast<std::uint8_t*>(out.row(y)) + static_cast<std::size_t>(firstX) * 4;
         for (int x = 0; x < width; ++x, row += 4) {
-            if (color) {
-                row[0] = static_cast<std::uint8_t>(convert(read(x, 2)));
-                row[1] = static_cast<std::uint8_t>(convert(read(x, 1)));
-                row[2] = static_cast<std::uint8_t>(convert(read(x, 0)));
-            } else {
-                row[0] = row[1] = row[2] = static_cast<std::uint8_t>(convert(read(x, 0)));
-            }
-            row[3] = 255;
+            row[0] = static_cast<std::uint8_t>(convert(read(x, blue)));
+            row[1] = static_cast<std::uint8_t>(convert(read(x, green)));
+            row[2] = static_cast<std::uint8_t>(convert(read(x, 0)));
+            row[3] = alpha ? static_cast<std::uint8_t>(read(x, alphaSample)) : 255;
+        }
+        if (multiplied) {
+            divideByAlpha(row - static_cast<std::ptrdiff_t>(width) * 4, width, 255.0F);
         }
         break;
     }
@@ -434,9 +492,12 @@ void convertRow(const std::uint8_t* input, std::size_t step, const Directory& d,
         auto* row = reinterpret_cast<std::uint16_t*>(out.row(y)) + static_cast<std::size_t>(firstX) * 4;
         for (int x = 0; x < width; ++x, row += 4) {
             row[0] = static_cast<std::uint16_t>(convert(read(x, 0)));
-            row[1] = static_cast<std::uint16_t>(convert(read(x, 1)));
-            row[2] = static_cast<std::uint16_t>(convert(read(x, 2)));
-            row[3] = 65535;
+            row[1] = static_cast<std::uint16_t>(convert(read(x, green)));
+            row[2] = static_cast<std::uint16_t>(convert(read(x, blue)));
+            row[3] = alpha ? static_cast<std::uint16_t>(read(x, alphaSample)) : 65535;
+        }
+        if (multiplied) {
+            divideByAlpha(row - static_cast<std::ptrdiff_t>(width) * 4, width, 65535.0F);
         }
         break;
     }
@@ -451,9 +512,12 @@ void convertRow(const std::uint8_t* input, std::size_t step, const Directory& d,
         auto* row = reinterpret_cast<float*>(out.row(y)) + static_cast<std::size_t>(firstX) * 4;
         for (int x = 0; x < width; ++x, row += 4) {
             row[0] = static_cast<float>(convert(read(x, 0)));
-            row[1] = static_cast<float>(convert(read(x, 1)));
-            row[2] = static_cast<float>(convert(read(x, 2)));
-            row[3] = 1.0F;
+            row[1] = static_cast<float>(convert(read(x, green)));
+            row[2] = static_cast<float>(convert(read(x, blue)));
+            row[3] = alpha ? static_cast<float>(read(x, alphaSample)) : 1.0F;
+        }
+        if (multiplied) {
+            divideByAlpha(row - static_cast<std::ptrdiff_t>(width) * 4, width, 1.0F);
         }
         break;
     }
@@ -568,7 +632,7 @@ private:
     Result<ImageBuffer> readPhysicalTile(const Directory& d, int subimage, int x, int y, int width, int height) {
         TIFF* tiff = m_handle->get();
         const PixelFormat format = m_subimages[static_cast<std::size_t>(subimage)].format;
-        const ImageBuffer out = ImageBuffer::create({width, height}, format);
+        const ImageBuffer out = ImageBuffer::create({width, height}, format).withAlpha(d.alpha != Alpha::None);
 
         if (d.useRgbaInterface) {
             std::vector<std::uint32_t> raster(static_cast<std::size_t>(d.tileWidth) * d.tileHeight);
@@ -591,7 +655,7 @@ private:
         const std::size_t sampleBytes = d.bits / 8;
 
         if (d.planar == PLANARCONFIG_SEPARATE && d.samples > 1) {
-            const int planes = d.photometric == PHOTOMETRIC_RGB ? 3 : 1;
+            const int planes = colourSamples(d) + (d.alpha != Alpha::None ? 1 : 0);
             std::vector<std::uint8_t> interleaved(static_cast<std::size_t>(d.tileWidth) * d.tileHeight * d.samples * sampleBytes, 0);
             for (int plane = 0; plane < planes; ++plane) {
                 const std::uint32_t tile = TIFFComputeTile(tiff, static_cast<std::uint32_t>(x), static_cast<std::uint32_t>(y), 0,
@@ -654,7 +718,7 @@ private:
             return std::unexpected(kTooLargeError);
         }
 
-        ImageBuffer rows = ImageBuffer::create({static_cast<int>(d.width), endRow - firstRow}, format);
+        ImageBuffer rows = ImageBuffer::create({static_cast<int>(d.width), endRow - firstRow}, format).withAlpha(d.alpha != Alpha::None);
         for (std::uint32_t strip = firstStrip; strip <= lastStrip; ++strip) {
             if (stop.stop_requested()) {
                 return std::unexpected("cancelled");
@@ -700,7 +764,7 @@ private:
         if (d.planar == PLANARCONFIG_SEPARATE && d.samples > 1) {
             const std::size_t pixels = static_cast<std::size_t>(d.width) * static_cast<std::size_t>(rows);
             std::vector<std::uint8_t> interleaved(pixels * d.samples * sampleBytes, 0);
-            const int planes = d.photometric == PHOTOMETRIC_RGB ? 3 : 1;
+            const int planes = colourSamples(d) + (d.alpha != Alpha::None ? 1 : 0);
             for (int plane = 0; plane < planes; ++plane) {
                 const std::uint32_t index = TIFFComputeStrip(tiff, static_cast<std::uint32_t>(stripRow), static_cast<std::uint16_t>(plane));
                 if (TIFFReadEncodedStrip(tiff, index, raw.data(), stripBytes) < 0) {
@@ -757,7 +821,8 @@ void addPage(std::vector<Directory> levels, std::vector<SubimageInfo>& subimages
     std::ranges::stable_sort(levels, [](const Directory& a, const Directory& b) { return a.width > b.width; });
     std::vector<Directory> usable;
     for (Directory& level : levels) {
-        const bool sameContent = level.problem.empty() && level.format == main.format;
+        const bool sameContent = level.problem.empty() && level.format == main.format &&
+                                 (level.alpha == Alpha::None) == (main.alpha == Alpha::None);
         const bool smaller = usable.empty() || (level.width < usable.back().width && level.height < usable.back().height);
         if (sameContent && smaller && level.width <= main.width && level.height <= main.height) {
             usable.push_back(std::move(level));
@@ -767,6 +832,7 @@ void addPage(std::vector<Directory> levels, std::vector<SubimageInfo>& subimages
     SubimageInfo info;
     info.role = SubimageRole::Page;
     info.format = main.format;
+    info.alpha = main.alpha != Alpha::None;
     info.orientation = main.orientation;
     info.iccProfile = main.iccProfile;
     info.stored = main.stored;

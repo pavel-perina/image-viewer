@@ -519,6 +519,10 @@ Result<std::vector<std::uint8_t>> encodeTiff(const ImageBuffer& image, const Wri
     TIFFSetField(tiff, TIFFTAG_BITSPERSAMPLE, static_cast<std::uint16_t>(pixels.bits));
     TIFFSetField(tiff, TIFFTAG_SAMPLEFORMAT, isFloat ? SAMPLEFORMAT_IEEEFP : SAMPLEFORMAT_UINT);
     TIFFSetField(tiff, TIFFTAG_PHOTOMETRIC, pixels.colours == 1 ? PHOTOMETRIC_MINISBLACK : PHOTOMETRIC_RGB);
+    if (pixels.alpha) {
+        const std::uint16_t straight = EXTRASAMPLE_UNASSALPHA;
+        TIFFSetField(tiff, TIFFTAG_EXTRASAMPLES, 1, &straight);
+    }
     TIFFSetField(tiff, TIFFTAG_PLANARCONFIG, PLANARCONFIG_CONTIG);
     TIFFSetField(tiff, TIFFTAG_ORIENTATION, ORIENTATION_TOPLEFT);
     // Baseline TIFF wants a density; the source's, else 72 pixels per inch, the usual default.
@@ -835,9 +839,9 @@ Result<std::vector<std::uint8_t>> encodeImage(const ImageBuffer& image, const Wr
     try {
         return std::visit(
             Overloaded{
-                // These two hold no alpha, or none that is written yet.
+                // JPEG holds no alpha.
                 [&](const JpegWriteOptions& o) { return encodeJpeg(flattened(image), metadata, o); },
-                [&](const TiffWriteOptions& o) { return encodeTiff(flattened(image), metadata, o); },
+                [&](const TiffWriteOptions& o) { return encodeTiff(image, metadata, o); },
                 [&](const PngWriteOptions& o) { return encodePng(image, metadata, o); },
 #ifdef IV_HAVE_WEBP
                 [&](const WebpWriteOptions& o) { return encodeWebp(image, metadata, o); },
@@ -869,7 +873,7 @@ Result<void> writeImage(const std::filesystem::path& path, const ImageBuffer& im
 }
 
 bool holdsAlpha(const WriteOptions& options) {
-    return !std::holds_alternative<JpegWriteOptions>(options) && !std::holds_alternative<TiffWriteOptions>(options);
+    return !std::holds_alternative<JpegWriteOptions>(options);
 }
 
 bool canWrite(const WriteOptions& options) {

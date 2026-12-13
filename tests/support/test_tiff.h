@@ -23,9 +23,11 @@ struct TiffImage {
     int sampleFormat = 1;  // SAMPLEFORMAT_UINT
     int compression = 1;   // COMPRESSION_NONE
     int orientation = 1;
+    int extraSample = -1;  // what the last sample is: EXTRASAMPLE_UNASSALPHA and so on; -1 says nothing
     bool reduced = false;  // mark as a reduced resolution image
     std::vector<std::uint8_t> iccProfile{};
     std::function<Rgb(int x, int y)> pixel = [](int, int) { return Rgb{128, 128, 128}; };
+    std::function<std::uint8_t(int x, int y)> alpha{};  // the last sample, with extraSample
     // For 16-bit unsigned files, each sample at full precision instead of pixel.
     std::function<std::uint16_t(int x, int y, int sample)> wide16{};
     std::vector<TiffImage> subIfds{};  // written as SubIFDs of this image
