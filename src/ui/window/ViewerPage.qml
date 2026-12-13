@@ -400,14 +400,15 @@ Rectangle {
 
     CompareSet { id: compareSet }
 
-    // Over the candidate, under its name: to the other candidates, and the choice between the two.
+    // Over the right picture, under its name: the layout, and when comparing files the way to the
+    // other candidates and the choice between the two. Not while only held to see the original.
     Rectangle {
         objectName: "compareButtons"
         anchors.right: surface.right
         anchors.top: surface.top
         anchors.rightMargin: 8
         anchors.topMargin: compareSplitter.labelsBottom + 4
-        visible: page.comparing === "files"
+        visible: page.comparing === "files" || (page.comparing === "edit" && !page.holdingOriginal)
         width: compareRow.implicitWidth + 8
         height: compareRow.implicitHeight + 8
         color: Theme.badge
@@ -442,6 +443,7 @@ Rectangle {
                 iconName: "line-up"
                 text: "Line Up Again (a drag with Shift moves one picture alone)"
                 enabled: surface.view.shifted || otherSurface.view.shifted
+                visible: page.comparing === "files" || enabled
                 onClicked: surface.view.resetShift()
             }
             IconButton {

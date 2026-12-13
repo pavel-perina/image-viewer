@@ -2146,6 +2146,45 @@ TEST(Compare, ApplyingAnAdjustmentEndsBeforeAndAfter) {
 }
 
 
+// Why: the layout was a button when comparing files, but for Before and After only a line deep
+// in the menu, where it is not found.
+// Input: Before and After in Adjust, a click on the button there, then the original held.
+// Truth: the layout turns, the buttons about candidates are not offered, as there are none,
+// and nothing covers the original while it is held.
+TEST(Compare, BeforeAndAfterHasTheLayoutButtonInAdjust) {
+    QTemporaryDir dir;
+    ComparePage f(writeGradient(dir, QStringLiteral("a.jpg"), 400, 300, false));
+    ASSERT_TRUE(settled(f.image));
+    f.page->setProperty("sideBySide", false);
+    QMetaObject::invokeMethod(f.page, "startAdjust");
+    f.page->findChild<QObject*>(QStringLiteral("adjustPanel"))->setProperty("midtones", 1.5);
+    QMetaObject::invokeMethod(f.page, "toggleBeforeAfter");
+    ASSERT_TRUE(waitUntil([&] { return f.active(); }));
+
+    const auto item = [&](const char* name) { return f.page->findChild<QQuickItem*>(QString::fromLatin1(name)); };
+    QQuickItem* layout = item("compareSideBySide");
+    ASSERT_NE(layout, nullptr);
+    ASSERT_TRUE(waitUntil([&] { return layout->isVisible() && layout->width() > 0; }));
+    for (const char* name : {"comparePrevious", "compareFavourite", "compareDrop", "compareLineUp", "compareNext"}) {
+        EXPECT_FALSE(item(name)->isVisible()) << name;
+    }
+    const auto click = [&] {
+        QTest::mouseClick(&f.view, Qt::LeftButton, Qt::NoModifier,
+                          layout->mapToScene(QPointF(layout->width() / 2, layout->height() / 2)).toPoint());
+    };
+    click();
+    EXPECT_TRUE(f.page->property("showingSideBySide").toBool());
+    EXPECT_EQ(f.page->property("tool").toString(), QStringLiteral("adjust")) << "still adjusting";
+    waitUntil([] { return false; }, 100);  // laid out anew
+    click();
+    EXPECT_FALSE(f.page->property("showingSideBySide").toBool());
+
+    f.page->setProperty("holdingOriginal", true);
+    EXPECT_FALSE(layout->isVisible());
+    f.page->setProperty("holdingOriginal", false);
+    EXPECT_TRUE(layout->isVisible());
+}
+
 // Why: the folder tree's menu offers the folder to the system's file manager (Explorer,
 // Dolphin), for what the program does not do itself.
 // Input: a folder "sub" beside the pictures, its menu opened as a right click opens it.

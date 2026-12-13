@@ -81,11 +81,12 @@ change nothing useful. The first press of a double click does this too, for that
 * The menu holds what starts a comparison and the choice of layout. Make Favourite and Leave Out
   are only buttons over the candidate, with their keys, as they mean nothing outside a
   comparison and would sit greyed out in the menu.
-* Side by Side, in View > Compare and among the buttons over the candidate, puts each picture in
+* Side by Side, in View > Compare and a button over the right picture, puts each picture in
   half the room instead, the favourite or Before on the left, still zooming and scrolling
   together; the choice is remembered. It is an alternative, as over each other shows small
   differences at one place best and side by side the whole of both. It still asks for pictures of
-  one size, so that the views can stay linked pixel for pixel.
+  one size, so that the views can stay linked pixel for pixel. Before and After has the button
+  too, in Adjust as well, as a line deep in the menu is not found; it goes while Original is held.
 * A drag with Shift moves one picture alone, to line up two taken a little apart, as a series
   from the hand is. The two then move together again, that far apart, kept in image pixels so
   that it holds at any zoom. Line Up Again among the buttons, another candidate or the end of the
