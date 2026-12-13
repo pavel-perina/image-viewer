@@ -24,9 +24,12 @@ Writing pictures, and the JPEG tools that do not encode again.
   an sRGB chunk, AVIF sRGB colour codes and JPEG XL an sRGB colour encoding. Lossy JPEG XL
   stores a profile it recognises as a compact description and gives back an equivalent one,
   not the same bytes.
-* EXIF is written to JPEG, PNG (eXIf), WebP, AVIF and JPEG XL, with the orientation reset to 1,
-  the pixel dimensions set and the thumbnail unlinked, as the pixels are written as given.
-  Not to TIFF yet, where it needs its own directory.
+* EXIF is written to JPEG, PNG (eXIf), WebP, AVIF, JPEG XL and TIFF, with the orientation reset
+  to 1, the pixel dimensions set and the thumbnail unlinked, as the pixels are written as given.
+  In TIFF it is no block but the page's own tags: libtiff writes the file in the EXIF's byte
+  order, and its camera tags, EXIF and GPS directories are then appended and linked from a new
+  first directory (`ExifDirectories::addToTiff`), with no values to swap. Left out are the
+  MakerNote, whose own offsets may not survive the move, and the tags EXIF has for JPEG alone.
 * XMP is written as given, with `tiff:Orientation` reset the same way as in the lossless
   JPEG tools: APP1 in JPEG, an uncompressed iTXt chunk in PNG, tag 700 in TIFF, the XMP chunk
   in WebP and an `xml ` box in JPEG XL; AVIF through libavif. A JPEG packet longer than one
@@ -50,8 +53,10 @@ Writing pictures, and the JPEG tools that do not encode again.
   including one made from what the file says (CICP, PNG chunks, Adobe RGB from EXIF).
 * The readers keep the EXIF block and the XMP packet as stored (`rawExif` and `xmp` in
   `SubimageInfo`): JPEG APP1, PNG eXIf and uncompressed iTXt, WebP chunks, AVIF through libavif,
-  JPEG XL boxes and TIFF tag 700. A TIFF file's EXIF is not kept, as libtiff gives fields rather
-  than bytes; it would have to be rebuilt.
+  JPEG XL boxes and TIFF tag 700. A TIFF page's EXIF is gathered into a block like a JPEG's from
+  the file libtiff has mapped (`ExifDirectories::pageExif`): its camera tags, EXIF and GPS
+  directories, without the MakerNote. Its fields are read from that block too, which gives a
+  TIFF its position, as libtiff reads no GPS. BigTIFF pages give none.
 * Keeping camera data is the default. Removing the location empties the GPS directory, zeroing
   its values as well so that no trace stays in the bytes, and overwrites the `exif:GPS*`
   properties in XMP with spaces, which keeps the packet's size and its XML valid. Place names

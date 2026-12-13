@@ -282,6 +282,40 @@ TEST_F(Writer, MetadataTimestampRoundTripsAcrossContainersWithoutReencoding) {
     }
 }
 
+// A TIFF keeps the EXIF of what it was made from, and gives it on again when saved anew or as
+// another format, as saving with metadata kept promises. Input: the example camera EXIF, with
+// a position, in both byte orders. Truth: its fields as parseExif reads them from the block.
+TEST_F(Writer, TiffKeepsTheExifThroughSavingAgain) {
+    const ImageBuffer image = makeImage({64, 48}, PixelFormat::Bgrx8, smooth);
+    for (const bool little : {true, false}) {
+        SCOPED_TRACE(little ? "little-endian" : "big-endian");
+        const std::vector<std::uint8_t> block = test::exampleExifBlock(little);
+        const ExifData camera = parseExif(block);
+        ASSERT_TRUE(camera.latitude && camera.exposureSeconds);
+        const auto expectCamera = [&](const ExifData& exif) {
+            EXPECT_EQ(exif.make, camera.make);
+            EXPECT_EQ(exif.model, camera.model);
+            EXPECT_EQ(exif.dateTaken, camera.dateTaken);
+            EXPECT_EQ(exif.exposureSeconds, camera.exposureSeconds);
+            EXPECT_EQ(exif.fNumber, camera.fNumber);
+            EXPECT_EQ(exif.focalLength, camera.focalLength);
+            EXPECT_EQ(exif.iso, camera.iso);
+            EXPECT_EQ(exif.latitude, camera.latitude);
+            EXPECT_EQ(exif.longitude, camera.longitude);
+            EXPECT_EQ(exif.orientation, Orientation::Normal) << "the pixels are written upright";
+        };
+        const ReadBack tiff = roundTrip(image, TiffWriteOptions{}, {{}, block, {}});
+        expectCamera(tiff.info.exif);
+        ASSERT_FALSE(tiff.info.rawExif.empty());
+        EXPECT_EQ(tiff.info.rawExif[0], little ? 'I' : 'M');
+
+        const ReadBack again = roundTrip(image, TiffWriteOptions{.compression = TiffCompression::None}, {{}, tiff.info.rawExif, {}});
+        expectCamera(again.info.exif);
+        const ReadBack jpeg = roundTrip(image, JpegWriteOptions{}, {{}, tiff.info.rawExif, {}});
+        expectCamera(jpeg.info.exif);
+    }
+}
+
 // A camera EXIF sample with both endian orders has orientation and GPS, but no offset.
 // The original JPEG scans and ICC are the source of truth for preservation.
 TEST_F(Writer, MetadataAddsAnOffsetAndRemovesLocationWithoutChangingJpegScans) {
@@ -771,6 +805,11 @@ TEST_F(Writer, MetadataSetsALocationInATiff) {
     ASSERT_TRUE(source) << source.error();
     const auto tile = (*source)->readTile({0, 0, 0, 0}, {});
     EXPECT_TRUE(tile) << (tile ? "" : tile.error());
+    // The viewer reads the position back, for the info panel and the map.
+    const ExifData shown = (*source)->subimages().front().exif;
+    ASSERT_TRUE(shown.latitude && shown.longitude);
+    EXPECT_NEAR(*shown.latitude, -1.5, 1e-7);
+    EXPECT_NEAR(*shown.longitude, -2.25, 1e-7);
 }
 
 // A bare JPEG XL codestream and a simple WebP must gain metadata without encoding their pixels.

@@ -44,6 +44,46 @@ bool descriptiveTag(unsigned tag) {
     }
 }
 
+// What a page's own camera tags are, besides the pointers to its EXIF and GPS directories.
+bool cameraTag(unsigned tag) {
+    switch (tag) {
+    case 270:  // ImageDescription
+    case 271:  // Make
+    case 272:  // Model
+    case 305:  // Software
+    case 306:  // DateTime
+    case 315:  // Artist
+    case 316:  // HostComputer
+    case 33432:  // Copyright
+        return true;
+    default:
+        return false;
+    }
+}
+
+bool pageExifTag(unsigned tag) { return cameraTag(tag) || tag == 274 || tag == kExifIfd || tag == kGpsIfd; }
+bool notMakerNote(unsigned tag) { return tag != 0x927c; }
+// What EXIF in a TIFF holds: not the tags for JPEG alone, which a TIFF's own tags say better.
+bool tiffExifTag(unsigned tag) {
+    switch (tag) {
+    case 0x927c:  // MakerNote
+    case 0x9101:  // ComponentsConfiguration
+    case 0x9102:  // CompressedBitsPerPixel
+    case 0xa002:  // PixelXDimension
+    case 0xa003:  // PixelYDimension
+    case kInteropIfd:
+        return false;
+    default:
+        return true;
+    }
+}
+
+void put32(std::vector<std::uint8_t>& bytes, std::size_t at, std::uint32_t n, bool little) {
+    for (unsigned i = 0; i < 4; ++i) {
+        bytes[at + (little ? i : 3 - i)] = static_cast<std::uint8_t>(n >> (8 * i));
+    }
+}
+
 bool validDate(std::string_view text) {
     const auto number = [&](std::size_t at, std::size_t digits) {
         unsigned result = 0;
@@ -111,6 +151,10 @@ Result<ExifDirectories::Directory> ExifDirectories::directory(std::size_t link, 
     if (offset == 0 && fits(link, width)) {
         return Directory{link, 0, 0, 0};
     }
+    return directoryAt(offset, link);
+}
+
+Result<ExifDirectories::Directory> ExifDirectories::directoryAt(std::uint64_t offset, std::size_t link) const {
     const auto count = number(static_cast<std::size_t>(offset), m_countSize);
     if (offset < m_pointerSize * 2 || count > 65535 ||
         !fits(offset, m_countSize + count * m_entrySize + m_pointerSize)) {
@@ -163,6 +207,126 @@ Result<std::span<const std::uint8_t>> ExifDirectories::value(std::size_t entry) 
         return std::unexpected("invalid TIFF tag offset");
     }
     return m_bytes.subspan(static_cast<std::size_t>(at), static_cast<std::size_t>(length));
+}
+
+Result<std::vector<std::uint8_t>> ExifDirectories::copyEntry(std::size_t entry, std::vector<std::uint8_t>& to,
+                                                             bool (*keep)(unsigned), int depth) const {
+    const auto raw = m_bytes.subspan(entry, m_entrySize);
+    std::vector<std::uint8_t> copy(raw.begin(), raw.end());
+    const auto tag = number(entry, 2);
+    if (tag == kExifIfd || tag == kGpsIfd || tag == kInteropIfd) {
+        const auto sub = directory(entry + 8);
+        if (!sub) {
+            return std::unexpected(sub.error());
+        }
+        const auto at = copyDirectory(*sub, to, keep, depth + 1);
+        if (!at) {
+            return std::unexpected(at.error());
+        }
+        put32(copy, 8, static_cast<std::uint32_t>(*at), m_little);
+        return copy;
+    }
+    const auto value = this->value(entry);
+    if (!value) {
+        return std::unexpected(value.error());
+    }
+    if (value->size() > 4) {
+        to.resize((to.size() + 1) / 2 * 2, 0);
+        if (to.size() + value->size() > std::numeric_limits<std::uint32_t>::max()) {
+            return std::unexpected("TIFF file is too large for EXIF");
+        }
+        put32(copy, 8, static_cast<std::uint32_t>(to.size()), m_little);
+        to.insert(to.end(), value->begin(), value->end());
+    }
+    return copy;
+}
+
+Result<std::size_t> ExifDirectories::copyDirectory(const Directory& dir, std::vector<std::uint8_t>& to,
+                                                   bool (*keep)(unsigned), int depth) const {
+    if (depth > 4 || m_pointerSize != 4) {
+        return std::unexpected("EXIF directories nest too deep or are BigTIFF");
+    }
+    std::vector<std::vector<std::uint8_t>> entries;
+    for (std::size_t i = 0; i < dir.count; ++i) {
+        const auto entry = dir.offset + m_countSize + i * m_entrySize;
+        // A broken entry is left out rather than losing the rest.
+        if (keep(static_cast<unsigned>(number(entry, 2)))) {
+            if (auto copy = copyEntry(entry, to, keep == pageExifTag ? notMakerNote : keep, depth)) {
+                entries.push_back(std::move(*copy));
+            }
+        }
+    }
+    to.resize((to.size() + 1) / 2 * 2, 0);
+    const auto start = to.size();
+    to.resize(start + 2 + entries.size() * 12 + 4, 0);
+    to[start + (m_little ? 0 : 1)] = static_cast<std::uint8_t>(entries.size());
+    to[start + (m_little ? 1 : 0)] = static_cast<std::uint8_t>(entries.size() >> 8);
+    for (std::size_t i = 0; i < entries.size(); ++i) {
+        std::ranges::copy(entries[i], to.begin() + static_cast<std::ptrdiff_t>(start + 2 + 12 * i));
+    }
+    return start;
+}
+
+std::vector<std::uint8_t> ExifDirectories::pageExif(std::span<const std::uint8_t> file, std::uint64_t directory) {
+    const ExifDirectories source(file);
+    const auto page = source.m_valid ? source.directoryAt(directory, 0) : Result<Directory>(std::unexpected(""));
+    if (!page || source.m_pointerSize != 4 ||
+        !(source.find(*page, kExifIfd) || source.find(*page, kGpsIfd) || source.find(*page, 271))) {
+        return {};
+    }
+    std::vector<std::uint8_t> exif{file[0], file[1], 0, 0, 0, 0, 0, 0};
+    exif[source.m_little ? 2 : 3] = 42;
+    const auto at = source.copyDirectory(*page, exif, pageExifTag, 0);
+    if (!at) {
+        return {};
+    }
+    put32(exif, 4, static_cast<std::uint32_t>(*at), source.m_little);
+    return exif;
+}
+
+Result<void> ExifDirectories::addToTiff(std::vector<std::uint8_t>& file, std::span<const std::uint8_t> exif) {
+    const ExifDirectories from(exif);
+    const auto fromPage = from.pageDirectory(0);
+    if (!fromPage || from.m_pointerSize != 4) {
+        return std::unexpected("EXIF to add is not understood");
+    }
+    std::vector<std::uint8_t> output = file;
+    const ExifDirectories into(file);
+    const auto page = into.pageDirectory(0);
+    if (!page || into.m_pointerSize != 4 || into.m_little != from.m_little) {
+        return std::unexpected("TIFF file to add EXIF to is not understood");
+    }
+    // The page's own entries first, then what the EXIF adds that the page lacks.
+    std::vector<std::pair<unsigned, std::vector<std::uint8_t>>> entries;
+    for (std::size_t i = 0; i < page->count; ++i) {
+        const auto entry = page->offset + 2 + 12 * i;
+        const auto raw = file.begin() + static_cast<std::ptrdiff_t>(entry);
+        entries.emplace_back(static_cast<unsigned>(into.number(entry, 2)), std::vector<std::uint8_t>(raw, raw + 12));
+    }
+    for (std::size_t i = 0; i < fromPage->count; ++i) {
+        const auto entry = fromPage->offset + 2 + 12 * i;
+        const auto tag = static_cast<unsigned>(from.number(entry, 2));
+        if ((cameraTag(tag) || tag == kExifIfd || tag == kGpsIfd) && !into.find(*page, tag)) {
+            if (auto copy = from.copyEntry(entry, output, tiffExifTag, 0)) {
+                entries.emplace_back(tag, std::move(*copy));
+            }
+        }
+    }
+    std::ranges::sort(entries, {}, &std::pair<unsigned, std::vector<std::uint8_t>>::first);
+    output.resize((output.size() + 1) / 2 * 2, 0);
+    const auto start = output.size();
+    output.resize(start + 2 + entries.size() * 12 + 4, 0);
+    into.put(output, start, 2, entries.size());
+    for (std::size_t i = 0; i < entries.size(); ++i) {
+        std::ranges::copy(entries[i].second, output.begin() + static_cast<std::ptrdiff_t>(start + 2 + 12 * i));
+    }
+    into.put(output, start + 2 + 12 * entries.size(), 4, into.number(page->end, 4));
+    if (start > std::numeric_limits<std::uint32_t>::max()) {
+        return std::unexpected("TIFF file is too large for EXIF");
+    }
+    into.put(output, 4, 4, start);
+    file = std::move(output);
+    return {};
 }
 
 std::optional<std::size_t> ExifDirectories::usedEnd() const {
