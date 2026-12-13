@@ -51,6 +51,22 @@ std::span<const std::uint8_t> exifTiffStructure(std::span<const std::uint8_t> bl
 // Whatever is malformed is left alone.
 void resetExifForPixels(std::span<std::uint8_t> tiff, int width, int height);
 
+// The density of the pixels, as IFD0's XResolution, YResolution and ResolutionUnit give it.
+// For a photo it is only a size to print at, but a scanner or a program that measures writes
+// what a pixel spans, and the unit may be given elsewhere, as in an ImageJ description.
+struct PixelDensity {
+    double x = 72;
+    double y = 72;
+    int unit = 2;  // as stored: 1 none, 2 inch, 3 centimetre
+};
+
+// The density of a TIFF structure (without "Exif\0\0"), if it gives both resolutions.
+std::optional<PixelDensity> exifResolution(std::span<const std::uint8_t> tiff);
+
+// Multiplies the resolutions in place by the scale of a resize, so that a pixel still spans
+// what it does, which keeps a measured density right. Whatever is malformed is left alone.
+void scaleExifResolution(std::span<std::uint8_t> tiff, double scale);
+
 // Empties the GPS directory in place, zeroing the values too, so that no trace of the position
 // is left. The directory stays, with no entries. Whatever is malformed is left alone.
 void removeExifLocation(std::span<std::uint8_t> tiff);

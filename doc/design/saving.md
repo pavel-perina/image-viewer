@@ -30,6 +30,12 @@ Writing pictures, and the JPEG tools that do not encode again.
   order, and its camera tags, EXIF and GPS directories are then appended and linked from a new
   first directory (`ExifDirectories::addToTiff`), with no values to swap. Left out are the
   MakerNote, whose own offsets may not survive the move, and the tags EXIF has for JPEG alone.
+* The density (XResolution, YResolution, ResolutionUnit) is kept with the EXIF: for a photo it
+  is only a size to print at, but a scanner or ImageJ writes what a pixel spans. A TIFF is given
+  the source's, as baseline TIFF wants one, else 72 pixels per inch. ImageJ puts the unit of its
+  density in its description (`ImageJ=` ... `unit=micron`), so without the source's density that
+  description is left out of a TIFF rather than paired with the default. exiftool still calls
+  Deflate not baseline; it is in every current reader, so it stays the default.
 * XMP is written as given, with `tiff:Orientation` reset the same way as in the lossless
   JPEG tools: APP1 in JPEG, an uncompressed iTXt chunk in PNG, tag 700 in TIFF, the XMP chunk
   in WebP and an `xml ` box in JPEG XL; AVIF through libavif. A JPEG packet longer than one
@@ -54,8 +60,8 @@ Writing pictures, and the JPEG tools that do not encode again.
 * The readers keep the EXIF block and the XMP packet as stored (`rawExif` and `xmp` in
   `SubimageInfo`): JPEG APP1, PNG eXIf and uncompressed iTXt, WebP chunks, AVIF through libavif,
   JPEG XL boxes and TIFF tag 700. A TIFF page's EXIF is gathered into a block like a JPEG's from
-  the file libtiff has mapped (`ExifDirectories::pageExif`): its camera tags, EXIF and GPS
-  directories, without the MakerNote. Its fields are read from that block too, which gives a
+  the file libtiff has mapped (`ExifDirectories::pageExif`): its camera tags, density, EXIF and
+  GPS directories, without the MakerNote. Its fields are read from that block too, which gives a
   TIFF its position, as libtiff reads no GPS. BigTIFF pages give none.
 * Keeping camera data is the default. Removing the location empties the GPS directory, zeroing
   its values as well so that no trace stays in the bytes, and overwrites the `exif:GPS*`

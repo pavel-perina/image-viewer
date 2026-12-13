@@ -521,6 +521,11 @@ Result<std::vector<std::uint8_t>> encodeTiff(const ImageBuffer& image, const Wri
     TIFFSetField(tiff, TIFFTAG_PHOTOMETRIC, pixels.colours == 1 ? PHOTOMETRIC_MINISBLACK : PHOTOMETRIC_RGB);
     TIFFSetField(tiff, TIFFTAG_PLANARCONFIG, PLANARCONFIG_CONTIG);
     TIFFSetField(tiff, TIFFTAG_ORIENTATION, ORIENTATION_TOPLEFT);
+    // Baseline TIFF wants a density; the source's, else 72 pixels per inch, the usual default.
+    const PixelDensity density = exifResolution(exif).value_or(PixelDensity{});
+    TIFFSetField(tiff, TIFFTAG_XRESOLUTION, density.x);
+    TIFFSetField(tiff, TIFFTAG_YRESOLUTION, density.y);
+    TIFFSetField(tiff, TIFFTAG_RESOLUTIONUNIT, static_cast<std::uint16_t>(density.unit));
     switch (options.compression) {
     case TiffCompression::None:
         TIFFSetField(tiff, TIFFTAG_COMPRESSION, COMPRESSION_NONE);

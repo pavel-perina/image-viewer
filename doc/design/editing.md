@@ -59,6 +59,10 @@ Adjust Colours in [a file of its own](adjust-colours.md).
 * It uses the Magic Kernel Sharp resize of thumbnails, in linear light for 8-bit images, on
   the full-size picture. The edit keeps the size and whether to fill, so undo and replay give
   the same result. Sizes are limited to what can still be saved whole.
+* The density in the EXIF is scaled with the pixels (`scaleExifResolution`), so that a pixel
+  still spans what it did: halving a 600 dpi scan gives 300 dpi, not a print twice as small at
+  600. A crop or a frame keeps it. Turning by a quarter does not swap a density that differs
+  across and down; such files are rare.
 
 ## Straighten
 

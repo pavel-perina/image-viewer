@@ -212,6 +212,10 @@ std::shared_ptr<ImageSource> Document::source() const {
     info.orientation = Orientation::Normal;
     info.exif.orientation = Orientation::Normal;
     resetExifForPixels(info.rawExif, edited.width, edited.height);
+    // A pixel resized spans more or less than before; cropping or framing changes no pixel.
+    if (const double scale = this->scale(); scale != 1) {
+        scaleExifResolution(info.rawExif, scale);
+    }
     resetXmpOrientation(info.xmp);
     info.stored.storedLevels = 1;
     // A straightening that keeps the empty corners makes them transparent; a frame takes

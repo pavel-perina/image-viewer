@@ -5,6 +5,7 @@
 #include <cmath>
 #include <limits>
 #include <set>
+#include <string_view>
 
 namespace iv {
 
@@ -61,7 +62,12 @@ bool cameraTag(unsigned tag) {
     }
 }
 
-bool pageExifTag(unsigned tag) { return cameraTag(tag) || tag == 274 || tag == kExifIfd || tag == kGpsIfd; }
+// The density of the pixels, kept with the EXIF so that a resize can scale it and a TIFF saved
+// from any format can give it.
+bool resolutionTag(unsigned tag) { return tag == 282 || tag == 283 || tag == 296; }
+bool pageExifTag(unsigned tag) {
+    return cameraTag(tag) || resolutionTag(tag) || tag == 274 || tag == kExifIfd || tag == kGpsIfd;
+}
 bool notMakerNote(unsigned tag) { return tag != 0x927c; }
 // What EXIF in a TIFF holds: not the tags for JPEG alone, which a TIFF's own tags say better.
 bool tiffExifTag(unsigned tag) {
@@ -271,7 +277,8 @@ std::vector<std::uint8_t> ExifDirectories::pageExif(std::span<const std::uint8_t
     const ExifDirectories source(file);
     const auto page = source.m_valid ? source.directoryAt(directory, 0) : Result<Directory>(std::unexpected(""));
     if (!page || source.m_pointerSize != 4 ||
-        !(source.find(*page, kExifIfd) || source.find(*page, kGpsIfd) || source.find(*page, 271))) {
+        !(source.find(*page, kExifIfd) || source.find(*page, kGpsIfd) || source.find(*page, 271) ||
+          source.find(*page, 282))) {
         return {};
     }
     std::vector<std::uint8_t> exif{file[0], file[1], 0, 0, 0, 0, 0, 0};
@@ -303,10 +310,18 @@ Result<void> ExifDirectories::addToTiff(std::vector<std::uint8_t>& file, std::sp
         const auto raw = file.begin() + static_cast<std::ptrdiff_t>(entry);
         entries.emplace_back(static_cast<unsigned>(into.number(entry, 2)), std::vector<std::uint8_t>(raw, raw + 12));
     }
+    // ImageJ gives the unit of its density in its description, which without the density the
+    // source had would pair that unit with the page's default.
+    const auto imageJ = [&](std::size_t entry) {
+        const auto text = from.value(entry);
+        const std::string_view start = text ? std::string_view(reinterpret_cast<const char*>(text->data()), text->size()) : "";
+        return !from.find(*fromPage, 282) && start.starts_with("ImageJ=");
+    };
     for (std::size_t i = 0; i < fromPage->count; ++i) {
         const auto entry = fromPage->offset + 2 + 12 * i;
         const auto tag = static_cast<unsigned>(from.number(entry, 2));
-        if ((cameraTag(tag) || tag == kExifIfd || tag == kGpsIfd) && !into.find(*page, tag)) {
+        const bool added = cameraTag(tag) || tag == kExifIfd || tag == kGpsIfd;
+        if (added && !into.find(*page, tag) && !(tag == 270 && imageJ(entry))) {
             if (auto copy = from.copyEntry(entry, output, tiffExifTag, 0)) {
                 entries.emplace_back(tag, std::move(*copy));
             }

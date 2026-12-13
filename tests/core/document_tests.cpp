@@ -7,10 +7,12 @@
 #include <gtest/gtest.h>
 
 #include "core/edit/document.h"
+#include "core/metadata/exif.h"
 #include "core/save/image_writer.h"
 #include "core/formats/jpeg_source.h"
 #include "core/save/save_image.h"
 #include "core/model/whole_image_source.h"
+#include "test_exif.h"
 #include "test_jpeg.h"
 
 using namespace iv;
@@ -49,6 +51,29 @@ bool isBlue(const ImageBuffer& image, int x, int y) {
 }
 
 }  // namespace
+
+// A density says what a pixel spans, so a resize scales it and a crop keeps it, or a scan
+// saved smaller would measure wrong. Input: 300 pixels per inch on an 80 x 40 JPEG, halved,
+// and cropped. Truth: the density in the EXIF of the edited picture.
+TEST(Document, AResizeScalesTheDensityAndACropKeepsIt) {
+    JpegOptions options;
+    options.width = 80;
+    options.height = 40;
+    options.exif = densityExifBlock(300, 2, "");
+    const auto source = openJpegSource(encodeJpeg(options));
+    ASSERT_TRUE(source);
+    const auto densityOf = [](const Document& document) {
+        const auto info = document.source()->subimages().front();
+        return exifResolution(exifTiffStructure(info.rawExif)).value_or(PixelDensity{0, 0, 0});
+    };
+    Document document(*source, 0);
+    document.apply(CropEdit{{0, 0, 60, 40}});
+    EXPECT_DOUBLE_EQ(densityOf(document).x, 300);
+    document.apply(ResizeEdit{{30, 20}});
+    EXPECT_DOUBLE_EQ(densityOf(document).x, 150);
+    EXPECT_DOUBLE_EQ(densityOf(document).y, 150);
+    EXPECT_EQ(densityOf(document).unit, 2);
+}
 
 TEST(Document, WithoutEditsIsTheUprightPicture) {
     const Document document(turnedJpeg(), 0);

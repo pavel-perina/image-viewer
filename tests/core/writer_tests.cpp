@@ -316,6 +316,53 @@ TEST_F(Writer, TiffKeepsTheExifThroughSavingAgain) {
     }
 }
 
+// Baseline TIFF wants a density, and a scan's says what a pixel spans, so a saved TIFF gives the
+// density it was made from, through saving again and into a JPEG, and 72 pixels per inch when
+// there was none. Input: no EXIF, and EXIF with 600 per inch. Truth: the densities written.
+TEST_F(Writer, TiffGivesTheDensityOfItsSourceOr72PerInch) {
+    const ImageBuffer image = makeImage({64, 48}, PixelFormat::Bgrx8, smooth);
+    const auto densityOf = [](const ReadBack& read) {
+        return exifResolution(exifTiffStructure(read.info.rawExif)).value_or(PixelDensity{0, 0, 0});
+    };
+    const auto expectDensity = [&](const ReadBack& read, double perUnit, int unit) {
+        const PixelDensity density = densityOf(read);
+        EXPECT_DOUBLE_EQ(density.x, perUnit);
+        EXPECT_DOUBLE_EQ(density.y, perUnit);
+        EXPECT_EQ(density.unit, unit);
+    };
+    expectDensity(roundTrip(image, TiffWriteOptions{}), 72, 2);
+    const ReadBack scan = roundTrip(image, TiffWriteOptions{}, {{}, test::densityExifBlock(600, 2, ""), {}});
+    expectDensity(scan, 600, 2);
+    expectDensity(roundTrip(image, TiffWriteOptions{.compression = TiffCompression::None}, {{}, scan.info.rawExif, {}}), 600, 2);
+    expectDensity(roundTrip(image, JpegWriteOptions{}, {{}, scan.info.rawExif, {}}), 600, 2);
+}
+
+// ImageJ gives the unit of its density in its description, so the description goes into a TIFF
+// only with the density it came with; paired with the default 72 per inch it would measure
+// wrong. Input: an ImageJ description in microns with 2.5 pixels per unit, and without a
+// density. Truth: the description in the bytes written, and the density read back.
+TEST_F(Writer, AnImageJDescriptionGoesIntoATiffOnlyWithItsDensity) {
+    const ImageBuffer image = makeImage({64, 48}, PixelFormat::Bgrx8, smooth);
+    constexpr std::string_view description = "ImageJ=1.54f\nunit=micron\n";
+    const auto holdsDescription = [&](const std::vector<std::uint8_t>& bytes) {
+        return std::ranges::search(bytes, std::string_view("unit=micron")).size() > 0;
+    };
+    const auto measured = encodeImage(image, {{}, test::densityExifBlock(2.5, 1, description), {}}, TiffWriteOptions{});
+    ASSERT_TRUE(measured) << measured.error();
+    EXPECT_TRUE(holdsDescription(*measured));
+    const ReadBack read = roundTrip(image, TiffWriteOptions{}, {{}, test::densityExifBlock(2.5, 1, description), {}});
+    const PixelDensity density = exifResolution(exifTiffStructure(read.info.rawExif)).value_or(PixelDensity{});
+    EXPECT_DOUBLE_EQ(density.x, 2.5);
+    EXPECT_EQ(density.unit, 1);
+
+    const auto unmeasured = encodeImage(image, {{}, test::densityExifBlock(0, 0, description), {}}, TiffWriteOptions{});
+    ASSERT_TRUE(unmeasured) << unmeasured.error();
+    EXPECT_FALSE(holdsDescription(*unmeasured));
+    const auto plain = encodeImage(image, {{}, test::densityExifBlock(0, 0, "A plain description"), {}}, TiffWriteOptions{});
+    ASSERT_TRUE(plain) << plain.error();
+    EXPECT_FALSE(std::ranges::search(*plain, std::string_view("A plain description")).empty()) << "other descriptions stay";
+}
+
 // A camera EXIF sample with both endian orders has orientation and GPS, but no offset.
 // The original JPEG scans and ICC are the source of truth for preservation.
 TEST_F(Writer, MetadataAddsAnOffsetAndRemovesLocationWithoutChangingJpegScans) {

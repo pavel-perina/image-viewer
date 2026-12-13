@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <cmath>
 #include <vector>
 
 namespace iv {
@@ -392,6 +393,48 @@ public:
         }
     }
 
+    std::optional<PixelDensity> resolution() {
+        if (!valid()) {
+            return std::nullopt;
+        }
+        std::optional<double> x;
+        std::optional<double> y;
+        PixelDensity density;
+        forEachEntry(read32(4), [&](std::size_t entry) {
+            const std::uint16_t tag = read16(entry);
+            if (tag == 0x011A) {
+                x = rational(entry);
+            } else if (tag == 0x011B) {
+                y = rational(entry);
+            } else if (tag == 0x0128) {
+                density.unit = static_cast<int>(integer(entry).value_or(2));
+            }
+        });
+        if (!x || !y || density.unit < 1 || density.unit > 3) {
+            return std::nullopt;
+        }
+        density.x = *x;
+        density.y = *y;
+        return density;
+    }
+
+    void scaleResolution(double scale) {
+        if (!valid() || !(scale > 0)) {
+            return;
+        }
+        // Both may point at one value, which is to be scaled once.
+        std::size_t scaled = 0;
+        forEachEntry(read32(4), [&](std::size_t entry) {
+            const std::uint16_t tag = read16(entry);
+            if ((tag == 0x011A || tag == 0x011B) && read32(entry + 8) != scaled) {
+                scaled = read32(entry + 8);
+                if (const auto value = rational(entry)) {
+                    setRational(entry, *value * scale);
+                }
+            }
+        });
+    }
+
     // Empties the GPS directory, zeroing its entries and the values they point to, so that
     // the position is not left behind in the bytes either.
     void removeLocation() {
@@ -494,6 +537,30 @@ private:
         }
     }
 
+    // A single positive RATIONAL, whose value is stored after the directory.
+    std::optional<double> rational(std::size_t entry) const {
+        const std::size_t at = read32(entry + 8);
+        if (read16(entry + 2) != 5 || read32(entry + 4) != 1 || at < 8 || !fits(at, 8)) {
+            return std::nullopt;
+        }
+        const std::uint32_t denominator = read32(at + 4);
+        if (denominator == 0 || read32(at) == 0) {
+            return std::nullopt;
+        }
+        return static_cast<double>(read32(at)) / denominator;
+    }
+    // In ten thousandths where the numerator holds them, else in whole numbers.
+    void setRational(std::size_t entry, double value) {
+        const std::size_t at = read32(entry + 8);
+        const std::uint32_t denominator = value * 10000 < 4e9 ? 10000 : 1;
+        const double numerator = std::round(value * denominator);
+        if (numerator < 1 || numerator > 4e9) {
+            return;
+        }
+        write32(at, static_cast<std::uint32_t>(numerator));
+        write32(at + 4, denominator);
+    }
+
     // Visits each entry of the directory and returns where its next-directory offset is, or 0
     // if the directory is not all there.
     template <typename Visit>
@@ -521,5 +588,12 @@ private:
 void resetExifForPixels(std::span<std::uint8_t> tiff, int width, int height) { ExifPatcher(tiff).apply(width, height); }
 
 void removeExifLocation(std::span<std::uint8_t> tiff) { ExifPatcher(tiff).removeLocation(); }
+
+std::optional<PixelDensity> exifResolution(std::span<const std::uint8_t> tiff) {
+    // The patcher only reads here.
+    return ExifPatcher({const_cast<std::uint8_t*>(tiff.data()), tiff.size()}).resolution();
+}
+
+void scaleExifResolution(std::span<std::uint8_t> tiff, double scale) { ExifPatcher(tiff).scaleResolution(scale); }
 
 }  // namespace iv

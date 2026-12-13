@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string_view>
 #include <vector>
 
 namespace iv::test {
@@ -9,5 +10,9 @@ namespace iv::test {
 // ISO 400, -2/3 EV, pattern metering, manual/cloudy white balance and software,
 // taken 2024-05-01 12:30:00.
 std::vector<std::uint8_t> exampleExifBlock(bool littleEndian);
+
+// A little-endian APP1 payload with only a description, if not empty, and a density of so many
+// pixels per unit (2 inch, 3 centimetre, 1 none), if not 0.
+std::vector<std::uint8_t> densityExifBlock(double perUnit, int unit, std::string_view description);
 
 }  // namespace iv::test

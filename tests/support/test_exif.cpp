@@ -154,4 +154,26 @@ std::vector<std::uint8_t> exampleExifBlock(bool littleEndian) {
     return block;
 }
 
+std::vector<std::uint8_t> densityExifBlock(double perUnit, int unit, std::string_view description) {
+    const Writer w(true);
+    constexpr std::uint16_t kAscii = 2, kShort = 3, kRational = 5;
+    std::vector<Entry> entries;
+    if (!description.empty()) {
+        const auto text = Writer::text(description);
+        entries.push_back({0x010E, kAscii, static_cast<std::uint32_t>(text.size()), text});
+    }
+    if (perUnit > 0) {
+        const auto value = w.rational(static_cast<std::uint32_t>(perUnit * 1000 + 0.5), 1000);
+        entries.push_back({0x011A, kRational, 1, value});
+        entries.push_back({0x011B, kRational, 1, value});
+        entries.push_back({0x0128, kShort, 1, w.u16(static_cast<std::uint32_t>(unit))});
+    }
+    std::vector<std::uint8_t> block{'E', 'x', 'i', 'f', 0, 0, 'I', 'I', 42, 0, 8, 0, 0, 0};
+    std::vector<std::uint8_t> tiff(block.begin() + 6, block.end());
+    w.directory(tiff, entries);
+    block.resize(6);
+    block.insert(block.end(), tiff.begin(), tiff.end());
+    return block;
+}
+
 }  // namespace iv::test
