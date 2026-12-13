@@ -9,8 +9,9 @@ import ImageViewer
 // entry is current. Up and Down move by one, Left and Right by a column in brief, Enter or a
 // double click activates the current entry and Backspace asks for the parent folder. Ctrl+F, /
 // or a letter typed opens the filter over its lower corner; the best fit becomes current. F2
-// and Del ask to rename or trash the current entry, and a right click or the Menu key for a
-// menu, on an entry or, between them, on the folder (index -1).
+// and Del ask to rename or trash the current entry, Ctrl+C and Ctrl+X to copy or cut it and
+// Ctrl+V to paste into the folder, and a right click or the Menu key for a menu, on an entry
+// or, between them, on the folder (index -1).
 FocusScope {
     id: list
 
@@ -24,6 +25,8 @@ FocusScope {
     signal menuRequested(int index)
     signal renameRequested(int index)
     signal trashRequested(int index)
+    signal copyRequested(int index, bool cut)
+    signal pasteRequested()
 
     readonly property alias filter: filterField
 
@@ -107,6 +110,20 @@ FocusScope {
             event.accepted = true
             return
         }
+        if (!list.typing()) {
+            const copying = event.matches(StandardKey.Copy)
+            if (copying || event.matches(StandardKey.Cut)) {
+                if (currentIndex >= 0)
+                    copyRequested(currentIndex, !copying)
+                event.accepted = true
+                return
+            }
+            if (event.matches(StandardKey.Paste)) {
+                pasteRequested()
+                event.accepted = true
+                return
+            }
+        }
         if (event.modifiers & ~Qt.KeypadModifier)
             return
         if (event.key === Qt.Key_Home) {
@@ -134,7 +151,8 @@ FocusScope {
     // Taken from any shortcut of the window, which would act on something else.
     Keys.onShortcutOverride: (event) => {
         const plain = (event.modifiers & ~Qt.KeypadModifier) === 0
-        event.accepted = plain && !list.typing() && (event.key === Qt.Key_F2 || event.key === Qt.Key_Delete)
+        const clipboard = event.matches(StandardKey.Copy) || event.matches(StandardKey.Cut) || event.matches(StandardKey.Paste)
+        event.accepted = !list.typing() && (clipboard || plain && (event.key === Qt.Key_F2 || event.key === Qt.Key_Delete))
     }
 
     FontMetrics {

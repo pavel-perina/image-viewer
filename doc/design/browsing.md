@@ -107,7 +107,8 @@ Folders, thumbnails, the file chooser and what is done with files.
   and new files in it become the selection.
 * Existing files are never overwritten in place. On a conflict the user chooses skip, replace
   or keep both, and replace sends the old file to the trash first. A file copied onto itself
-  gets a free name, and one moved onto itself stays.
+  gets a free name, and one moved onto itself stays. The question is one `TransferDialog.qml`,
+  shared by the browser and the file chooser.
 * Copies keep the modification time, so they still sort by when they were taken.
 * Folders can be created, renamed and trashed from the tree, but not yet copied or moved.
 * The folder is watched and scanned again 200 ms after changes stop coming in. F5 does it
@@ -158,11 +159,14 @@ Folders, thumbnails, the file chooser and what is done with files.
   made in the chooser is opened at once, as that is where the user means to save; the browser
   stays where it is. Problems from these jobs show in the chooser's problem line.
 * The list of files has a menu too (right click, or the Menu key), `ChooserEntryMenu.qml`: on a
-  file Open With (where the system has a chooser of applications), Rename and Move to Trash; on
-  a folder Rename and Move to Trash, asked as in the tree; on any of them and between them New
-  Folder, Open in File Manager for the folder shown, and Show Hidden Folders. Files go to the
-  trash unasked, as in the browser. F2 and Delete do the same while the list has the keys, and
-  never from the name field or the list's filter, where they edit the text; the menu shows
+  file Open With (where the system has a chooser of applications), Copy, Cut, Rename and Move
+  to Trash; on a folder Rename and Move to Trash, asked as in the tree; on any of them and
+  between them Paste, New Folder, Open in File Manager for the folder shown, and Show Hidden
+  Folders. Files go to the trash unasked, as in the browser. Copy, Cut and Paste work as the
+  browser's, for the one file current, as a file is often found in the wrong folder while
+  choosing; folders are not copied, as in the browser. F2, Delete, Ctrl+C, Ctrl+X and Ctrl+V do
+  the same while the list has the keys, and never from the name field or the list's filter,
+  where they edit the text; the menu shows
   these keys without owning them, as an action's shortcut would act on whatever entry the menu
   was last opened on. `OpenWith` uses only Qt and core, and joined the reusable files for this.
 * Show Hidden Folders is the program's one switch here too (Ctrl+H, except in a text field).

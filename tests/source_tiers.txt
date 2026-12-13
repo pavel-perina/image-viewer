@@ -83,6 +83,7 @@ PathBar.qml
 FolderButton.qml
 FolderMenu.qml
 NameDialog.qml
+TransferDialog.qml
 FileListView.qml
 ThumbnailCell.qml
 FileChooser.qml

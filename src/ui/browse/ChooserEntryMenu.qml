@@ -5,8 +5,8 @@ import QtQuick.Controls
 import ImageViewer
 
 // What can be done from the file chooser's list, from its menu or its keys: open a file with
-// another program, rename or trash a file or folder, and in the folder shown, make a folder,
-// open it in the file manager and show hidden folders or not. Folders are made and trashed
+// another program, copy or cut a file, rename or trash a file or folder, and in the folder
+// shown, paste, make a folder, open it in the file manager and show hidden folders or not. Folders are made and trashed
 // through the chooser's FolderMenu, so that they are asked about as in its tree. Files go to
 // the trash without asking, as in the browser, as the trash gives them back. The keys shown are
 // taken by the list and the chooser, as an action's shortcut would act on whatever entry the
@@ -52,6 +52,38 @@ Item {
             root.context.trash([entry.path])
     }
 
+    // Files only, as in the browser.
+    function copy(entry, cut) {
+        if (!entry || !entry.path || entry.isFolder || (cut && !root.idle))
+            return
+        if (cut)
+            FileClipboard.cutFiles([entry.path])
+        else
+            FileClipboard.copyFiles([entry.path])
+    }
+
+    // As in the browser: files that were cut are moved and the clipboard emptied, and an image
+    // becomes a new file.
+    function paste() {
+        if (!root.idle || root.context.directory === "")
+            return
+        const files = FileClipboard.files()
+        if (files.length === 0) {
+            root.context.pasteImage()
+        } else if (FileClipboard.isCut()) {
+            FileClipboard.clear()
+            transferDialog.transfer(files, root.context.directory, true)
+        } else {
+            transferDialog.transfer(files, root.context.directory, false)
+        }
+    }
+
+    TransferDialog {
+        id: transferDialog
+        objectName: "chooserConflictDialog"
+        context: root.context
+    }
+
     OpenWith {
         id: openWith
         onFailed: (message) => root.failed(message)
@@ -77,6 +109,31 @@ Item {
             visible: menu.hasFile && openWith.available
             height: visible ? implicitHeight : 0
         }
+        AppMenuItem {
+            objectName: "chooserCopyItem"
+            text: "&Copy"
+            keys: "Ctrl+C"
+            visible: menu.hasFile
+            height: visible ? implicitHeight : 0
+            onTriggered: root.copy(menu.entry, false)
+        }
+        AppMenuItem {
+            objectName: "chooserCutItem"
+            text: "Cu&t"
+            keys: "Ctrl+X"
+            visible: menu.hasFile
+            height: visible ? implicitHeight : 0
+            enabled: root.idle
+            onTriggered: root.copy(menu.entry, true)
+        }
+        AppMenuItem {
+            objectName: "chooserPasteItem"
+            text: "&Paste"
+            keys: "Ctrl+V"
+            enabled: root.idle && FileClipboard.canPaste && root.context.directory !== ""
+            onTriggered: root.paste()
+        }
+        MenuSeparator {}
         AppMenuItem {
             objectName: "chooserRenameItem"
             text: "&Rename..."

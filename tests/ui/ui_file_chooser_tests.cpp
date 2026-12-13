@@ -1,5 +1,6 @@
 #include "ui_test_support.h"
 #include "url_catcher.h"
+#include "ui/files/file_clipboard.h"
 #include "ui/files/open_with.h"
 #include "ui/settings/preferences.h"
 
@@ -301,13 +302,16 @@ TEST(FileChooser, TheListsMenuSuitsWhatItIsOpenedOn) {
         EXPECT_TRUE(waitUntil([&] { return !menu->property("visible").toBool(); }));
         return texts;
     };
-    const QStringList folder{"&New Folder...", "&Open in File Manager", "Show &Hidden Folders"};
-    QStringList onFile = QStringList{"&Rename...", "Move to &Trash"} + folder;
+    const QStringList folder{"&Paste", "&New Folder...", "&Open in File Manager", "Show &Hidden Folders"};
+    QStringList onFile = QStringList{"&Copy", "Cu&t", "&Paste", "&Rename...", "Move to &Trash", "&New Folder...",
+                                     "&Open in File Manager", "Show &Hidden Folders"};
     if (openWith->available())
         onFile.prepend(QStringLiteral("Open &With..."));
     EXPECT_EQ(openOn(chooserEntryAt(f, QStringLiteral("a.jpg"))).join('|'), onFile.join('|'));
     EXPECT_EQ(f.item("fileList")->property("currentName").toString(), QStringLiteral("a.jpg"));
-    EXPECT_EQ(openOn(chooserEntryAt(f, QStringLiteral("sub"))).join('|'), (QStringList{"&Rename...", "Move to &Trash..."} + folder).join('|'));
+    EXPECT_EQ(openOn(chooserEntryAt(f, QStringLiteral("sub"))).join('|'),
+              QStringList({"&Paste", "&Rename...", "Move to &Trash...", "&New Folder...", "&Open in File Manager",
+                           "Show &Hidden Folders"}).join('|'));
     QQuickItem* list = f.item("fileList");
     EXPECT_EQ(openOn(list->mapToScene(QPointF(list->width() - 30, list->height() - 30)).toPoint()).join('|'), folder.join('|'));
 }
@@ -363,6 +367,68 @@ TEST(FileChooser, F2AndDelRenameAndTrashOnlyFromTheList) {
     waitUntil([] { return false; }, 100);
     EXPECT_FALSE(names->property("visible").toBool());
     EXPECT_TRUE(QFileInfo::exists(f.dir.filePath(QStringLiteral("d.jpg"))));
+}
+
+// Why: a file is often found in the wrong folder while choosing, so the list copies, cuts and
+// pastes files as the browser does, and the keys stay the name field's while it is typed in.
+// Input: Ctrl+C on a.jpg and Ctrl+V in sub; Ctrl+X on c.jpg and Ctrl+V in sub; a.jpg pasted
+// again into sub, where it now is; Ctrl+C in the name field. The truth: the files on disk, the
+// question about the file already there, skipped, and the clipboard left alone by the field.
+TEST(FileChooser, CtrlCXAndVCopyAndMoveFilesFromTheList) {
+    ChooserFixture f(QStringLiteral("open"));
+    touchFile(f.dir.filePath(QStringLiteral("c.jpg")));
+    f.start(QString());
+    iv::FileClipboard clipboard;
+    clipboard.clear();
+    QQuickItem* list = f.item("fileList");
+    auto* context = f.chooser->findChild<iv::BrowseContext*>();
+    const QString sub = f.dir.filePath(QStringLiteral("sub"));
+    const auto goTo = [&](const QString& folder) {
+        QMetaObject::invokeMethod(f.chooser, "openFolder", Q_ARG(QVariant, folder));
+        ASSERT_TRUE(waitUntil([&] { return f.directory() == folder && !f.listing()->property("loading").toBool(); }));
+        list->forceActiveFocus();
+    };
+    const auto pasteIn = [&](const QString& folder) {
+        goTo(folder);
+        QTest::keyClick(f.window, Qt::Key_V, Qt::ControlModifier);
+    };
+
+    f.pick(QStringLiteral("a.jpg"));
+    list->forceActiveFocus();
+    QTest::keyClick(f.window, Qt::Key_C, Qt::ControlModifier);
+    EXPECT_EQ(clipboard.files(), QStringList{f.dir.filePath(QStringLiteral("a.jpg"))});
+    EXPECT_FALSE(clipboard.isCut());
+    pasteIn(sub);
+    EXPECT_TRUE(waitUntil([&] { return QFileInfo::exists(sub + QStringLiteral("/a.jpg")); }));
+    ASSERT_TRUE(waitUntil([&] { return !context->busy(); }));
+    EXPECT_TRUE(QFileInfo::exists(f.dir.filePath(QStringLiteral("a.jpg")))) << "copied";
+
+    goTo(f.dir.path());
+    f.pick(QStringLiteral("c.jpg"));
+    list->forceActiveFocus();
+    QTest::keyClick(f.window, Qt::Key_X, Qt::ControlModifier);
+    EXPECT_TRUE(clipboard.isCut());
+    pasteIn(sub);
+    EXPECT_TRUE(waitUntil([&] {
+        return QFileInfo::exists(sub + QStringLiteral("/c.jpg")) && !QFileInfo::exists(f.dir.filePath(QStringLiteral("c.jpg")));
+    })) << "moved";
+    ASSERT_TRUE(waitUntil([&] { return !context->busy(); }));
+    EXPECT_TRUE(clipboard.files().isEmpty()) << "what was cut is no longer there";
+
+    clipboard.copyFiles({f.dir.filePath(QStringLiteral("a.jpg"))});
+    list->forceActiveFocus();
+    QTest::keyClick(f.window, Qt::Key_V, Qt::ControlModifier);
+    QObject* question = chooserObject(f, "chooserConflictDialog");
+    ASSERT_NE(question, nullptr);
+    ASSERT_TRUE(waitUntil([&] { return question->property("opened").toBool(); }));
+    QMetaObject::invokeMethod(question, "choose", Q_ARG(QVariant, int(iv::BrowseContext::SkipExisting)));
+    ASSERT_TRUE(waitUntil([&] { return !question->property("visible").toBool() && !context->busy(); }));
+    EXPECT_EQ(QDir(sub).entryList(QDir::Files), (QStringList{"a.jpg", "c.jpg"}));
+
+    clipboard.clear();
+    f.item("nameField")->forceActiveFocus();
+    QTest::keyClick(f.window, Qt::Key_C, Qt::ControlModifier);
+    EXPECT_TRUE(clipboard.files().isEmpty()) << "Ctrl+C in the field copies its text";
 }
 
 // Why: the chooser reads no preference, so Ctrl+H and the menu ask its user to turn the switch,
