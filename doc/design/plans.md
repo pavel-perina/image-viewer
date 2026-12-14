@@ -96,6 +96,7 @@ Each can be built alone, in about this order. What exists is in [adjust-colours.
 * Extract images from multipage tiff
 * Shift+wheel/arrows for prev-next page.
 * Possibly extract metadata such as Physical pixel size (derived field of view), z, channel, time
+* For OME-TIFF (also webp, jxl, ...) add slider(s) with channel, time, z-index
 
 ## Images without a file
 
