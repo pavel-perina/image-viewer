@@ -380,14 +380,22 @@ struct GpuViewerPage {
 
     bool gpu() const { return window.rendererInterface()->graphicsApi() != QSGRendererInterface::Software; }
 
-    // What the window shows after half a second of events, for frames and tiles to arrive.
+    // What the window shows once it has stayed the same for a second, for frames and tiles to
+    // arrive: sanitizers make them take several times as long. Gives up waiting after 30 s.
     QImage settle() {
         QElapsedTimer timer;
         timer.start();
-        while (timer.elapsed() < 500) {
-            QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+        QImage last;
+        for (int same = 0; same < 2 && timer.elapsed() < 30000;) {
+            waitUntil([] { return false; }, 500);
+            const QImage shown = grabIfShown(window);
+            if (shown.isNull()) {
+                return shown;
+            }
+            same = shown == last ? same + 1 : 0;
+            last = shown;
         }
-        return grabIfShown(window);
+        return last;
     }
 };
 
