@@ -48,6 +48,8 @@ Folders, thumbnails, the file chooser and what is done with files.
   JPEG at quality 92 with about 40% less RMS error, measured on two small images, and still decodes
   at over 1000 per second. A build without
   JPEG XL uses that JPEG, without chroma subsampling, and treats entries it cannot read as missing.
+  Thumbnails keep alpha, stored without loss, and are drawn straight on the cell, so the selection
+  shows through; squares would be noise at that size. JPEG has no alpha, so there they are on mid gray.
   Clearing the cache, in Settings, removes them all and rewrites the file, with SQLite's secure
   delete, so that neither pictures nor paths stay in its free space.
   Copies of the program running at once share it, as SQLite allows. Only a file that is damaged or

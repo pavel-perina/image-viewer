@@ -308,6 +308,20 @@ TEST(Clipboard, FilesReachTheClipboardAndASingleOneAlsoAsAnImage) {
     EXPECT_TRUE(clipboard.canPaste());
 }
 
+// Why: not every program pastes alpha, and one that ignores it would show the colours stored
+// under it. Input: a copied PNG that is clear all over, with blue stored. Truth: mid gray.
+TEST(Clipboard, ATransparentPictureIsPutThereOnMidGray) {
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("clear.png"));
+    QImage picture(32, 32, QImage::Format_ARGB32);
+    picture.fill(QColor(0, 0, 255, 0));
+    ASSERT_TRUE(picture.save(path));
+    iv::FileClipboard clipboard;
+    clipboard.copyFiles({path});
+    ASSERT_TRUE(waitUntil([] { return QGuiApplication::clipboard()->mimeData()->hasImage(); }));
+    EXPECT_EQ(QGuiApplication::clipboard()->image().pixelColor(16, 16), QColor(128, 128, 128));
+}
+
 TEST(Clipboard, ALateImageDoesNotOverwriteANewerCopy) {
     FileOpsFixture f(1);
     iv::FileClipboard clipboard;

@@ -21,6 +21,7 @@
 #include <sqlite3.h>
 
 #include "core/background/thumbnail.h"
+#include "core/edit/image_ops.h"
 
 namespace iv {
 
@@ -29,7 +30,7 @@ namespace {
 // Raise when the schema changes; the old file is then replaced.
 constexpr int kSchemaVersion = 1;
 // Raise when thumbnails would come out differently, so that old ones are made again.
-constexpr int kFilterVersion = 2;  // 2: TIFFs with alpha
+constexpr int kFilterVersion = 3;  // 2: TIFFs with alpha, 3: alpha is kept
 constexpr int kJpegQuality = 92;
 #ifdef IV_HAVE_JXL
 // About as large as JPEG at the quality above, with about 40% less RMS error.
@@ -138,6 +139,7 @@ std::optional<ImageBuffer> decodeJpeg(const void* bytes, int size) {
 
 #ifdef IV_HAVE_JXL
 std::vector<unsigned char> encodeJxl(const ImageBuffer& image) {
+    const std::uint32_t channels = image.hasAlpha() ? 4 : 3;
     const auto encoder = JxlEncoderMake(nullptr);
     JxlBasicInfo info;
     JxlEncoderInitBasicInfo(&info);
@@ -145,6 +147,10 @@ std::vector<unsigned char> encodeJxl(const ImageBuffer& image) {
     info.ysize = static_cast<std::uint32_t>(image.height());
     info.bits_per_sample = 8;
     info.num_color_channels = 3;
+    if (image.hasAlpha()) {
+        info.num_extra_channels = 1;
+        info.alpha_bits = 8;
+    }
     JxlColorEncoding color;
     JxlColorEncodingSetToSRGB(&color, JXL_FALSE);
     if (JxlEncoderSetBasicInfo(encoder.get(), &info) != JXL_ENC_SUCCESS ||
@@ -153,9 +159,12 @@ std::vector<unsigned char> encodeJxl(const ImageBuffer& image) {
     }
     JxlEncoderFrameSettings* settings = JxlEncoderFrameSettingsCreate(encoder.get(), nullptr);
     JxlEncoderSetFrameDistance(settings, kJxlDistance);
+    if (image.hasAlpha()) {
+        JxlEncoderSetExtraChannelDistance(settings, 0, 0.0F);  // it is small, and its losses show as fringes
+    }
     JxlEncoderFrameSettingsSetOption(settings, JXL_ENC_FRAME_SETTING_EFFORT, kJxlEffort);
 
-    std::vector<unsigned char> pixels(static_cast<std::size_t>(image.width()) * image.height() * 3);
+    std::vector<unsigned char> pixels(static_cast<std::size_t>(image.width()) * image.height() * channels);
     unsigned char* out = pixels.data();
     for (int y = 0; y < image.height(); ++y) {
         const auto* in = reinterpret_cast<const unsigned char*>(image.row(y));
@@ -163,9 +172,12 @@ std::vector<unsigned char> encodeJxl(const ImageBuffer& image) {
             *out++ = in[2];
             *out++ = in[1];
             *out++ = in[0];
+            if (channels == 4) {
+                *out++ = in[3];
+            }
         }
     }
-    const JxlPixelFormat format{3, JXL_TYPE_UINT8, JXL_NATIVE_ENDIAN, 0};
+    const JxlPixelFormat format{channels, JXL_TYPE_UINT8, JXL_NATIVE_ENDIAN, 0};
     if (JxlEncoderAddImageFrame(settings, &format, pixels.data(), pixels.size()) != JXL_ENC_SUCCESS) {
         return {};
     }
@@ -196,7 +208,7 @@ std::optional<ImageBuffer> decodeJxl(const void* bytes, int size) {
         return std::nullopt;
     }
     JxlDecoderCloseInput(decoder.get());
-    const JxlPixelFormat format{3, JXL_TYPE_UINT8, JXL_NATIVE_ENDIAN, 0};
+    JxlPixelFormat format{3, JXL_TYPE_UINT8, JXL_NATIVE_ENDIAN, 0};
     JxlBasicInfo info{};
     std::vector<unsigned char> pixels;
     for (;;) {
@@ -205,9 +217,10 @@ std::optional<ImageBuffer> decodeJxl(const void* bytes, int size) {
             if (JxlDecoderGetBasicInfo(decoder.get(), &info) != JXL_DEC_SUCCESS) {
                 return std::nullopt;
             }
+            format.num_channels = info.alpha_bits > 0 ? 4 : 3;
             break;
         case JXL_DEC_NEED_IMAGE_OUT_BUFFER:
-            pixels.resize(static_cast<std::size_t>(info.xsize) * info.ysize * 3);
+            pixels.resize(static_cast<std::size_t>(info.xsize) * info.ysize * format.num_channels);
             if (JxlDecoderSetImageOutBuffer(decoder.get(), &format, pixels.data(), pixels.size()) != JXL_DEC_SUCCESS) {
                 return std::nullopt;
             }
@@ -218,15 +231,17 @@ std::optional<ImageBuffer> decodeJxl(const void* bytes, int size) {
             if (pixels.empty()) {
                 return std::nullopt;
             }
-            const ImageBuffer image = ImageBuffer::create({static_cast<int>(info.xsize), static_cast<int>(info.ysize)}, PixelFormat::Bgrx8);
+            const bool alpha = format.num_channels == 4;
+            const ImageBuffer image =
+                ImageBuffer::create({static_cast<int>(info.xsize), static_cast<int>(info.ysize)}, PixelFormat::Bgrx8).withAlpha(alpha);
             const unsigned char* in = pixels.data();
             for (int y = 0; y < image.height(); ++y) {
                 auto* out = reinterpret_cast<unsigned char*>(image.row(y));
-                for (int x = 0; x < image.width(); ++x, in += 3, out += 4) {
+                for (int x = 0; x < image.width(); ++x, in += format.num_channels, out += 4) {
                     out[0] = in[2];
                     out[1] = in[1];
                     out[2] = in[0];
-                    out[3] = 255;
+                    out[3] = alpha ? in[3] : 255;
                 }
             }
             return image;
@@ -534,6 +549,11 @@ Result<ImageBuffer> makeCachedThumbnail(ThumbnailCache* cache, const std::filesy
         }
     }
     auto thumbnail = makeThumbnail(path, maxEdge, stop, target);
+#ifndef IV_HAVE_JXL
+    if (thumbnail) {
+        *thumbnail = flattened(*thumbnail);  // JPEG has no alpha, and what is kept should look the same
+    }
+#endif
     if (thumbnail && key) {
         cache->store(*key, *thumbnail);
     }

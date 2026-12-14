@@ -57,6 +57,10 @@ public:
                 QString error;
                 if (thumbnail) {
                     image = toQImage(*thumbnail);
+                    if (thumbnail->hasAlpha()) {
+                        image.reinterpretAsFormat(QImage::Format_ARGB32);
+                        image = image.convertToFormat(QImage::Format_ARGB32_Premultiplied);  // as scaling and drawing want it
+                    }
                     if (bounds.width() > 0 && bounds.height() > 0 &&
                         (image.width() > bounds.width() || image.height() > bounds.height())) {
                         image = image.scaled(bounds, Qt::KeepAspectRatio, Qt::SmoothTransformation);

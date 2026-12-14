@@ -196,8 +196,8 @@ Formats, levels and tiles, colour management, resampling and transparency.
   point, and for the screen. Files that store them multiplied (AVIF and JPEG XL may) are
   divided when read.
 * PNG, TIFF, WebP, AVIF and JPEG XL decode alpha and write it, and edits keep it. What does not need it
-  sees the picture on mid gray, by calling `flattened`: thumbnails, the probe, the histogram, Auto
-  Contrast, and writing to JPEG. Lossless WebP and JPEG XL are told to keep the colours
+  sees the picture on mid gray, by calling `flattened`: the probe, the histogram, Auto
+  Contrast, the small picture put on the clipboard with a copied file, and writing to JPEG. Lossless WebP and JPEG XL are told to keep the colours
   under full transparency, which they otherwise replace with what compresses best: the picture
   would look the same, but would not be the same numbers. AVIF writes alpha without loss at any
   quality, as it is small beside the colours and its losses show as fringes. Gray pixels with alpha

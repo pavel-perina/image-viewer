@@ -253,6 +253,33 @@ TEST(BrowserPage, AThumbnailThatFailedIsMadeOnceTheFileIsWritten) {
     EXPECT_TRUE(waitUntil([&] { return status() == kReady; }, 15000));
 }
 
+// Why: a transparent picture's thumbnail shows the cell through it. Input: a PNG opaque red on
+// the left and clear on the right, scaled to the cell. Truth: what the provider hands Qt Quick
+// is red there and clear here, without the colour stored under the clear part.
+TEST(ThumbnailProvider, TransparentPicturesStayTransparent) {
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("a.png"));
+    QImage picture(400, 200, QImage::Format_ARGB32);
+    picture.fill(QColor(0, 0, 255, 0));
+    for (int y = 0; y < 200; ++y) {
+        for (int x = 0; x < 200; ++x) {
+            picture.setPixelColor(x, y, QColor(255, 0, 0));
+        }
+    }
+    ASSERT_TRUE(picture.save(path));
+    iv::ThumbnailProvider provider;
+    std::unique_ptr<QQuickImageResponse> response(provider.requestImageResponse(thumbnailId(path), {164, 60}));
+    std::unique_ptr<QQuickTextureFactory> factory;
+    ASSERT_TRUE(waitUntil([&] {
+        factory.reset(response->textureFactory());
+        return factory && !factory->image().isNull();
+    }));
+    const QImage shown = factory->image();
+    EXPECT_EQ(shown.pixelColor(10, 30).alpha(), 255);
+    EXPECT_GT(shown.pixelColor(10, 30).red(), 240);
+    EXPECT_EQ(shown.pixel(shown.width() - 10, 30), 0U);
+}
+
 TEST(ThumbnailProvider, MakesTheRequestedSize) {
     QTemporaryDir dir;
     const QString path = dir.filePath(QStringLiteral("a.jpg"));

@@ -9,7 +9,7 @@
 
 namespace iv {
 
-// A copy of the image, upright, whose longer edge is at most maxEdge. Decodes the smallest
+// A copy of the image, upright, with its alpha, whose longer edge is at most maxEdge. Decodes the smallest
 // pyramid level that is large enough, and never enlarges. Blocks, so call it from a worker.
 Result<ImageBuffer> makeThumbnail(const std::filesystem::path& path, int maxEdge, std::stop_token stop,
                                   const ColorTarget& target = {});

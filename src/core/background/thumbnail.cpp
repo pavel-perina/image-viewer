@@ -59,7 +59,7 @@ bool tooExpensive(const SubimageInfo& subimage, int level) {
 // it is shown with by default, and its profile. With alpha, the colours are converted alone
 // and the alpha put back.
 ImageBuffer toEightBit(const ImageBuffer& pixels, const SubimageInfo& subimage, const ColorTarget& target) {
-    const std::array samples{pixels};
+    const std::array samples{flattened(pixels)};  // as the view takes it, without colours nobody sees
     const DisplayRange range = usesAutoRangeByDefault(pixels.format()) ? autoRange(samples) : fullRange(pixels.format());
     const auto transform = displayTransform(subimage, target);
     if (!pixels.hasAlpha()) {
@@ -112,8 +112,7 @@ Result<ImageBuffer> makeThumbnail(const std::filesystem::path& path, int maxEdge
         const double scale = std::min(1.0, static_cast<double>(maxEdge) / std::max(level->width(), level->height()));
         const Size size{std::max(1, static_cast<int>(std::lround(level->width() * scale))),
                         std::max(1, static_cast<int>(std::lround(level->height() * scale)))};
-        // A thumbnail shows transparency as mid gray, so that its cache keeps opaque pictures.
-        const ImageBuffer small = resize(flattened(*level), size, stop);
+        const ImageBuffer small = resize(*level, size, stop);
         if (stop.stop_requested()) {
             return std::unexpected("cancelled");
         }

@@ -14,6 +14,7 @@
 #include <cstring>
 
 #include "core/background/thumbnail.h"
+#include "core/edit/image_ops.h"
 #include "ui/viewer/qimage_bridge.h"
 
 namespace iv {
@@ -86,7 +87,7 @@ void FileClipboard::copyFiles(const QStringList& paths) {
         if (!image) {
             return;  // it still is on the clipboard as a file
         }
-        QImage pixels = toQImage(*image);
+        QImage pixels = toQImage(flattened(*image));  // not every program pastes alpha
         QMetaObject::invokeMethod(this, [mime, path, pixels = std::move(pixels)] {
             QClipboard* board = QGuiApplication::clipboard();
             // The pointer is only compared: if anything else was copied since, it is gone.

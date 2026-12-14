@@ -1333,20 +1333,24 @@ TEST(Alpha, OverviewsKeepItAndDoNotMixInTheColourUnderTransparency) {
 }
 
 
-// Until transparency is drawn, what reads pixels for showing them sees the picture on mid
-// gray, as before alpha was decoded. Each is checked on the transparent corner of the test
-// picture, which has to come out as gray 128 and not as the blue stored under it.
-TEST(Alpha, IsStillMidGrayInThumbnailsHistogramsAndTheProbe) {
+// Alpha of a picture at a pixel, from 0 to 255.
+int editedAlpha(const ImageBuffer& pixels, int x, int y) {
+    return reinterpret_cast<const std::uint8_t*>(pixels.row(y))[x * 4 + 3];
+}
+
+// What has no use for alpha sees the picture on mid gray. Each is checked on the transparent
+// corner of the test picture, which has to come out as gray 128 and not as the blue stored
+// under it. Thumbnails keep alpha, so there the corner is clear and the opaque part is not.
+TEST(Alpha, IsKeptInThumbnailsAndMidGrayInHistogramsAndTheProbe) {
     PngOptions rgba;
     rgba.colorType = PNG_COLOR_TYPE_RGBA;
     const auto path = write("flat.png", encodePng(rgba));
 
     const auto thumbnail = makeThumbnail(path, kWidth, {});
     ASSERT_TRUE(thumbnail.has_value()) << thumbnail.error();
-    EXPECT_FALSE(thumbnail->hasAlpha());
-    const auto* corner = reinterpret_cast<const std::uint8_t*>(thumbnail->row(kHeight - 4)) + (kWidth - 4) * 4;
-    EXPECT_EQ(corner[0], 128);
-    EXPECT_EQ(corner[2], 128);
+    ASSERT_TRUE(thumbnail->hasAlpha());
+    EXPECT_EQ(editedAlpha(*thumbnail, kWidth - 4, kHeight - 4), 0);
+    EXPECT_EQ(editedAlpha(*thumbnail, 4, 4), 255);
 
     const auto source = open(path);
     ASSERT_TRUE(source);
@@ -1358,11 +1362,6 @@ TEST(Alpha, IsStillMidGrayInThumbnailsHistogramsAndTheProbe) {
     const auto probe = probePixel(*source, 0, kWidth - 8, kHeight - 8, {});
     ASSERT_TRUE(probe.has_value());
     EXPECT_EQ(probe->eightBit, (std::array<std::uint8_t, 3>{128, 128, 128}));
-}
-
-// Alpha of an edited picture at a pixel, from 0 to 255.
-int editedAlpha(const ImageBuffer& pixels, int x, int y) {
-    return reinterpret_cast<const std::uint8_t*>(pixels.row(y))[x * 4 + 3];
 }
 
 // Why: an edited transparent picture must keep its transparency, so that it is saved with it.

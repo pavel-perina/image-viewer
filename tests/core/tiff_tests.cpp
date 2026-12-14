@@ -1167,6 +1167,38 @@ TEST(ThumbnailCache, ServesAFileItHasSeenWithoutReadingIt) {
     EXPECT_FALSE(makeCachedThumbnail(cache.get(), path, 164, {}, off)) << "another colour setting is another thumbnail";
 }
 
+// Why: thumbnails keep alpha, so the cache has to give it back. Input: alpha rising across an
+// opaque-coloured picture, stored and found again. Truth: the alpha stored, exactly; a picture
+// without alpha has none after either. JPEG, in builds without JPEG XL, cannot hold it.
+TEST(ThumbnailCache, KeepsAlpha) {
+#ifdef IV_HAVE_JXL
+    TempDir dir;
+    const auto cache = ThumbnailCache::open(dir.file("c.db"), 1 << 20);
+    ASSERT_TRUE(cache);
+    const ImageBuffer picture = flatImage({64, 16}, 90).withAlpha(true);
+    const auto alphaAt = [](const ImageBuffer& image, int x, int y) { return reinterpret_cast<std::uint8_t*>(image.row(y)) + x * 4 + 3; };
+    for (int y = 0; y < 16; ++y) {
+        for (int x = 0; x < 64; ++x) {
+            *alphaAt(picture, x, y) = static_cast<std::uint8_t>(x * 4);
+        }
+    }
+    cache->store(cacheKey("/clear.png"), picture);
+    cache->store(cacheKey("/opaque.png"), flatImage({64, 16}, 90));
+    const auto found = cache->find(cacheKey("/clear.png"));
+    ASSERT_TRUE(found);
+    ASSERT_TRUE(found->hasAlpha());
+    for (int x = 0; x < 64; ++x) {
+        EXPECT_EQ(*alphaAt(*found, x, 8), x * 4);
+    }
+    EXPECT_NEAR(reinterpret_cast<const std::uint8_t*>(found->row(8))[60 * 4], 90, 3);
+    const auto opaque = cache->find(cacheKey("/opaque.png"));
+    ASSERT_TRUE(opaque);
+    EXPECT_FALSE(opaque->hasAlpha());
+#else
+    GTEST_SKIP() << "needs JPEG XL";
+#endif
+}
+
 TEST(ThumbnailCache, CanBeUsedFromSeveralThreads) {
     TempDir dir;
     const auto cache = ThumbnailCache::open(dir.file("c.db"), 1 << 20);
