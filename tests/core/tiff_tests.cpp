@@ -457,6 +457,28 @@ TEST(Tiff, RejectsTilesThatDoNotExist) {
     EXPECT_FALSE(source->readTile({0, 0, std::numeric_limits<int>::max(), 0}, {}).has_value());
 }
 
+// A TIFF stays open while it is shown, as its tiles are read when needed. The browser must still
+// be able to rename, trash or delete it then: on Windows libtiff's own opening forbade that
+// (error 0x80270027 from the Recycle Bin). Renaming and deleting the open file must work, and
+// tiles not read before must still come from the open file afterwards, on every platform.
+TEST(Tiff, AnOpenFileCanBeRenamedAndDeletedAndStillRead) {
+    TempDir dir;
+    writeTiff(dir.file("t.tif"), {level(512, 512, {10, 120, 230}, false)});  // four tiles
+    const auto source = open(dir.file("t.tif"));
+    ASSERT_TRUE(source);
+    expectColor(shownPixel(*source, 0, 0, 5, 5), {10, 120, 230}, 5);
+
+    std::error_code error;
+    std::filesystem::rename(dir.file("t.tif"), dir.file("renamed.tif"), error);
+    ASSERT_FALSE(error) << "rename while open: " << error.message();
+    expectColor(shownPixel(*source, 0, 0, 300, 5), {10, 120, 230}, 5);
+
+    std::filesystem::remove(dir.file("renamed.tif"), error);
+    ASSERT_FALSE(error) << "delete while open: " << error.message();
+    EXPECT_FALSE(std::filesystem::exists(dir.file("renamed.tif")));
+    expectColor(shownPixel(*source, 0, 0, 300, 300), {10, 120, 230}, 5);
+}
+
 TEST(Tiff, StopTokenCancelsAndALaterReadWorks) {
     TempDir dir;
     writeTiff(dir.file("t.tif"), {level(300, 300, {1, 2, 3}, false)});

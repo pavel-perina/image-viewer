@@ -33,6 +33,9 @@ Formats, levels and tiles, colour management, resampling and transparency.
   thousands of textures, and a single huge strip is cut to texture size.
 * One libtiff handle per source, guarded by a mutex. A pool of handles is only worth adding
   if measurements on real files justify it.
+* The file stays open while the source lives, yet the browser must be able to rename, trash or
+  delete it meanwhile. On Windows libtiff's own opening forbids that, so `TiffHandle` opens the
+  file itself with `FILE_SHARE_DELETE` and gives libtiff its own read, seek and map functions.
 
 * PNG, WebP, AVIF and JPEG XL cannot be entered at a tile or scaled while decoding, so they share
   a source that decodes the whole picture on first use and serves tiles as views. Large ones

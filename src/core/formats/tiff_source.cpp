@@ -14,6 +14,16 @@
 
 #include <tiffio.h>
 
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
+
 #include "core/metadata/exif.h"
 #include "core/metadata/exif_directories.h"
 #include "core/metadata/image_details.h"
@@ -43,6 +53,88 @@ int captureError(TIFF*, void* userData, const char*, const char* format, va_list
 
 int ignoreWarning(TIFF*, void*, const char*, const char*, va_list) { return 1; }
 
+#ifdef _WIN32
+// The file as libtiff reads it on Windows. libtiff's own opening there does not share deletion,
+// so while a TIFF is shown nothing could rename, trash or delete it, this program included.
+// Opened here with FILE_SHARE_DELETE, it behaves as on Linux: the name may change or go, and
+// reading goes on from the open file.
+struct Win32File {
+    HANDLE handle = INVALID_HANDLE_VALUE;
+};
+
+Win32File& fileOf(thandle_t data) { return *static_cast<Win32File*>(data); }
+
+tmsize_t win32Read(thandle_t data, void* buffer, tmsize_t size) {
+    auto* out = static_cast<std::uint8_t*>(buffer);
+    tmsize_t done = 0;
+    while (done < size) {
+        const DWORD chunk = static_cast<DWORD>(std::min<tmsize_t>(size - done, 1 << 30));
+        DWORD read = 0;
+        if (!ReadFile(fileOf(data).handle, out + done, chunk, &read, nullptr)) {
+            return -1;
+        }
+        if (read == 0) {
+            break;
+        }
+        done += read;
+    }
+    return done;
+}
+
+tmsize_t win32Write(thandle_t, void*, tmsize_t) { return -1; }  // opened for reading only
+
+toff_t win32Seek(thandle_t data, toff_t offset, int whence) {
+    DWORD method = FILE_BEGIN;
+    if (whence == SEEK_CUR) {
+        method = FILE_CURRENT;
+    } else if (whence == SEEK_END) {
+        method = FILE_END;
+    }
+    LARGE_INTEGER distance{};
+    distance.QuadPart = static_cast<LONGLONG>(offset);
+    LARGE_INTEGER position{};
+    if (!SetFilePointerEx(fileOf(data).handle, distance, &position, method)) {
+        return static_cast<toff_t>(-1);
+    }
+    return static_cast<toff_t>(position.QuadPart);
+}
+
+int win32Close(thandle_t data) {
+    Win32File& file = fileOf(data);
+    if (file.handle != INVALID_HANDLE_VALUE) {
+        CloseHandle(file.handle);
+        file.handle = INVALID_HANDLE_VALUE;
+    }
+    return 0;
+}
+
+toff_t win32Size(thandle_t data) {
+    LARGE_INTEGER size{};
+    return GetFileSizeEx(fileOf(data).handle, &size) ? static_cast<toff_t>(size.QuadPart) : 0;
+}
+
+// Returning 0 tells libtiff to read with win32Read instead.
+int win32Map(thandle_t data, void** base, toff_t* size) {
+    const toff_t length = win32Size(data);
+    if (length == 0 || length > std::numeric_limits<SIZE_T>::max()) {
+        return 0;
+    }
+    const HANDLE mapping = CreateFileMappingW(fileOf(data).handle, nullptr, PAGE_READONLY, 0, 0, nullptr);
+    if (!mapping) {
+        return 0;
+    }
+    *base = MapViewOfFile(mapping, FILE_MAP_READ, 0, 0, 0);
+    CloseHandle(mapping);  // the view keeps the mapping
+    if (!*base) {
+        return 0;
+    }
+    *size = length;
+    return 1;
+}
+
+void win32Unmap(thandle_t, void* base, toff_t) { UnmapViewOfFile(base); }
+#endif
+
 // Owns the libtiff handle. Errors go to this object rather than libtiff's global handlers,
 // so opening one file never affects another.
 class TiffHandle {
@@ -55,7 +147,18 @@ public:
         // "O" loads tile offsets on demand. A gigapixel level has huge offset arrays, which
         // would otherwise be read on every switch between levels.
 #ifdef _WIN32
-        m_tiff = TIFFOpenWExt(path.c_str(), "rO", options);
+        m_file.handle = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                    nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (m_file.handle == INVALID_HANDLE_VALUE) {
+            m_errors.message = "cannot open file";
+        } else {
+            const std::u8string name = path.u8string();
+            m_tiff = TIFFClientOpenExt(reinterpret_cast<const char*>(name.c_str()), "rO", &m_file, win32Read, win32Write,
+                                       win32Seek, win32Close, win32Size, win32Map, win32Unmap, options);
+            if (!m_tiff) {
+                win32Close(&m_file);  // a failed open leaves the file to its caller
+            }
+        }
 #else
         m_tiff = TIFFOpenExt(path.c_str(), "rO", options);
 #endif
@@ -78,6 +181,9 @@ public:
 
 private:
     ErrorCapture m_errors;  // libtiff keeps a pointer to this
+#ifdef _WIN32
+    Win32File m_file;  // and to this
+#endif
     TIFF* m_tiff = nullptr;
 };
 
