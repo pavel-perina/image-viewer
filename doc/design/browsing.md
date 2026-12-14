@@ -226,8 +226,8 @@ Folders, thumbnails, the file chooser and what is done with files.
   taken (EXIF), which needs metadata read in the background (see [plans.md](plans.md)).
 * The grid lists images only, not subdirectories. A file renamed to an unsupported extension
   leaves the grid, though it is still on disk.
-* On Windows file operations are little tried (see `doc/building-windows.md`): a file that is
-  open cannot be renamed or trashed on Windows, and the view can hold the current image open,
-  for instance a TIFF, so expect an error message in that case rather than the operation working.
+* On Windows file operations are little tried (see `doc/building-windows.md`). A file that
+  another program holds open cannot be renamed or trashed there; the view's own open TIFF allows
+  it.
 * Replace sends the old file to the trash before copying. If the copy then fails, the old file
   is in the trash and the error names the file.

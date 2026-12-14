@@ -7,6 +7,7 @@
 #include "core/metadata/exif.h"
 #include "core/metadata/image_details.h"
 #include "core/metadata/metadata_edit.h"
+#include "core/model/image_source.h"
 #include "core/save/file_io.h"
 #include "test_exif.h"
 #include "ui/files/metadata_jobs.h"
@@ -28,6 +29,24 @@ TEST(FileOperations, TrashKeepsTheFileRecoverableAndMovesToTheNextImage) {
     EXPECT_FALSE(QFileInfo::exists(f.path(unique)));
     EXPECT_TRUE(isInTrash(unique)) << "looked in " << trashFolder().toStdString();
     EXPECT_EQ(resets.count(), 0) << "a view would lose its scroll position";
+}
+
+// The view keeps a TIFF open while it is shown, and the file must still go to the trash. On
+// Windows the Recycle Bin refused it twice: while libtiff's own opening shared no deletion
+// (0x80270027), then while the file stayed mapped (0x80270028). The core test of renaming and
+// deleting an open TIFF does not catch the second, so this one goes through the trash itself.
+TEST(FileOperations, AShownTiffCanBeTrashedAndIsStillRead) {
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("trash-shown-%1.tif").arg(QCoreApplication::applicationPid()));
+    iv::test::writeTiff(QFileInfo(path).filesystemFilePath(), {{.width = 512, .height = 512, .tileSize = 256}});
+    const auto source = iv::openImageSource(QFileInfo(path).filesystemFilePath());
+    ASSERT_TRUE(source.has_value()) << source.error();
+    ASSERT_TRUE((*source)->readTile({0, 0, 0, 0}, {}).has_value());
+
+    const iv::FileJobResult result = iv::trashFiles({path}, {}, [](int) {});
+    EXPECT_TRUE(result.problems.isEmpty()) << result.problems.join(u'|').toStdString();
+    EXPECT_FALSE(QFileInfo::exists(path));
+    EXPECT_TRUE((*source)->readTile({0, 0, 1, 1}, {}).has_value()) << "a tile not read before comes from the open file";
 }
 
 TEST(FileOperations, RemovingTheCurrentImageShowsTheNextAndTheLastShowsThePrevious) {

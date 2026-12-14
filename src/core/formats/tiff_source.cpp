@@ -152,8 +152,12 @@ public:
         if (m_file.handle == INVALID_HANDLE_VALUE) {
             m_errors.message = "cannot open file";
         } else {
+            // libtiff keeps no mapping ("m"): the Recycle Bin refuses a mapped file even when
+            // deletion is shared, and a mapped page that cannot be read, as when a network share
+            // goes away, would end the program rather than fail one read. Only readPageExif maps
+            // the file, for a moment while opening.
             const std::u8string name = path.u8string();
-            m_tiff = TIFFClientOpenExt(reinterpret_cast<const char*>(name.c_str()), "rO", &m_file, win32Read, win32Write,
+            m_tiff = TIFFClientOpenExt(reinterpret_cast<const char*>(name.c_str()), "rOm", &m_file, win32Read, win32Write,
                                        win32Seek, win32Close, win32Size, win32Map, win32Unmap, options);
             if (!m_tiff) {
                 win32Close(&m_file);  // a failed open leaves the file to its caller
