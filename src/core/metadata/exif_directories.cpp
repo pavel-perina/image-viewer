@@ -391,7 +391,9 @@ std::optional<std::size_t> ExifDirectories::usedEnd() const {
         }
         return true;
     };
-    const auto walk = [&](this const auto& self, const Directory& dir) -> bool {
+    // Given itself to call, as GCC 14, which the AppImage is built with, refuses members of the
+    // class in a lambda with an explicit this.
+    const auto walk = [&](const auto& self, const Directory& dir) -> bool {
         if (!dir.offset) {
             return true;
         }
@@ -411,7 +413,7 @@ std::optional<std::size_t> ExifDirectories::usedEnd() const {
             const auto tag = this->number(entry, 2);
             if (tag == kExifIfd || tag == kGpsIfd || tag == kInteropIfd) {
                 const auto sub = directory(entry + 4 + m_pointerSize);
-                if (!sub || !self(*sub)) {
+                if (!sub || !self(self, *sub)) {
                     return false;
                 }
             }
@@ -420,7 +422,7 @@ std::optional<std::size_t> ExifDirectories::usedEnd() const {
     };
     auto dir = directory(m_pointerSize, true);
     while (dir && dir->offset) {
-        if (!walk(*dir)) {
+        if (!walk(walk, *dir)) {
             return std::nullopt;
         }
         dir = directory(dir->end, true);
