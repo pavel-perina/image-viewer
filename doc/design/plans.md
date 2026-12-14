@@ -42,6 +42,9 @@ here.
 
 ## Adjust Colours
 
+The [Adjustments draft](adjustments-draft.md) keeps the current panel as the Colour tab and
+adds a Detail tab for sharpening and local contrast. Both share one preview and one undo step.
+
 Each can be built alone, in about this order. What exists is in [adjust-colours.md](adjust-colours.md).
 
 * **The info panel's histogram follows the edit,** and shows the original while Original is held. The
