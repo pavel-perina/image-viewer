@@ -8,7 +8,6 @@ Remove a line when it is done.
 - [ ] A memory limit that depends on the machine's memory ([bug 1](known-bugs.md))
 - [ ] Leave the Qt Quick styles that are not used (FluentWinUI3, Imagine, Material, Universal) out of the
       AppImage and the Windows installer: about 22 MB unpacked in the AppImage
-- [ ] Try the Windows build with zlib-ng, from clean build folders ([building](building-windows.md))
 - [ ] Try file operations, drag and drop and the rest [never run on Windows](building-windows.md)
 
 ## To settle on real photos

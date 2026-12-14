@@ -23,6 +23,9 @@ The About dialog shows `git describe --tags --dirty --always` and the time of th
   built, and the other libraries from Conan with the Windows options, because distributions build
   theirs with GPL parts (openSUSE's libtiff links jbig-kit, its Qt Network libproxy). A check
   fails the build if any bundled library is GPL. Every optional format is required there.
+* Build the AppImage before tagging a release. It is the only build that uses GCC 14, so code that
+  everyday compilers accept can fail there: 0.5.0 was tagged and then did not compile, over a
+  lambda with an explicit `this` that used members of its class, which made 0.5.1 necessary.
 * On Linux the program sets its window icon itself (`AppInfo::programIcon`), drawn from the same
   `installer/linux/imageviewer.svg` the installers use, and names its desktop entry
   (`imageviewer`). Without that, a Linux window shows a generic icon unless the desktop finds an
