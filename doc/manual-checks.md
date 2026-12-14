@@ -9,19 +9,19 @@ W for Windows.
 - [ ] L [ ] W  Ctrl+C on thumbnails, paste in the file manager (Dolphin, Nautilus, Explorer): copies.
 - [ ] L [ ] W  Ctrl+C on a single image, paste in an image editor or a chat: arrives as a picture.
 - [ ] L [ ] W  Copy files in the file manager, Ctrl+V here: copies into the folder shown.
-- [ ] L [ ] W  Ctrl+X here, paste in the file manager: the file moves.
-- [ ] L [ ] W  Cut in the file manager, Ctrl+V here: the file moves, and the clipboard empties.
-- [ ] W        Explorer greys files that are cut; ours does not yet, which is expected.
+- [ ] L [x] W  Ctrl+X here, paste in the file manager: the file moves.
+- [ ] L [x] W  Cut in the file manager, Ctrl+V here: the file moves, and the clipboard empties.
+- [x] W        Explorer greys files that are cut; ours does not yet, which is expected.
 
 ## Drag and drop
 
-- [ ] L [ ] W  Drag thumbnails to the file manager, plain: copies or moves? Note which.
-- [ ] L [ ] W  The same with Shift (move) and with Ctrl (copy).
-- [ ] L [ ] W  Drag from the file manager onto the thumbnails, plain and with Shift.
-- [ ] L [ ] W  Drag from the file manager onto a folder of the tree: the folder is framed, files land there.
-- [ ] L [ ] W  Drag a folder from the file manager onto the window: it opens.
-- [ ] L [ ] W  Drag a file onto the large view: it opens.
-- [ ] L [ ] W  Drag thumbnails into a mail or chat window: attached.
+- [ ] L [x] W  Drag thumbnails to the file manager, plain: copies or moves? Note which. Windows: plain copies, Shift moves.
+- [ ] L [x] W  The same with Shift (move) and with Ctrl (copy).
+- [ ] L [x] W  Drag from the file manager onto the thumbnails, plain and with Shift.
+- [ ] L [x] W  Drag from the file manager onto a folder of the tree: the folder is framed, files land there.
+- [ ] L [x] W  Drag a folder from the file manager onto the window: it opens.
+- [ ] L [x] W  Drag a file onto the large view: it opens.
+- [ ] L [x] W  Drag thumbnails into a mail or chat window: attached.
 - [ ] Compare with FastStone: what a drop on its thumbnails does, and what its plain drag does.
 
 ## Keys

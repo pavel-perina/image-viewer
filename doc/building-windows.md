@@ -107,6 +107,15 @@ libraries are linked statically, so only the Qt DLLs are needed at run time.
   generator, which the steps here don't use.
 * **The installer has the old version:** it is the one in `project()` of the top-level
   `CMakeLists.txt`, not the git tag. Pull, build, then make the installer.
+* **Conan says CMakeConfigDeps needs `tools.cmake.cmakedeps:new`:** that Conan is too old for
+  `conanfile.txt` (2.24 says so, 2.35 does not). `conan --version` and `where conan` show which
+  one runs: update that one, with `uv tool upgrade conan` or `pip install -U conan`. Keep only
+  one of them, as whichever comes first on `PATH` wins over the other.
+* **After a Visual Studio update the compiler "is not able to compile a simple test program"**,
+  as `link.exe` of the old version is gone: the Conan files and the build folder still name it.
+  Run `conan install` again, then configure with `cmake --fresh`. If `conanbuild.bat` says
+  `vswhere.exe` is not recognised, put `%ProgramFiles(x86)%\Microsoft Visual Studio\Installer` on
+  `PATH` first.
 
 ### Debugging information
 
@@ -226,14 +235,18 @@ CMS 2, libpng, libwebp, libavif, libjxl, zlib-ng, GoogleTest, and pkgconf as a b
 
 ## Test status
 
-On 2026-11-08: 486 tests, of which 479 passed, 3 were skipped (the GPU tests) and 4 failed. Which
-folder tree tests fail changes from run to run. The causes are not known yet.
+On 2026-12-14: 991 tests, of which 5 failed: two folder tree tests and the last three below.
+`MessageBox` and `Compare` failed on 2026-11-08 and passed this time. Which folder tree tests
+fail changes from run to run. The causes are not known yet.
 
 | Tests | What happens |
 | --- | --- |
 | `MessageBox.TakesTheHeightOfAllItsText` | The box doesn't grow to fit several lines of text in time. |
 | `Compare.TwoFilesZoomAndScrollTogether` | A simulated mouse drag doesn't scroll the image. |
 | `BrowserPage.Tree*`, `BrowserPage.DoubleClickingAFolder*` | Rows aren't found in time. The tree shows the real path to the temporary folder, and many folders beside it may push rows out of view. An empty `TEMP` fixed only some of these. |
+| `Annotate.TextTakesATypefaceAndBold` | The text's typeface comes back empty instead of Inter Variable. |
+| `ColorTableList.ListsTheTablesOfAFolderAndItsSubfoldersByName` | A folder named `.hidden` is listed: on Windows a leading dot doesn't hide it. |
+| `Kit.ItsControlsLoadAndDrawWithoutTheProgram` | The kit's controls give QML warnings. |
 
 On Windows the tests can't confirm that a file reached the Recycle Bin, as it renames what it
 receives, and those tests send small files to the real Recycle Bin. Tests that need a libtiff codec
@@ -249,13 +262,8 @@ combined with C++ objects that have destructors, since a `longjmp` over those is
 
 Expect bugs here first. The test failures above already touch several of them.
 
-* File operations: rename, trash, move and delete on files that are open. The view may hold a
-  TIFF open.
 * Paths with drive letters and UNC paths: the path bar, the file chooser, typed paths.
 * The file chooser's places (`FolderLists::places`), which name drives "Name (C:)".
-* Drag and drop with Explorer, both ways: a plain drag should copy and Shift should move.
-* Cut and paste with Explorer, both ways: files cut here should move when pasted in Explorer, and
-  files cut in Explorer should move when pasted here.
 * The thumbnail cache location and the settings (QSettings).
 * Telling SSDs from spinning disks for the disk gate
   (`src/core/background/disk_gate.cpp`): the Windows part has not even been compiled yet. A
