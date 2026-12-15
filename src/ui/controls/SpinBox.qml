@@ -87,13 +87,10 @@ T.SpinBox {
         y: control.height / 2
     }
 
-    background: Rectangle {
+    background: FieldBackground {
         implicitWidth: 96
-        implicitHeight: Theme.controlHeight
-        radius: Theme.controlRadius
-        color: control.enabled ? Theme.base : Theme.buttonDisabled
-        border.width: 1
-        border.color: !control.enabled ? Theme.buttonDisabled : control.hovered ? Theme.light : Theme.mid
+        lightEdge: control.hovered
+        focusRing: control.activeFocus
 
         // The line between the number and the arrows.
         Rectangle {
@@ -102,15 +99,6 @@ T.SpinBox {
             width: 1
             height: parent.height - 8
             color: Theme.mid
-        }
-        Rectangle {
-            anchors.fill: parent
-            anchors.margins: -2
-            radius: Theme.controlRadius + 2
-            visible: control.activeFocus
-            color: "transparent"
-            border.width: 2
-            border.color: Theme.accent
         }
     }
 }

@@ -235,6 +235,26 @@ TEST(Controls, MenuLinesStartTheirWordsAtOnePlace) {
     EXPECT_EQ(checkable, 5) << "the three AppMenuItems and the two Actions";
 }
 
+// A field looks recessed when the top shades the inside and the bottom catches
+// light. Sample clear of the text and arrows, then check that disabling removes the relief.
+TEST(Controls, TextComboAndSpinFieldsShareARecessedSurface) {
+    Gallery g;
+    for (const char* name : {"field", "combo", "decimal"}) {
+        SCOPED_TRACE(name);
+        auto* field = g.item(name);
+        ASSERT_NE(field, nullptr);
+        const auto shade = [&](double y) { return g.pixelAt(field, {field->width() - 32, y}).lightness(); };
+        const double height = field->height();
+        const int centre = shade(height / 2);
+        EXPECT_LT(shade(1), centre);
+        EXPECT_GT(shade(height - 2), centre);
+        EXPECT_GT(shade(height - 1), shade(height - 2));
+        field->setEnabled(false);
+        EXPECT_EQ(shade(1), shade(height / 2));
+        EXPECT_EQ(shade(height - 2), shade(height / 2));
+    }
+}
+
 // Why: Qt's SpinBox counts in whole numbers. The decimal one shows and steps its decimals, and
 // takes them typed. It reports the value and leaves realValue to its owner: setting its own
 // cut realValue off from what it was bound to, so a reset elsewhere no longer reached the box.

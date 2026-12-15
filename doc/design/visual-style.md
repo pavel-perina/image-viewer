@@ -55,7 +55,9 @@ like, so a control is restyled in one place. Nothing is copied from Qt's styles,
   * the ordinary one (Cancel, Reset) has a soft gradient, an edge and a light line inside the top;
   * the quiet one (`flat`) is text in the accent, for actions on the side.
 * **Fields** (text, combo and spin boxes, the path bar) look alike: `base`, an edge in `mid`, the
-  corners and height of a button.
+  corners and height of a button. Text fields, combo boxes and spin boxes share a short
+  shadow inside the top and a lighter lower edge so they appear recessed. The arrows
+  stay flat to keep rows of fields quiet. Only the pressed spin arrow gets a background.
 * **Check boxes and radio buttons** show clearly when they are off: an edge on `base`; on, the box is
   filled with the accent and has a dark tick. Round marks are for one of a group, also in menus.
 * **Sliders** have a 6 px sunk groove filled with the accent up to a light round handle.

@@ -8,7 +8,7 @@ side by side. Includes keep their path from `src`: `#include "core/formats/jpeg_
 | `core` | `iv_core` | Pure C++23, **no Qt**: decoders, tiles, colour, edits, writers. |
 | `kit` | `iv_kit`, `ImageViewerKit` | Controls and the look, for any Qt program. |
 | `ui` | `iv_ui`, `ImageViewer` | The program: browsing, viewing, tools, windows, settings. Re-exports the kit, so its QML imports `ImageViewer` alone. |
-| `ui/controls` | `iv_style`, `ImageViewerStyle` | The controls' own look (buttons, check boxes, fields, menus, tool bars), falling back to Fusion for the rest. |
+| `ui/controls` | `iv_style`, `ImageViewerStyle` | The controls' own look (buttons, check boxes, fields, menus, tool bars), falling back to Fusion for the rest. `FieldBackground` draws the shared recess and focus ring for text, combo and spin boxes. |
 | `app` | `imageviewer` | Only `main()` and the Windows install rules. |
 
 ## What may be reused
