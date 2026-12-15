@@ -14,6 +14,7 @@ qt_add_qml_module(iv_style
     QML_FILES
         Button.qml
         CheckBox.qml
+        ChoiceIndicator.qml
         ComboBox.qml
         DialogButtonBox.qml
         FieldBackground.qml

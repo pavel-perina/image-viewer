@@ -44,6 +44,7 @@ QtObject {
     readonly property color defaultButtonTop: roles.defaultButtonTop  // the button that does the job
     readonly property color defaultButtonBottom: roles.defaultButtonBottom
     readonly property color defaultButtonEdge: roles.defaultButtonEdge
+    readonly property color choiceEdge: Qt.darker(textMuted, 1.28)  // unchecked boxes and radio buttons
     readonly property color hover: withAlpha(text, 0.12)
     readonly property color frame: withAlpha(text, 0.25)
     // Visible even after focus moves away; keep thumbnails softer than compact rows.

@@ -47,6 +47,7 @@ ApplicationWindow {
     property alias off: off
     property alias on: on
     property alias offLimits: offLimits
+    property alias radioOff: radioOff
     property alias radioOn: radioOn
     property alias field: field
     property alias decimal: decimal
@@ -93,7 +94,7 @@ ApplicationWindow {
             RowLayout {
                 spacing: 12
                 RadioButton { id: radioOn; text: "Fit"; checked: true }
-                RadioButton { text: "Fill" }
+                RadioButton { id: radioOff; text: "Fill" }
                 RadioButton { text: "Disabled, on"; checked: true; enabled: false; autoExclusive: false }
             }
             Label { text: "SLIDER"; color: Theme.textMuted; font.pointSize: Theme.smallSize }
@@ -206,6 +207,25 @@ TEST(Controls, ACheckBoxShowsWhenItIsOff) {
     EXPECT_GT(strongest, 80);
     const QColor filled = g.pixelAt(on, QPointF(3, 3));
     EXPECT_GT(distance(filled, g.window->color()), 120) << filled.name().toStdString();
+}
+
+// A shaded rim can lose the top of a small mark. Compare the opposite edges
+// at the centre, then sample the surfaces clear of the tick and dot.
+TEST(Controls, ChoiceIndicatorsKeepAnEvenOutlineAndShadeOnlyTheInside) {
+    Gallery g;
+    for (const char* name : {"off", "radioOff", "on", "radioOn"}) {
+        SCOPED_TRACE(name);
+        auto* button = g.item(name);
+        auto* mark = button->property("indicator").value<QQuickItem*>();
+        ASSERT_NE(mark, nullptr);
+        const auto shade = [&](double y) { return g.pixelAt(mark, {mark->width() / 2, y}).lightness(); };
+        if (button->property("checked").toBool()) {
+            EXPECT_GT(shade(2), shade(mark->height() - 3));
+        } else {
+            EXPECT_NEAR(shade(0), shade(mark->height() - 1), 5);
+            EXPECT_LT(shade(2), shade(mark->height() - 3));
+        }
+    }
 }
 
 // Why: words in a menu start at one place, whether a line has a check box, is a plain action,

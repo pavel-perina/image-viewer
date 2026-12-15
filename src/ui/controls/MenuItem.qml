@@ -71,7 +71,7 @@ T.MenuItem {
         readonly property bool filled: control.checked && control.enabled
         color: filled ? Theme.accent : control.enabled ? Theme.base : "transparent"
         border.width: filled ? 0 : 1
-        border.color: control.enabled ? Theme.textMuted : Theme.textDisabled
+        border.color: control.enabled ? Theme.choiceEdge : Theme.textDisabled
 
         Shape {
             anchors.fill: parent

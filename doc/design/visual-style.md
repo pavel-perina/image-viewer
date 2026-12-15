@@ -60,6 +60,8 @@ like, so a control is restyled in one place. Nothing is copied from Qt's styles,
   stay flat to keep rows of fields quiet. Only the pressed spin arrow gets a background.
 * **Check boxes and radio buttons** show clearly when they are off: an edge on `base`; on, the box is
   filled with the accent and has a dark tick. Round marks are for one of a group, also in menus.
+  The unchecked edge stays uniform so the top remains visible at small sizes. Only the inside
+  gets a slight gradient, recessed when off and raised when on. Menu marks stay flat.
 * **Sliders** have a 6 px sunk groove filled with the accent up to a light round handle.
   A slight gradient raises the handle. The accent rings it under the mouse and fills it
   while pressed. Colour sliders use the same handle over an 8 px groove, with the bevel

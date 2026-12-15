@@ -19,19 +19,11 @@ T.CheckBox {
 
     readonly property bool on: checkState !== Qt.Unchecked
 
-    indicator: Rectangle {
+    indicator: ChoiceIndicator {
         objectName: "checkBoxIndicator"
-        implicitWidth: 16
-        implicitHeight: 16
-        x: control.text ? (control.mirrored ? control.width - width - control.rightPadding : control.leftPadding)
-                        : control.leftPadding + (control.availableWidth - width) / 2
-        y: control.topPadding + (control.availableHeight - height) / 2
+        button: control
+        chosen: control.on
         radius: 3
-        color: !control.enabled ? Theme.buttonDisabled : control.on ? Theme.accent : Theme.base
-        // Disabled, the edge shows whether it is on or not, and the mark is dimmed.
-        border.width: control.on && control.enabled ? 0 : 1
-        border.color: !control.enabled ? Theme.textDisabled
-                      : control.hovered ? Theme.text : Theme.textMuted
 
         // The tick, when on.
         Shape {
@@ -57,16 +49,6 @@ T.CheckBox {
             radius: 1
             visible: control.checkState === Qt.PartiallyChecked
             color: control.enabled ? Theme.base : Theme.textDisabled
-        }
-        // The focus ring.
-        Rectangle {
-            anchors.fill: parent
-            anchors.margins: -2
-            radius: 5
-            visible: control.visualFocus
-            color: "transparent"
-            border.width: 2
-            border.color: Theme.accent
         }
     }
 
