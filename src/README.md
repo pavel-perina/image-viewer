@@ -62,7 +62,8 @@ reuse" in `doc/design/decisions.md`.
   the theme's colours). The kit owns the icon resources.
 * **`controls`:** `AppDialog` (a dialog inside the window), `DialogWindow` (a large dialog in
   a window of its own), `AppMenu`, `AppMenuItem`, `BarButton`, `IconButton` (a tool bar
-  button showing an icon), `AppScrollBar`, `AppScrollArea`, `Caret`, `MessageBox`,
+  button showing an icon), `AppScrollBar`, `AppScrollArea`, `Caret`, `MessageBox`, `Notice` (a short
+  message over the content, framed in the colour of its kind, which goes by itself),
   `NumberRow` (a label with a number to set), `DecimalSpinBox`, `ListFrame` (what a list
   stands on: base colour and a frame), `PaneHeader` (a pane's or section's caption, which may
   collapse it), `SelectionBackground`, `SliderRow` (a value: name, number box, slider over

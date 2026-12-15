@@ -130,7 +130,7 @@ gtest_discover_tests(iv_ui_tests
 # The kit alone, as another program would use it: it links iv_kit and not iv_ui, so a part of
 # the kit that still needs the program shows here, where the program's tests would hide it.
 add_executable(iv_kit_tests kit/kit_tests.cpp kit/command_list_tests.cpp kit/touchpad_inertia_tests.cpp)
-target_link_libraries(iv_kit_tests PRIVATE iv_kit iv_kitplugin GTest::gtest Qt6::Gui Qt6::Quick)
+target_link_libraries(iv_kit_tests PRIVATE iv_kit iv_kitplugin GTest::gtest Qt6::Gui Qt6::Quick Qt6::Test)
 gtest_discover_tests(iv_kit_tests
     PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;${IV_LSAN}"
     DISCOVERY_MODE PRE_TEST

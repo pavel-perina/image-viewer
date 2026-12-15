@@ -1217,20 +1217,27 @@ TEST(Compare, EachPictureShowsItsExposureUnderItsName) {
     EXPECT_EQ(tag("compareFirstLabel"), QStringLiteral("Favourite: b.jpg"));
 }
 
-// One picture of another size among several is left out, and the comparison goes on; with two,
-// it ends. Inputs: two pictures of 400 x 300 and one of 300 x 300 as the first candidate.
-TEST(Compare, APictureOfAnotherSizeIsLeftOutOfSeveral) {
+// Pictures of another size among several are left out, and the comparison goes on; a warning
+// names them together, below the labels so as to cover none of them. Inputs: two pictures of
+// 400 x 300 and two of 300 x 300, one the first candidate. Truth: the pictures compared, and the
+// notice's kind, text and place.
+TEST(Compare, PicturesOfAnotherSizeAreLeftOutOfSeveral) {
     QTemporaryDir dir;
     const QString a = writeGradient(dir, QStringLiteral("a.jpg"), 300, 300, false);
     const QString b = writeGradient(dir, QStringLiteral("b.jpg"), 400, 300, true);
-    const QString c = writeGradient(dir, QStringLiteral("c.jpg"), 400, 300, false);
+    const QString c = writeGradient(dir, QStringLiteral("c.jpg"), 300, 300, false);
+    const QString d = writeGradient(dir, QStringLiteral("d.jpg"), 400, 300, false);
     ComparePage f(a);
     ASSERT_TRUE(settled(f.image));
-    QMetaObject::invokeMethod(f.page, "compareSelected", Q_ARG(QVariant, QVariant(QStringList{a, b, c})));
-    ASSERT_TRUE(waitUntil([&] { return f.active(); }));
+    QMetaObject::invokeMethod(f.page, "compareSelected", Q_ARG(QVariant, QVariant(QStringList{a, b, c, d})));
+    ASSERT_TRUE(waitUntil([&] { return f.active() && f.image->source() == d; }));
     EXPECT_EQ(f.other->source(), b);
-    EXPECT_EQ(f.image->source(), c);
-    EXPECT_TRUE(f.page->property("compareNotice").toString().startsWith(QStringLiteral("a.jpg")));
+    auto* notice = f.page->findChild<QQuickItem*>(QStringLiteral("compareNotice"));
+    ASSERT_NE(notice, nullptr);
+    EXPECT_TRUE(notice->isVisible());
+    EXPECT_EQ(notice->property("kind").toString(), QStringLiteral("warning"));
+    EXPECT_EQ(notice->property("text").toString(), QStringLiteral("a.jpg and c.jpg differ in size from the favourite, so they are left out."));
+    EXPECT_GT(notice->y(), f.splitter->property("labelsBottom").toReal()) << "below the labels";
 }
 
 TEST(Compare, PicturesOfDifferentSizesAreRefused) {
@@ -1241,7 +1248,9 @@ TEST(Compare, PicturesOfDifferentSizesAreRefused) {
     ASSERT_TRUE(settled(f.image));
     QMetaObject::invokeMethod(f.page, "compareSelected", Q_ARG(QVariant, QVariant(QStringList{a, b})));
     ASSERT_TRUE(waitUntil([&] { return f.comparing().isEmpty(); }));
-    EXPECT_FALSE(f.page->property("compareNotice").toString().isEmpty());
+    auto* notice = f.page->findChild<QObject*>(QStringLiteral("compareNotice"));
+    EXPECT_EQ(notice->property("kind").toString(), QStringLiteral("error"));
+    EXPECT_EQ(notice->property("text").toString(), QStringLiteral("The pictures differ in size, so they cannot be compared."));
     EXPECT_FALSE(f.active());
 }
 

@@ -41,5 +41,8 @@ Remove a line when it is done.
 
 ## Undecided
 
+- [ ] A history of notices behind a small bell in the bar, coloured only while something unread
+      is in it, once there are more kinds of them (jobs in the background, files that failed)
+
 - [ ] The program's name. Then one folder name for settings and cache in place of
       `ImageViewer/Image Viewer`, moving the old settings or accepting their loss

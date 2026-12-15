@@ -11,6 +11,7 @@
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QTest>
 #include <QThread>
 #include <QtQml/QQmlExtensionPlugin>
 
@@ -83,6 +84,55 @@ TEST(Kit, ItsControlsLoadAndDrawWithoutTheProgram) {
     }
     EXPECT_GT(inked, 10) << "the icon drew nothing: is it in the kit's resources?";
     EXPECT_TRUE(warnings.isEmpty()) << warnings.join(u'\n').toStdString();
+}
+
+// Why: a notice has to be seen and then go by itself, unless it is being read. Input: a notice
+// shown as a warning in a window of the kit alone. Truth: its frame takes the warning colour;
+// it stays while the mouse is over it past its time, goes once the mouse leaves and the time runs
+// out, and goes at once when clicked.
+TEST(Kit, ANoticeGoesByItselfUnlessTheMouseIsOverIt) {
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.setData(R"(
+        import QtQuick
+        import QtQuick.Controls
+        import ImageViewerKit
+        ApplicationWindow {
+            width: 400; height: 200; visible: true
+            color: Theme.window
+            property alias notice: notice
+            readonly property color warning: Theme.warning
+            Notice { id: notice; x: 20; y: 20 }
+        }
+    )", QUrl());
+    ASSERT_TRUE(component.isReady()) << component.errorString().toStdString();
+    std::unique_ptr<QObject> root(component.create());
+    ASSERT_NE(root, nullptr);
+    auto* window = qobject_cast<QQuickWindow*>(root.get());
+    ASSERT_TRUE(waitUntil([&] { return window->isExposed(); }));
+    auto* notice = root->property("notice").value<QQuickItem*>();
+    ASSERT_NE(notice, nullptr);
+    EXPECT_FALSE(notice->isVisible()) << "nothing to say";
+
+    QMetaObject::invokeMethod(notice, "show", Q_ARG(QVariant, QStringLiteral("warning")), Q_ARG(QVariant, QStringLiteral("Careful")));
+    EXPECT_TRUE(notice->isVisible());
+    EXPECT_EQ(notice->property("kindColor").value<QColor>(), root->property("warning").value<QColor>());
+    EXPECT_GE(notice->property("duration").toInt(), 6000) << "long enough to read";
+
+    // A short time stands in for the reading time.
+    notice->setProperty("duration", 200);
+    const QPoint inside = notice->mapToScene(QPointF(notice->width() / 2, notice->height() / 2)).toPoint();
+    QTest::mouseMove(window, inside);
+    ASSERT_TRUE(waitUntil([&] { return notice->property("hovered").toBool(); }));
+    EXPECT_FALSE(waitUntil([&] { return !notice->isVisible(); }, 600)) << "stays while the mouse is over it";
+    QTest::mouseMove(window, QPoint(390, 190));
+    EXPECT_TRUE(waitUntil([&] { return !notice->isVisible(); }, 2000)) << "goes once the mouse has left";
+
+    QMetaObject::invokeMethod(notice, "show", Q_ARG(QVariant, QStringLiteral("error")), Q_ARG(QVariant, QStringLiteral("Wrong")));
+    notice->setProperty("duration", 60000);
+    ASSERT_TRUE(notice->isVisible());
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, inside);
+    EXPECT_TRUE(waitUntil([&] { return !notice->isVisible(); }, 1000)) << "goes when clicked";
 }
 
 int main(int argc, char** argv) {

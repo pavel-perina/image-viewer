@@ -27,6 +27,7 @@ DecimalSpinBox.qml
 NumberRow.qml
 ListFrame.qml
 MessageBox.qml
+Notice.qml
 PaneHeader.qml
 SelectionBackground.qml
 SliderRow.qml

@@ -55,7 +55,8 @@ Rectangle {
     // Shows the picture before editing alone while it is true, as while holding a key.
     property bool holdingOriginal: false
     property bool comparingForHold: false  // started by holding, so letting go ends it
-    property string compareNotice: ""
+    // The pictures left out for their size since the notice last went, named in it together.
+    property var leftOutForSize: []
     // Before is the picture as it was before the colour preview while adjusting, otherwise the
     // file without edits.
     readonly property bool canCompareEdit: view.status === ImageView.Ready && (view.modified || adjusting)
@@ -146,6 +147,13 @@ Rectangle {
             stopCompare()
     }
 
+    // "a.jpg differs ... it", "a.jpg and b.jpg differ ... they", "a.jpg, b.jpg and c.jpg differ ...".
+    function leftOutText(names) {
+        const one = names.length === 1
+        const listed = one ? names[0] : names.slice(0, -1).join(", ") + " and " + names[names.length - 1]
+        return listed + (one ? " differs" : " differ") + " in size from the favourite, so " + (one ? "it is" : "they are") + " left out."
+    }
+
     // Pictures of different sizes cannot be lined up, which shows only once both have loaded.
     function checkCompareSizes() {
         const a = surface.view
@@ -157,13 +165,14 @@ Rectangle {
         } else if (a.imageWidth !== b.imageWidth || a.imageHeight !== b.imageHeight) {
             if (comparing === "files" && compareSet.candidateCount > 1) {
                 // One of several is left out, and the rest go on; it has just opened, unedited.
-                compareNotice = fileName(compareSet.candidate) + " differs in size from the favourite, so it is left out."
+                leftOutForSize = (compareNotice.visible ? leftOutForSize : []).concat([fileName(compareSet.candidate)])
+                compareNotice.show("warning", leftOutText(leftOutForSize))
                 compareSet.drop()
                 showCompared()
                 return
             }
-            compareNotice = comparing === "edit" ? "The edited picture differs in size from the original, so they cannot be compared."
-                                                 : "The pictures differ in size, so they cannot be compared."
+            compareNotice.show("error", comparing === "edit" ? "The edited picture differs in size from the original, so they cannot be compared."
+                                                             : "The pictures differ in size, so they cannot be compared.")
             stopCompare()
         }
     }
@@ -463,21 +472,14 @@ Rectangle {
         }
     }
 
-    Label {
+    // Below the labels and buttons of a comparison, so that it covers none of them.
+    Notice {
+        id: compareNotice
         objectName: "compareNotice"
         anchors.horizontalCenter: surface.horizontalCenter
         anchors.top: surface.top
-        anchors.topMargin: 12
-        visible: page.compareNotice !== ""
-        text: page.compareNotice
-        color: Theme.onImageBright
-        padding: 8
-        background: Rectangle { color: Theme.bubble; radius: 4 }
-        Timer {
-            running: page.compareNotice !== ""
-            interval: 4000
-            onTriggered: page.compareNotice = ""
-        }
+        anchors.topMargin: compareSplitter.labelsBottom + 12
+        maxTextWidth: Math.min(560, surface.width - 160)
     }
 
     ProbeOverlay {

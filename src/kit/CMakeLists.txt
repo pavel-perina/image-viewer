@@ -48,6 +48,7 @@ qt_add_qml_module(iv_kit
         controls/IconButton.qml
         controls/ListFrame.qml
         controls/MessageBox.qml
+        controls/Notice.qml
         controls/NumberRow.qml
         controls/PaneHeader.qml
         controls/SelectionBackground.qml

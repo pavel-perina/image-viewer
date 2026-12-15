@@ -65,6 +65,12 @@ like, so a control is restyled in one place. Nothing is copied from Qt's styles,
 * **Menus** keep a column at the left for a mark or icon, so all words start at one place, and show
   shortcuts dimmed at the right. The menus have no icons.
 * **Tips** wrap at about 60 characters.
+* **Notices** (`Notice`), short messages over the picture, are a `bubble` with a 1 px frame and a
+  filled icon in the colour of their kind: `accent` for information, `warning`, `danger`. The
+  colour is in the frame and the icon, not the ground, so that a notice shows on any photograph
+  without shouting. One at a time, gone after a time that grows with the text, which waits while
+  the mouse is over it; a click dismisses it. Several of one sort are named in one notice, never
+  stacked.
 * **What does not apply is greyed, not hidden,** so that rows below stay put and it is seen what
   another choice would offer.
 
