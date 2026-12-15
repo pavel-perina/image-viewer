@@ -385,6 +385,7 @@ Rectangle {
                 && surface.view.status === ImageView.Ready
                 && otherSurface.view.imageWidth === surface.view.imageWidth
                 && otherSurface.view.imageHeight === surface.view.imageHeight
+        linked: page.comparing !== ""
         firstOnly: page.holdingOriginal
     }
 

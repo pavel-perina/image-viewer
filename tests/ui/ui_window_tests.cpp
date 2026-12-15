@@ -1014,6 +1014,50 @@ TEST(Compare, TheSelectedPicturesAreComparedWithAFavourite) {
     EXPECT_EQ(f.context.selectedPaths(), QStringList{c});
 }
 
+// Pictures compared are of one size, so stepping to another candidate keeps the zoom and the
+// part shown, to look at the same detail in each. Inputs: three pictures of 1600 x 1200, zoomed
+// in to 400% and scrolled, then the next candidate loaded. Truth: the zoom and visible area of both views
+// before and after.
+TEST(Compare, AnotherCandidateKeepsTheZoomAndPlace) {
+    QTemporaryDir dir;
+    const QString a = writeGradient(dir, QStringLiteral("a.jpg"), 1600, 1200, false);
+    writeGradient(dir, QStringLiteral("b.jpg"), 1600, 1200, true);
+    writeGradient(dir, QStringLiteral("c.jpg"), 1600, 1200, false);
+    ComparePage f(a);
+    ASSERT_TRUE(settled(f.image));
+    ASSERT_TRUE(waitUntil([&] { return f.context.fileCount() == 3; }));
+    f.context.selectAll();
+    QMetaObject::invokeMethod(f.page, "compareSelected", Q_ARG(QVariant, f.context.selectedPaths()));
+    ASSERT_TRUE(waitUntil([&] { return f.active(); }));
+    ASSERT_TRUE(settled(f.other));
+    for (int i = 0; i < 30 && f.image->zoom() < 4.0; ++i) {
+        f.image->zoomIn();
+    }
+    f.image->panBy(-150, -100);
+    const double zoom = f.image->zoom();
+    const QRectF area = f.image->visibleArea();
+    ASSERT_GE(zoom, 4.0);
+
+    const QString before = f.image->source();
+    QMetaObject::invokeMethod(f.page, "stepCandidate", Q_ARG(QVariant, 1));
+    ASSERT_NE(f.image->source(), before);
+    ASSERT_TRUE(settled(f.image));
+    ASSERT_EQ(f.comparing(), QStringLiteral("files"));
+    EXPECT_DOUBLE_EQ(f.image->zoom(), zoom);
+    EXPECT_DOUBLE_EQ(f.other->zoom(), zoom);
+    EXPECT_NEAR(f.image->visibleArea().center().x(), area.center().x(), 0.01);
+    EXPECT_NEAR(f.image->visibleArea().center().y(), area.center().y(), 0.01);
+    EXPECT_NEAR(f.other->visibleArea().center().x(), area.center().x(), 0.01);
+
+    // Both pictures change places at once.
+    QMetaObject::invokeMethod(f.page, "makeFavourite");
+    ASSERT_TRUE(settled(f.image));
+    ASSERT_TRUE(settled(f.other));
+    EXPECT_DOUBLE_EQ(f.image->zoom(), zoom) << "after making a favourite";
+    EXPECT_DOUBLE_EQ(f.other->zoom(), zoom) << "after making a favourite";
+    EXPECT_NEAR(f.image->visibleArea().center().y(), area.center().y(), 0.01);
+}
+
 // Side by side, each picture has half the room and the two still zoom and scroll together; the
 // choice is remembered. Inputs: two pictures of one size. Truth: where each view lies, the second
 // view not clipped, and the zoom and part shown of both.

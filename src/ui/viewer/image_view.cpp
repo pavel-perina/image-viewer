@@ -347,6 +347,17 @@ struct ImageView::Impl {
         Impl& other = *linked->m_impl;
         return other.source && other.status == Status::Ready && other.shownSize() == shownSize() ? &other : nullptr;
     }
+    // The zoom and place a picture just loaded takes: the linked view's, when it shows a picture of
+    // the same size or still shows one while loading the next, as when two compared pictures
+    // change places at once.
+    const Impl* zoomToJoin() const {
+        if (!linked) {
+            return nullptr;
+        }
+        const Impl& other = *linked->m_impl;
+        const bool showing = other.status == Status::Ready || other.status == Status::Loading;
+        return other.source && showing && other.shownSize() == shownSize() ? &other : nullptr;
+    }
 
     // Takes the zoom and place of the other view; each keeps its own shift.
     void follow(const Impl& from) {
@@ -868,7 +879,7 @@ struct ImageView::Impl {
         }
         viewport.setImageSize(displaySize(fullSize, info.orientation));
         // Joining a comparison takes the other picture's zoom and place rather than refitting it.
-        if (const Impl* other = matchingLink()) {
+        if (const Impl* other = zoomToJoin()) {
             viewport.restore(other->viewport.state());
         }
         startDisplaying();

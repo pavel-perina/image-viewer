@@ -14,6 +14,9 @@ Item {
     required property ImageSurface first
     required property ImageSurface second
     property bool active: false
+    // The views zoom and scroll together, also while one loads the next picture, so that it
+    // opens at the zoom and place of the other; each view links only to a picture of its size.
+    property bool linked: active
     property real position: 0.5  // of the width
     // Shows the first picture alone, as when holding a key to see the original.
     property bool firstOnly: false
@@ -34,8 +37,8 @@ Item {
     visible: active
 
     Binding { target: splitter.second; property: "clipLeft"; value: splitter.lineX; when: splitter.active && !splitter.sideBySide }
-    Binding { target: splitter.first.view; property: "linkedView"; value: splitter.second.view; when: splitter.active }
-    Binding { target: splitter.second.view; property: "linkedView"; value: splitter.first.view; when: splitter.active }
+    Binding { target: splitter.first.view; property: "linkedView"; value: splitter.second.view; when: splitter.linked }
+    Binding { target: splitter.second.view; property: "linkedView"; value: splitter.first.view; when: splitter.linked }
 
     component Tag: Label {
         padding: 4

@@ -100,7 +100,10 @@ change nothing useful. The first press of a double click does this too, for that
 * The line is a fraction of the view's width, so it stays where it is while zooming and
   scrolling. Both views zoom and scroll together whichever one is used: `ImageView.linkedView`
   copies the viewport each way while both show pictures of the same size, and a view that
-  loads takes its partner's zoom and place instead of fitting.
+  loads takes its partner's zoom and place instead of fitting. The views stay linked for the
+  whole comparison, also while a candidate loads, and a partner still loading lends the zoom of
+  the picture it shows; so stepping through candidates, or both changing places on Make
+  Favourite, keeps the zoom and the part shown, to look at the same detail in each.
 * Each side is a whole `ImageSurface`: the second is clipped left of the line
   (`ImageSurface.clipLeft`) but keeps its full size, so its geometry, resampling and colour
   preview are unchanged, and the mouse left of the line reaches the picture under it.
