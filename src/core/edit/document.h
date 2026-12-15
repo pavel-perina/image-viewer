@@ -45,6 +45,8 @@ struct TiltEdit {
 // Turns the picture gray, keeping its size and format.
 struct GrayEdit {
     GrayMethod method = GrayMethod::Luma;
+    // The picture's RGB to XYZ, as in ColorEdit: a value, so the edit can be repeated on another.
+    Matrix3 workingSpace = rgbToXyz(kSrgbPrimaries);
     bool operator==(const GrayEdit&) const = default;
 };
 

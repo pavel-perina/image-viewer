@@ -98,7 +98,7 @@ ImageBuffer applyEdit(const ImageBuffer& pixels, const Edit& edit, const std::st
                                      }
                                      return warp(pixels, toSource.m, plan.size, stop);
                                  },
-                                 [&](const GrayEdit& gray) { return toGray(pixels, gray.method, stop); },
+                                 [&](const GrayEdit& gray) { return toGray(pixels, gray.method, gray.workingSpace, stop); },
                                  [&](const ColorEdit& color) { return applyColor(pixels, color, stop); },
                                  [&](const DrawEdit& drawn) { return draw(pixels, drawn); },
                                  [&](const FrameEdit& frame) { return framed(pixels, frame.look); },

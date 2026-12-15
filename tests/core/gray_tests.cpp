@@ -1,4 +1,5 @@
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
@@ -11,7 +12,9 @@
 
 #include <gtest/gtest.h>
 
+#include "core/color/color.h"
 #include "core/color/histogram.h"
+#include "core/color/oklab.h"
 #include "core/edit/image_ops.h"
 #include "core/model/image_source.h"
 #include "core/save/image_writer.h"
@@ -94,6 +97,40 @@ TEST(Gray, DeepFormatsKeepTheirFormatAndAlpha) {
 TEST(Gray, AGrayFormatIsLeftAsItIs) {
     const ImageBuffer gray = ImageBuffer::create({4, 4}, PixelFormat::Gray16);
     EXPECT_EQ(toGray(gray, GrayMethod::Lightness).data(), gray.data());
+}
+
+// Lightness reads colours by the picture's primaries, so one colour gives one gray whether it is
+// stored in Adobe RGB or in sRGB. Inputs: three colours inside both gamuts, stored as Adobe RGB
+// floats, and the same colours carried to sRGB through XYZ; both decoded by the sRGB curve, as
+// editing does. Truth: the gray of the sRGB copy, which Oklab is defined on; and the Adobe RGB
+// green read as sRGB, as before, gives a gray far from it.
+TEST(Gray, LightnessReadsThePicturesPrimaries) {
+    const Matrix3 adobe = rgbToXyz(kAdobeRgbPrimaries);
+    const Matrix3 adobeToSrgb = rgbToXyz(kSrgbPrimaries).inverse() * adobe;
+    const std::array<std::array<double, 3>, 3> colours{{{0.4, 0.7, 0.3}, {0.7, 0.45, 0.4}, {0.35, 0.4, 0.75}}};
+    const auto stored = [](const std::array<double, 3>& rgb) {
+        const ImageBuffer image = ImageBuffer::create({1, 1}, PixelFormat::Rgba32F);
+        const std::array<float, 4> p{static_cast<float>(rgb[0]), static_cast<float>(rgb[1]), static_cast<float>(rgb[2]), 1};
+        std::memcpy(image.row(0), p.data(), sizeof(p));
+        return image;
+    };
+    const auto grayOf = [](const ImageBuffer& gray) { return reinterpret_cast<const float*>(gray.row(0))[0]; };
+    for (const auto& colour : colours) {
+        std::array<double, 3> linear{};
+        for (int c = 0; c < 3; ++c) {
+            linear[static_cast<std::size_t>(c)] = srgbDecode(colour[static_cast<std::size_t>(c)]);
+        }
+        std::array<double, 3> inSrgb = adobeToSrgb * linear;
+        for (double& c : inSrgb) {
+            ASSERT_GT(c, 0.0) << "inside sRGB too";
+            c = srgbEncode(c);
+        }
+        const float expected = grayOf(toGray(stored(inSrgb), GrayMethod::Lightness));
+        EXPECT_NEAR(grayOf(toGray(stored(colour), GrayMethod::Lightness, adobe)), expected, 1e-4);
+    }
+    const ImageBuffer green = stored({0.4, 0.7, 0.3});
+    EXPECT_GT(std::abs(grayOf(toGray(green, GrayMethod::Lightness, adobe)) - grayOf(toGray(green, GrayMethod::Lightness))), 0.02)
+        << "the primaries matter";
 }
 
 namespace {

@@ -5,6 +5,7 @@
 #include <array>
 #include <span>
 
+#include "core/color/color.h"
 #include "core/model/geometry.h"
 #include "core/model/image_buffer.h"
 #include "core/color/rgba.h"
@@ -57,13 +58,17 @@ ImageBuffer warp(const ImageBuffer& source, const std::array<double, 9>& targetT
                  const std::stop_token& stop = {}, WarpEdge edge = WarpEdge::Repeat);
 
 // How colour becomes gray. Luma weighs the samples as stored by Rec. 601, as JPEG does for its
-// Y. Lightness keeps the lightness of Oklab and sets its chroma to zero, which follows how light
-// colours look more closely, such as saturated blue looking dark; it assumes sRGB.
+// Y, whatever the primaries. Lightness keeps the lightness of Oklab and sets its chroma to zero,
+// which follows how light colours look more closely, such as saturated blue looking dark; it reads
+// the colours by the picture's primaries.
 enum class GrayMethod { Luma, Lightness };
 
 // The same picture in gray, in the same format with R, G and B equal, keeping alpha. Gray formats
-// are returned as they are. A stop request gives up between rows and returns an empty buffer.
-ImageBuffer toGray(const ImageBuffer& source, GrayMethod method, const std::stop_token& stop = {});
+// are returned as they are. workingSpace is the picture's RGB to XYZ, as Adjust takes it: from its
+// profile, else sRGB. Samples are decoded by the sRGB curve, as everywhere in editing. A stop
+// request gives up between rows and returns an empty buffer.
+ImageBuffer toGray(const ImageBuffer& source, GrayMethod method, const Matrix3& workingSpace = rgbToXyz(kSrgbPrimaries),
+                   const std::stop_token& stop = {});
 
 // The pixels turned and mirrored the way an orientation shows them, exactly, with alpha if they
 // had it. Normal returns the same buffer. A stop request gives up between rows and returns an

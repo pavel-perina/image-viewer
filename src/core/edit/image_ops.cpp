@@ -854,10 +854,12 @@ ImageBuffer warp(const ImageBuffer& source, const std::array<double, 9>& targetT
 
 namespace {
 
-// Oklab lightness of linear sRGB, cubed: with a and b at zero, Oklab goes back to equal linear
-// R, G and B of this value.
-double oklabGray(double r, double g, double b) {
-    const double lightness = linearToOklab(r, g, b).L;
+// Oklab lightness of the picture's linear RGB, cubed: with a and b at zero, Oklab goes back to
+// equal linear R, G and B of this value, in any primaries of the same white. toSrgb takes the
+// picture's RGB to linear sRGB, which Oklab is defined on; values outside sRGB stay as they are.
+double oklabGray(const Matrix3& toSrgb, double r, double g, double b) {
+    const std::array<double, 3> srgb = toSrgb * std::array<double, 3>{r, g, b};
+    const double lightness = linearToOklab(srgb[0], srgb[1], srgb[2]).L;
     return lightness * lightness * lightness;
 }
 
@@ -865,14 +867,14 @@ double lumaOf(double r, double g, double b) { return 0.299 * r + 0.587 * g + 0.1
 
 // Samples from 0 to 1 as stored, R, G, B and alpha, to gray as stored.
 template <typename Sample>
-void grayRow(const Sample* in, Sample* out, int width, GrayMethod method) {
+void grayRow(const Sample* in, Sample* out, int width, GrayMethod method, const Matrix3& toSrgb) {
     constexpr double kMax = std::is_floating_point_v<Sample> ? 1.0 : std::numeric_limits<Sample>::max();
     for (int x = 0; x < width; ++x, in += 4, out += 4) {
         const double r = in[0] / kMax;
         const double g = in[1] / kMax;
         const double b = in[2] / kMax;
         const double gray = method == GrayMethod::Luma ? lumaOf(r, g, b)
-                                                       : srgbEncode(oklabGray(srgbDecode(r), srgbDecode(g), srgbDecode(b)));
+                                                       : srgbEncode(oklabGray(toSrgb, srgbDecode(r), srgbDecode(g), srgbDecode(b)));
         Sample value;
         if constexpr (std::is_floating_point_v<Sample>) {
             value = static_cast<Sample>(gray);
@@ -885,16 +887,16 @@ void grayRow(const Sample* in, Sample* out, int width, GrayMethod method) {
 }
 
 // B, G, R and the unused byte, by integer weights or through the tables of the sRGB curve.
-void grayRow8(const std::uint8_t* in, std::uint8_t* out, int width, GrayMethod method) {
+void grayRow8(const std::uint8_t* in, std::uint8_t* out, int width, GrayMethod method, const Matrix3& toSrgb) {
     const auto& toLinear = srgbToLinearTable();
-    const auto& toSrgb = linearToSrgbTable();
+    const auto& encode = linearToSrgbTable();
     for (int x = 0; x < width; ++x, in += 4, out += 4) {
         std::uint8_t value = 0;
         if (method == GrayMethod::Luma) {
             value = static_cast<std::uint8_t>((299 * in[2] + 587 * in[1] + 114 * in[0] + 500) / 1000);
         } else {
-            const double gray = oklabGray(toLinear[in[2]], toLinear[in[1]], toLinear[in[0]]);
-            value = toSrgb[static_cast<std::size_t>(std::clamp(gray, 0.0, 1.0) * kEncodeSteps + 0.5)];
+            const double gray = oklabGray(toSrgb, toLinear[in[2]], toLinear[in[1]], toLinear[in[0]]);
+            value = encode[static_cast<std::size_t>(std::clamp(gray, 0.0, 1.0) * kEncodeSteps + 0.5)];
         }
         out[0] = out[1] = out[2] = value;
         out[3] = in[3];
@@ -903,11 +905,12 @@ void grayRow8(const std::uint8_t* in, std::uint8_t* out, int width, GrayMethod m
 
 }  // namespace
 
-ImageBuffer toGray(const ImageBuffer& source, GrayMethod method, const std::stop_token& stop) {
+ImageBuffer toGray(const ImageBuffer& source, GrayMethod method, const Matrix3& workingSpace, const std::stop_token& stop) {
     const PixelFormat format = source.format();
     if (format == PixelFormat::Gray8 || format == PixelFormat::Gray16 || format == PixelFormat::Gray32F) {
         return source;
     }
+    const Matrix3 toSrgb = rgbToXyz(kSrgbPrimaries).inverse() * workingSpace;
     const ImageBuffer target = ImageBuffer::create(source.size(), format).withAlpha(source.hasAlpha());  // alpha is copied as it is
     std::atomic<bool> stopped = false;
     inBands(source.height(), source.width(), [&](int firstRow, int endRow) {
@@ -919,15 +922,15 @@ ImageBuffer toGray(const ImageBuffer& source, GrayMethod method, const std::stop
             switch (format) {
             case PixelFormat::Bgrx8:
                 grayRow8(reinterpret_cast<const std::uint8_t*>(source.row(y)), reinterpret_cast<std::uint8_t*>(target.row(y)),
-                         source.width(), method);
+                         source.width(), method, toSrgb);
                 break;
             case PixelFormat::Rgba16:
                 grayRow(reinterpret_cast<const std::uint16_t*>(source.row(y)), reinterpret_cast<std::uint16_t*>(target.row(y)),
-                        source.width(), method);
+                        source.width(), method, toSrgb);
                 break;
             case PixelFormat::Rgba32F:
                 grayRow(reinterpret_cast<const float*>(source.row(y)), reinterpret_cast<float*>(target.row(y)), source.width(),
-                        method);
+                        method, toSrgb);
                 break;
             case PixelFormat::Gray8:
             case PixelFormat::Gray16:

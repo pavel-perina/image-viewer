@@ -1,6 +1,7 @@
 #include "ui_test_support.h"
 
 #include "core/color/oklab.h"
+#include "core/edit/image_ops.h"
 #include "core/color/white_balance.h"
 #include "ui/tools/adjust/color_table_list.h"
 #include "ui/tools/adjust/tone_graph_view.h"
@@ -815,6 +816,41 @@ TEST(Editing, GrayscaleKeepsTheSizeAndUndoes) {
         ASSERT_TRUE(settled(f.view));
         EXPECT_FALSE(f.view->modified());
     }
+}
+
+// Why: perceptual gray reads colours by the picture's own primaries, so a picture in Adobe RGB
+// is not taken for sRGB. Input: a flat green JPEG with an Adobe RGB profile. Truth: the core
+// conversion of the colour as stored, given Adobe RGB's matrix; it differs from reading the
+// colour as sRGB.
+TEST(Editing, PerceptualGrayReadsThePicturesProfile) {
+    QTemporaryDir dir;
+    ViewFixture f;
+    ASSERT_TRUE(f.load(writeAdobeJpeg(dir, QStringLiteral("a.jpg"))));
+    const auto stored = [&] {
+        QSignalSpy probed(f.view, &ImageView::probed);
+        f.view->probe(QPointF(4.5, 4.5));
+        EXPECT_TRUE(waitUntil([&] { return probed.count() == 1; }));
+        return probed.isEmpty() ? QColor() : QColor::fromString(probed.front().front().toMap().value(QStringLiteral("hex")).toString());
+    };
+    const QColor colour = stored();
+    ASSERT_TRUE(colour.isValid());
+    const iv::ImageBuffer pixel = iv::ImageBuffer::create({1, 1}, iv::PixelFormat::Bgrx8);
+    auto* p = reinterpret_cast<std::uint8_t*>(pixel.row(0));
+    p[0] = static_cast<std::uint8_t>(colour.blue());
+    p[1] = static_cast<std::uint8_t>(colour.green());
+    p[2] = static_cast<std::uint8_t>(colour.red());
+    const auto grayOf = [&](const iv::Matrix3& space) {
+        return reinterpret_cast<const std::uint8_t*>(iv::toGray(pixel, iv::GrayMethod::Lightness, space).row(0))[0];
+    };
+    const int expected = grayOf(iv::rgbToXyz(iv::kAdobeRgbPrimaries));
+    ASSERT_GT(std::abs(expected - grayOf(iv::rgbToXyz(iv::kSrgbPrimaries))), 3) << "the profile matters for this colour";
+
+    f.view->grayscale(1);
+    ASSERT_TRUE(settled(f.view));
+    const QColor gray = stored();
+    EXPECT_NEAR(gray.red(), expected, 1);
+    EXPECT_EQ(gray.red(), gray.green());
+    EXPECT_EQ(gray.green(), gray.blue());
 }
 
 // Why: rotating and flipping are edits like the others: the view shows the result at once,

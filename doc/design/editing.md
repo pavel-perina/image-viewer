@@ -124,8 +124,11 @@ Adjust Colours in [a file of its own](adjust-colours.md).
   L of Oklab and sets the chroma to zero; with a and b at zero Oklab returns equal linear R, G
   and B of L cubed, so the gray is that value encoded, and grays stay exactly as they were. It
   follows how bright colours look: saturated blue comes out dark and yellow light.
-* Lightness assumes the sRGB curve and primaries, also for 16-bit and float images; with
-  another profile it is an approximation.
+* Lightness reads colours by the picture's primaries, from its matrix profile as Adjust does,
+  else sRGB's, and carries them to linear sRGB for Oklab; one colour so gives one gray whether
+  it is stored in sRGB, Adobe RGB or Display P3. Samples are decoded by the sRGB curve, as
+  everywhere in editing, so a profile with another curve is still an approximation. Luma stays
+  the formula on samples as stored, whatever the primaries, as JPEG defines it.
 * The result keeps its format with R, G and B equal, so the other edits and the view work as
   before. Saving writes it as one gray channel where the format allows, as for any gray pixels;
   see [saving.md](saving.md).

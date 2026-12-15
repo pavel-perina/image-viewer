@@ -1684,7 +1684,7 @@ void ImageView::grayscale(int method) {
     if (!d.edit) {
         d.edit.emplace(d.fileSource, d.filePage);
     }
-    d.edit->apply(GrayEdit{method == 1 ? GrayMethod::Lightness : GrayMethod::Luma});
+    d.edit->apply(GrayEdit{method == 1 ? GrayMethod::Lightness : GrayMethod::Luma, d.workingSpace()});
     d.showEdit();
 }
 
