@@ -30,6 +30,7 @@ MessageBox.qml
 Notice.qml
 PaneHeader.qml
 SelectionBackground.qml
+SliderGroove.qml
 SliderRow.qml
 GradientSlider.qml
 color_ramp.h

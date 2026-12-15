@@ -66,7 +66,8 @@ reuse" in `doc/design/decisions.md`.
   message over the content, framed in the colour of its kind, which goes by itself),
   `NumberRow` (a label with a number to set), `DecimalSpinBox`, `ListFrame` (what a list
   stands on: base colour and a frame), `PaneHeader` (a pane's or section's caption, which may
-  collapse it), `SelectionBackground`, `SliderRow` (a value: name, number box, slider over
+  collapse it), `SelectionBackground`, `SliderGroove` (the recessed track for ordinary and colour sliders),
+  `SliderRow` (a value: name, number box, slider over
   `slider_scale`, reset), `GradientSlider` (over `color_ramp`), `key_names` (shortcuts as the system writes them,
   for menus), `touchpad_inertia` (a Flickable coasting on after a touchpad swipe, attached as
   `TouchpadInertia.enabled`).

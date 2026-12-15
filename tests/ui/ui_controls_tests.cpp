@@ -6,6 +6,7 @@
 // gallery saved as a picture, to look at the style.
 
 #include "ui_test_support.h"
+#include "kit/controls/color_ramp.h"
 #include "kit/look/theme_palette.h"
 #include <QScopeGuard>
 
@@ -278,6 +279,82 @@ TEST(Controls, ASliderIsFilledUpToItsHandle) {
     const QColor accent = theme->property("accent").value<QColor>();
     EXPECT_LT(distance(before, accent), 30) << before.name().toStdString();
     EXPECT_GT(distance(after, accent), 80) << after.name().toStdString();
+}
+
+// The keyboard ring stays outside the handle. Hover outlines the light disc and
+// pressing fills it, even after changing the theme away from the default green.
+TEST(Controls, SliderHandleShowsFocusHoverAndPressInTheCurrentAccent) {
+    Gallery g;
+    auto* palette = iv::ThemePalette::instance();
+    const auto restore = qScopeGuard([palette] { palette->clearPreview(); });
+    palette->preview({.hue = 290});
+    const auto accent = palette->colours().value(QStringLiteral("accent")).value<QColor>();
+    auto* slider = g.item("slider");
+    auto* handle = slider->property("handle").value<QQuickItem*>();
+    ASSERT_NE(handle, nullptr);
+    const QPointF centre = handle->boundingRect().center();
+    const auto at = [&](double y) { return g.pixelAt(handle, {centre.x(), y}); };
+    EXPECT_GT(at(4).lightnessF(), at(11).lightnessF());
+    slider->forceActiveFocus(Qt::TabFocusReason);
+    EXPECT_LT(distance(at(-2), accent), 25);
+    const QPoint mouse = handle->mapToScene(centre).toPoint();
+    QTest::mouseMove(g.window, mouse);
+    ASSERT_TRUE(waitUntil([&] { return slider->property("hovered").toBool(); }));
+    EXPECT_LT(distance(at(1), accent), 25);
+    EXPECT_GT(distance(at(centre.y()), accent), 40);
+    QTest::mousePress(g.window, Qt::LeftButton, {}, mouse);
+    EXPECT_LT(distance(at(centre.y()), accent), 10);
+    QTest::mouseRelease(g.window, Qt::LeftButton, {}, mouse);
+    slider->setEnabled(false);
+    EXPECT_LT(distance(at(centre.y()), palette->colours().value(QStringLiteral("textDisabled")).value<QColor>()), 10);
+}
+
+// The first and last colours must be reachable. Compare the actual ramp and the
+// ordinary groove with the centre of each handle at both limits, also after resizing.
+TEST(Controls, SliderHandlesReachBothEndsOfTheirTracks) {
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.setData(R"(
+        import QtQuick
+        import QtQuick.Controls
+        import ImageViewer
+        Window {
+            width: 410; height: 240; visible: true
+            Slider { objectName: "ordinary"; width: parent.width }
+            GradientSlider { y: 40; width: parent.width; label: "R"; boxName: "red" }
+            Slider { objectName: "vertical"; y: 80; height: 150; orientation: Qt.Vertical }
+            Slider { objectName: "mirrored"; y: 80; x: 40; LayoutMirroring.enabled: true }
+        }
+    )", QUrl());
+    ASSERT_TRUE(component.isReady()) << component.errorString().toStdString();
+    std::unique_ptr<QObject> root(component.create());
+    auto* window = qobject_cast<QQuickWindow*>(root.get());
+    ASSERT_TRUE(window && waitUntil([&] { return window->isExposed(); }));
+    for (const int width : {410, 319}) {
+        window->resize(width, 240);
+        QCoreApplication::processEvents();
+        for (const QString& name : {QStringLiteral("ordinary"), QStringLiteral("redSlider"),
+                                    QStringLiteral("vertical"), QStringLiteral("mirrored")}) {
+            SCOPED_TRACE(name.toStdString());
+            auto* slider = findNamed(window->contentItem(), name);
+            ASSERT_NE(slider, nullptr);
+            auto* handle = slider->property("handle").value<QQuickItem*>();
+            auto* track = slider->property("background").value<QQuickItem*>();
+            if (name == QStringLiteral("redSlider")) track = slider->findChild<iv::ColorRamp*>();
+            ASSERT_TRUE(handle && track);
+            const bool vertical = name == QStringLiteral("vertical");
+            for (const bool maximum : {false, true}) {
+                slider->setProperty("value", slider->property(maximum ? "to" : "from"));
+                const QPointF centre = handle->mapToItem(track, handle->boundingRect().center());
+                if (vertical) {
+                    EXPECT_NEAR(centre.y(), maximum ? 0 : track->height(), 0.01);
+                } else {
+                    const bool right = maximum != (name == QStringLiteral("mirrored"));
+                    EXPECT_NEAR(centre.x(), right ? track->width() : 0, 0.01);
+                }
+            }
+        }
+    }
 }
 
 // Why: a large solid selection competes with the thumbnail, and current is not the same

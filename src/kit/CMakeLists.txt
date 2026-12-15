@@ -52,6 +52,7 @@ qt_add_qml_module(iv_kit
         controls/NumberRow.qml
         controls/PaneHeader.qml
         controls/SelectionBackground.qml
+        controls/SliderGroove.qml
         controls/SliderRow.qml
         look/Theme.qml
         search/CommandPalette.qml
