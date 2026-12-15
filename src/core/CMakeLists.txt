@@ -2,6 +2,14 @@
 find_package(JPEG REQUIRED)
 find_package(TIFF REQUIRED)
 find_package(SQLite3 REQUIRED)
+# CMake 4 renamed the target of its FindSQLite3 and warns at the old name; Conan's package and
+# older CMake give only the old one. The tests link it too.
+if(TARGET SQLite3::SQLite3)
+    set(IV_SQLITE SQLite3::SQLite3)
+else()
+    set(IV_SQLITE SQLite::SQLite3)
+endif()
+set(IV_SQLITE ${IV_SQLITE} PARENT_SCOPE)
 find_package(PNG REQUIRED)
 # Used directly too, for PNG's compressed metadata chunks, not only through libpng.
 find_package(ZLIB REQUIRED)
@@ -111,7 +119,7 @@ add_library(iv_core STATIC
 )
 
 target_include_directories(iv_core PUBLIC ${CMAKE_SOURCE_DIR}/src)
-target_link_libraries(iv_core PRIVATE JPEG::JPEG TIFF::TIFF PNG::PNG ZLIB::ZLIB SQLite::SQLite3 PkgConfig::LCMS2)
+target_link_libraries(iv_core PRIVATE JPEG::JPEG TIFF::TIFF PNG::PNG ZLIB::ZLIB ${IV_SQLITE} PkgConfig::LCMS2)
 
 # Optional formats: the viewer builds without them and simply does not list them.
 pkg_check_modules(WEBP IMPORTED_TARGET GLOBAL libwebp libwebpdemux libwebpmux)

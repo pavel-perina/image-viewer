@@ -52,7 +52,7 @@ target_include_directories(iv_core_tests PRIVATE support)
 # For tests that compare the program with files of the repository, such as the installer's script.
 target_compile_definitions(iv_core_tests PRIVATE IV_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 find_package(SQLite3 REQUIRED)
-target_link_libraries(iv_core_tests PRIVATE iv_core JPEG::JPEG TIFF::TIFF SQLite::SQLite3 PkgConfig::LCMS2 GTest::gtest GTest::gtest_main)
+target_link_libraries(iv_core_tests PRIVATE iv_core JPEG::JPEG TIFF::TIFF ${IV_SQLITE} PkgConfig::LCMS2 GTest::gtest GTest::gtest_main)
 # The formats' own encoders create the test files.
 find_package(PkgConfig REQUIRED)
 find_package(PNG REQUIRED)
