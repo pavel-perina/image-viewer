@@ -6,6 +6,9 @@
 // gallery saved as a picture, to look at the style.
 
 #include "ui_test_support.h"
+
+#include <optional>
+#include "kit/controls/color_ramp.h"
 #include "kit/look/theme_palette.h"
 #include <QScopeGuard>
 
@@ -254,6 +257,31 @@ TEST(Controls, MenuLinesStartTheirWordsAtOnePlace) {
     EXPECT_EQ(checkable, 5) << "the three AppMenuItems and the two Actions";
 }
 
+// Why: text, combo and spin boxes stand on one shared background, so they look alike. Input: one
+// of each in the gallery. Truth: the colour of each one's edge and inside, sampled clear of the
+// text and arrows, is the same for all three, and the inside is a plain colour, top to bottom.
+TEST(Controls, TextComboAndSpinFieldsLookAlike) {
+    Gallery g;
+    std::optional<std::pair<QColor, QColor>> first;
+    for (const char* name : {"field", "combo", "decimal"}) {
+        SCOPED_TRACE(name);
+        auto* field = g.item(name);
+        ASSERT_NE(field, nullptr);
+        const auto at = [&](double y) { return g.pixelAt(field, {field->width() - 32, y}); };
+        const double height = field->height();
+        const QColor edge = at(0.5);
+        const QColor inside = at(height / 2);
+        EXPECT_EQ(at(2.5), inside) << "flat, not shaded";
+        EXPECT_EQ(at(height - 2.5), inside) << "flat, not shaded";
+        if (!first) {
+            first = std::pair{edge, inside};
+        } else {
+            EXPECT_EQ(edge, first->first);
+            EXPECT_EQ(inside, first->second);
+        }
+    }
+}
+
 // Why: Qt's SpinBox counts in whole numbers. The decimal one shows and steps its decimals, and
 // takes them typed. It reports the value and leaves realValue to its owner: setting its own
 // cut realValue off from what it was bound to, so a reset elsewhere no longer reached the box.
@@ -326,6 +354,56 @@ TEST(Controls, SliderHandleShowsFocusHoverAndPressInTheCurrentAccent) {
     QTest::mouseRelease(g.window, Qt::LeftButton, {}, mouse);
     slider->setEnabled(false);
     EXPECT_LT(distance(at(centre.y()), palette->colours().value(QStringLiteral("textDisabled")).value<QColor>()), 10);
+}
+
+// Why: the first and last colours of a colour slider must be reachable, and the colour under the
+// handle must be its value. Input: an ordinary slider, a colour slider, a vertical one and a
+// mirrored one, at two widths. Truth: the centre of each handle at both limits lies on the ends of
+// its track, the colour ramp itself for the colour slider.
+TEST(Controls, SliderHandlesReachBothEndsOfTheirTracks) {
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.setData(R"(
+        import QtQuick
+        import QtQuick.Controls
+        import ImageViewer
+        Window {
+            width: 410; height: 240; visible: true
+            Slider { objectName: "ordinary"; width: parent.width }
+            GradientSlider { y: 40; width: parent.width; label: "R"; boxName: "red" }
+            Slider { objectName: "vertical"; y: 80; height: 150; orientation: Qt.Vertical }
+            Slider { objectName: "mirrored"; y: 80; x: 40; LayoutMirroring.enabled: true }
+        }
+    )", QUrl());
+    ASSERT_TRUE(component.isReady()) << component.errorString().toStdString();
+    std::unique_ptr<QObject> root(component.create());
+    auto* window = qobject_cast<QQuickWindow*>(root.get());
+    ASSERT_TRUE(window && waitUntil([&] { return window->isExposed(); }));
+    for (const int width : {410, 319}) {
+        window->resize(width, 240);
+        QCoreApplication::processEvents();
+        for (const QString& name : {QStringLiteral("ordinary"), QStringLiteral("redSlider"),
+                                    QStringLiteral("vertical"), QStringLiteral("mirrored")}) {
+            SCOPED_TRACE(name.toStdString());
+            auto* slider = findNamed(window->contentItem(), name);
+            ASSERT_NE(slider, nullptr);
+            auto* handle = slider->property("handle").value<QQuickItem*>();
+            auto* track = slider->property("background").value<QQuickItem*>();
+            if (name == QStringLiteral("redSlider")) track = slider->findChild<iv::ColorRamp*>();
+            ASSERT_TRUE(handle && track);
+            const bool vertical = name == QStringLiteral("vertical");
+            for (const bool maximum : {false, true}) {
+                slider->setProperty("value", slider->property(maximum ? "to" : "from"));
+                const QPointF centre = handle->mapToItem(track, handle->boundingRect().center());
+                if (vertical) {
+                    EXPECT_NEAR(centre.y(), maximum ? 0 : track->height(), 0.01);
+                } else {
+                    const bool right = maximum != (name == QStringLiteral("mirrored"));
+                    EXPECT_NEAR(centre.x(), right ? track->width() : 0, 0.01);
+                }
+            }
+        }
+    }
 }
 
 // Why: a large solid selection competes with the thumbnail, and current is not the same

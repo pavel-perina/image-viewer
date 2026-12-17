@@ -40,23 +40,8 @@ T.TextField {
         visible: !control.length && !control.preeditText && (!control.activeFocus || control.horizontalAlignment !== Qt.AlignHCenter)
     }
 
-    background: Rectangle {
-        implicitWidth: 140
-        implicitHeight: Theme.controlHeight
-        radius: Theme.controlRadius
-        color: control.enabled ? Theme.base : Theme.buttonDisabled
-        border.width: 1
-        border.color: !control.enabled ? Theme.buttonDisabled
-                      : control.hovered || control.activeFocus ? Theme.light : Theme.mid
-
-        Rectangle {
-            anchors.fill: parent
-            anchors.margins: -2
-            radius: Theme.controlRadius + 2
-            visible: control.activeFocus && !control.readOnly
-            color: "transparent"
-            border.width: 2
-            border.color: Theme.accent
-        }
+    background: FieldBackground {
+        lightEdge: control.hovered || control.activeFocus
+        focusRing: control.activeFocus && !control.readOnly
     }
 }

@@ -8,7 +8,7 @@ side by side. Includes keep their path from `src`: `#include "core/formats/jpeg_
 | `core` | `iv_core` | Pure C++23, **no Qt**: decoders, tiles, colour, edits, writers. |
 | `kit` | `iv_kit`, `ImageViewerKit` | Controls and the look, for any Qt program. |
 | `ui` | `iv_ui`, `ImageViewer` | The program: browsing, viewing, tools, windows, settings. Re-exports the kit, so its QML imports `ImageViewer` alone. |
-| `ui/controls` | `iv_style`, `ImageViewerStyle` | The controls' own look (buttons, check boxes, fields, menus, tool bars), falling back to Fusion for the rest. `ChoiceIndicator` draws the surface and focus ring for check boxes and radio buttons. |
+| `ui/controls` | `iv_style`, `ImageViewerStyle` | The controls' own look (buttons, check boxes, fields, menus, tool bars), falling back to Fusion for the rest. `ChoiceIndicator` draws the surface and focus ring for check boxes and radio buttons, `FieldBackground` the edge and focus ring for text, combo and spin boxes. |
 | `app` | `imageviewer` | Only `main()` and the Windows install rules. |
 
 ## What may be reused
@@ -66,7 +66,8 @@ reuse" in `doc/design/decisions.md`.
   message over the content, framed in the colour of its kind, which goes by itself),
   `NumberRow` (a label with a number to set), `DecimalSpinBox`, `ListFrame` (what a list
   stands on: base colour and a frame), `PaneHeader` (a pane's or section's caption, which may
-  collapse it), `SelectionBackground`, `SliderRow` (a value: name, number box, slider over
+  collapse it), `SelectionBackground`, `SliderGroove` (the track of ordinary and colour sliders, as long as
+  the handle's path), `SliderRow` (a value: name, number box, slider over
   `slider_scale`, reset), `GradientSlider` (over `color_ramp`), `key_names` (shortcuts as the system writes them,
   for menus), `touchpad_inertia` (a Flickable coasting on after a touchpad swipe, attached as
   `TouchpadInertia.enabled`).

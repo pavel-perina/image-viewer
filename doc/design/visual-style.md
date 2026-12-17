@@ -60,9 +60,11 @@ like, so a control is restyled in one place. Nothing is copied from Qt's styles,
   filled with the accent and has a dark tick. Round marks are for one of a group, also in menus.
   The unchecked edge stays uniform so the top remains visible at small sizes. Only the inside
   gets a slight gradient, recessed when off and raised when on. Menu marks stay flat.
-* **Sliders** have a thin sunk groove filled with the accent up to a light round handle.
-  A slight gradient raises the handle. The accent rings it under the mouse and fills it
-  while pressed.
+* **Sliders** have a 6 px groove with round ends, `base` in a `dark` edge, filled with the accent
+  up to a light round handle. A slight gradient raises the handle. The accent rings it under the
+  mouse and fills it while pressed. Colour sliders have the same handle over an 8 px ramp of the
+  same shape, its edge outside the colours. Both tracks run from the first to the last place of
+  the handle's centre, so that it reaches each end and the colour under it is its value.
 * **Tool bar buttons** are flat: a light layer under the mouse, a stronger one pressed, and a tint
   and edge of the accent when on, so that on never looks like pressed. Groups are parted by a line
   in `mid`, the bar from the page by one in `dark`.

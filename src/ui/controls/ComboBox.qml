@@ -89,24 +89,9 @@ T.ComboBox {
         verticalAlignment: Text.AlignVCenter
     }
 
-    background: Rectangle {
-        implicitWidth: 140
-        implicitHeight: Theme.controlHeight
-        radius: Theme.controlRadius
-        color: control.enabled ? Theme.base : Theme.buttonDisabled
-        border.width: 1
-        border.color: !control.enabled ? Theme.buttonDisabled
-                      : control.hovered || control.down ? Theme.light : Theme.mid
-
-        Rectangle {
-            anchors.fill: parent
-            anchors.margins: -2
-            radius: Theme.controlRadius + 2
-            visible: control.visualFocus || (control.editable && control.activeFocus)
-            color: "transparent"
-            border.width: 2
-            border.color: Theme.accent
-        }
+    background: FieldBackground {
+        lightEdge: control.hovered || control.down
+        focusRing: control.visualFocus || (control.editable && control.activeFocus)
     }
 
     popup: T.Popup {

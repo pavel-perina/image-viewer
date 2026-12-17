@@ -125,7 +125,10 @@ TEST(ColorChooser, ItsSlidersSetTheColourAndTheTracksFollow) {
     QMetaObject::invokeMethod(redSlider, "moved");
     EXPECT_EQ(chooser->property("colour").value<QColor>(), QColor(QStringLiteral("#ff8080")));
     auto* green = findNamed(chooser, QStringLiteral("chooserGreenSlider"));
-    const QVariantList stops = green->property("background").value<QQuickItem*>()->property("stops").toList();
+    ASSERT_NE(green, nullptr);
+    auto* ramp = green->findChild<ColorRamp*>();
+    ASSERT_NE(ramp, nullptr);
+    const QVariantList stops = ramp->stops();
     ASSERT_FALSE(stops.isEmpty());
     EXPECT_EQ(stops.first().toMap().value(QStringLiteral("colour")).value<QColor>(), QColor(255, 0, 128));
     EXPECT_EQ(outside->property("opacity").toDouble(), 0);

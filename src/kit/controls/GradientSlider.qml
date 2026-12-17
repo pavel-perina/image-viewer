@@ -36,16 +36,24 @@ RowLayout {
         stepSize: row.stepSize
         value: row.value
         onMoved: row.modified(value)
-        background: ColorRamp {
-            x: slider.leftPadding
-            y: slider.topPadding + (slider.availableHeight - height) / 2
+        // Rounded like an ordinary slider's track, and as long as the handle's path.
+        background: SliderGroove {
+            control: slider
             implicitWidth: 160
-            implicitHeight: 14
-            width: slider.availableWidth
-            height: 14
-            radius: Theme.controlRadius
-            stops: row.stops
-            hatch: Theme.rampHatch
+            thickness: 8
+
+            ColorRamp {
+                id: ramp
+                anchors.fill: parent
+                radius: height / 2
+                stops: row.stops
+                hatch: Theme.rampHatch
+                opacity: slider.enabled ? 1 : 0.45
+                transform: Scale {
+                    origin.x: ramp.width / 2
+                    xScale: slider.mirrored ? -1 : 1
+                }
+            }
         }
     }
     DecimalSpinBox {
