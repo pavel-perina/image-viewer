@@ -16,19 +16,11 @@ T.RadioButton {
     padding: 4
     spacing: 8
 
-    indicator: Rectangle {
+    indicator: ChoiceIndicator {
         objectName: "radioButtonIndicator"
-        implicitWidth: 16
-        implicitHeight: 16
-        x: control.text ? (control.mirrored ? control.width - width - control.rightPadding : control.leftPadding)
-                        : control.leftPadding + (control.availableWidth - width) / 2
-        y: control.topPadding + (control.availableHeight - height) / 2
+        button: control
+        chosen: control.checked
         radius: width / 2
-        readonly property bool filled: control.checked && control.enabled
-        color: !control.enabled ? Theme.buttonDisabled : filled ? Theme.accent : Theme.base
-        border.width: filled ? 0 : 1
-        border.color: !control.enabled ? Theme.textDisabled
-                      : control.hovered ? Theme.text : Theme.textMuted
 
         Rectangle {
             anchors.centerIn: parent
@@ -37,16 +29,6 @@ T.RadioButton {
             radius: 3
             visible: control.checked
             color: control.enabled ? Theme.base : Theme.textDisabled
-        }
-        // The focus ring.
-        Rectangle {
-            anchors.fill: parent
-            anchors.margins: -2
-            radius: width / 2
-            visible: control.visualFocus
-            color: "transparent"
-            border.width: 2
-            border.color: Theme.accent
         }
     }
 
