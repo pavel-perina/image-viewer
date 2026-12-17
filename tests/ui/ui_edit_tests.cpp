@@ -5,6 +5,7 @@
 #include "core/color/white_balance.h"
 #include "ui/tools/adjust/color_table_list.h"
 #include "ui/tools/adjust/tone_graph_view.h"
+#include "ui/tools/adjust/white_balance_ramps.h"
 #include "ui/settings/preferences.h"
 #include "kit/controls/slider_scale.h"
 
@@ -1302,6 +1303,49 @@ TEST(Adjust, ThePanelPreviewsCancelsAndApplies) {
     image->setSource({});
     EXPECT_FALSE(page->property("adjusting").toBool());
     EXPECT_FALSE(image->colorPreviewActive());
+}
+
+// Why: the tracks of Temperature and Tint show which way each place turns the picture. Input:
+// the stops the sliders are given. Truth: a light gray through the white balance at the ends:
+// bluer at 2000 K and warmer at 15000 K; greener at tint -100 and more magenta at +100; the
+// stop at 6500 K, which the mired scale puts at a place of its own, gray; and the panel's rows
+// draw them in place of the ordinary track.
+TEST(Adjust, TemperatureAndTintTracksShowTheirColours) {
+    iv::WhiteBalanceRamps ramps;
+    const auto colours = [](const QVariantList& stops) {
+        std::vector<QColor> list;
+        for (const QVariant& stop : stops) {
+            list.push_back(stop.toMap().value(QStringLiteral("colour")).value<QColor>());
+        }
+        return list;
+    };
+    const auto temperature = colours(ramps.temperature());
+    ASSERT_EQ(temperature.size(), static_cast<std::size_t>(iv::WhiteBalanceRamps::kStops));
+    EXPECT_GT(temperature.front().blue() - temperature.front().red(), 40) << "cold";
+    EXPECT_GT(temperature.back().red() - temperature.back().blue(), 10) << "warm";
+    iv::SliderScale scale;
+    scale.setKind(iv::SliderScale::Kind::Reciprocal);
+    scale.setFrom(iv::kMinKelvin);
+    scale.setTo(iv::kMaxKelvin);
+    const auto neutral = static_cast<std::size_t>(std::lround(scale.positionOf(6500) * (iv::WhiteBalanceRamps::kStops - 1)));
+    const QColor middle = temperature[neutral];
+    EXPECT_LE(std::abs(middle.red() - middle.blue()), 6) << "near gray at " << scale.valueAt(double(neutral) / 32);
+
+    const auto tint = colours(ramps.tint());
+    EXPECT_GT(tint.front().green() - tint.front().red(), 10) << "green";
+    EXPECT_GT(tint.back().red() - tint.back().green(), 10) << "magenta";
+    EXPECT_EQ(tint[iv::WhiteBalanceRamps::kStops / 2].red(), tint[iv::WhiteBalanceRamps::kStops / 2].green()) << "gray at 0";
+
+    ToolPage f("startAdjust", false);
+    for (const char* name : {"adjustTemperature", "adjustTint"}) {
+        SCOPED_TRACE(name);
+        auto* slider = f.page->findChild<QQuickItem*>(QString::fromLatin1(name) + QStringLiteral("Slider"));
+        ASSERT_NE(slider, nullptr);
+        auto* track = slider->property("background").value<QQuickItem*>();
+        ASSERT_NE(track, nullptr);
+        EXPECT_EQ(track->objectName(), QString::fromLatin1(name) + QStringLiteral("Track")) << "in place of the ordinary track";
+        EXPECT_TRUE(track->isVisible());
+    }
 }
 
 // Why: the chooser of a colour table is made on first use, by the panel and not among its

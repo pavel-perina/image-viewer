@@ -58,6 +58,7 @@ TEST(Kit, ItsControlsLoadAndDrawWithoutTheProgram) {
                 SliderRow { label: "Amount"; width: 300 }
                 GradientSlider { label: "Hue"; width: 300; stops: ["#000000", "#ffffff"] }
                 IconButton { id: icon; iconName: "zoom-in" }
+                SliderRow { label: "Warm"; width: 300; stops: [{colour: "blue", outside: false}, {colour: "orange", outside: false}] }
                 SearchCombo { width: 200; model: ["one", "two"] }
             }
             AppDialog { title: "Kit" }

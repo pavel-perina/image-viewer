@@ -67,8 +67,8 @@ reuse" in `doc/design/decisions.md`.
   `NumberRow` (a label with a number to set), `DecimalSpinBox`, `ListFrame` (what a list
   stands on: base colour and a frame), `PaneHeader` (a pane's or section's caption, which may
   collapse it), `SelectionBackground`, `SliderGroove` (the track of ordinary and colour sliders, as long as
-  the handle's path), `SliderRow` (a value: name, number box, slider over
-  `slider_scale`, reset), `GradientSlider` (over `color_ramp`), `key_names` (shortcuts as the system writes them,
+  the handle's path), `ColorTrack` (a track of colours on it), `SliderRow` (a value: name, number box, slider over
+  `slider_scale`, reset, and colours for its track if given), `GradientSlider` (over `color_ramp`), `key_names` (shortcuts as the system writes them,
   for menus), `touchpad_inertia` (a Flickable coasting on after a touchpad swipe, attached as
   `TouchpadInertia.enabled`).
 * **`search`:** `SearchCombo` (a combo box with fzf-style search, over `fuzzy_list_model`),
@@ -102,7 +102,8 @@ reuse" in `doc/design/decisions.md`.
   folder per tool, its overlay and its panel: `crop`, `straighten`, `probe`, `annotate` (with
   `shape_painter`, which draws annotation shapes for the screen and for burning in), `adjust`
   (with `gray_pick_overlay` for Pick gray, `color_table_list`,
-  `tone_graph_view`, the graph of exposure and tone with the tones before and after).
+  `tone_graph_view`, the graph of exposure and tone with the tones before and after,
+  `white_balance_ramps`, the colours under the Temperature and Tint sliders).
 * **`window`:** `Main` (window, menus, dialogs), `BrowserPage`, `ViewerPage`, `FileActions`
   (what the file menus do), `AboutDialog`, `JpegMenu`, `Screens`, `ViewSettings`; `app_info`,
   `display_output` (the window's bits per channel, 10 when asked for, and whether the last

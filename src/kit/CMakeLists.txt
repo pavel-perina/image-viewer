@@ -42,6 +42,7 @@ qt_add_qml_module(iv_kit
         controls/AppScrollBar.qml
         controls/BarButton.qml
         controls/Caret.qml
+        controls/ColorTrack.qml
         controls/DecimalSpinBox.qml
         controls/DialogWindow.qml
         controls/GradientSlider.qml

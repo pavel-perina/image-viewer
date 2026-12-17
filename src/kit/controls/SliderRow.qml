@@ -20,6 +20,9 @@ ColumnLayout {
     property real stepSize: 1
     property int decimals: 0
     property int kind: SliderScale.Linear
+    // Colours for the track, at even places along the slider, as ColorTrack takes them; none
+    // leaves the ordinary track.
+    property var stops: []
 
     // The pointer is over the row, or its slider is held, wherever the pointer has gone: for
     // showing what the value acts on while it is about to be set.
@@ -41,6 +44,26 @@ ColumnLayout {
         const kept = Math.min(Math.max(value, Math.min(from, to)), Math.max(from, to))
         if (kept !== row.value)
             row.modified(kept)
+    }
+
+    // With colours, the slider stands on a track of them in place of the style's own, as a
+    // colour slider does.
+    property bool colouredTrack: false
+    function takeColours() {
+        if (stops.length > 0 && !colouredTrack) {
+            colouredTrack = true
+            slider.background = colourTrack.createObject(slider)
+        }
+    }
+    Component.onCompleted: takeColours()
+    onStopsChanged: takeColours()
+    Component {
+        id: colourTrack
+        ColorTrack {
+            objectName: row.objectName + "Track"
+            control: slider
+            stops: row.stops
+        }
     }
 
     SliderScale {

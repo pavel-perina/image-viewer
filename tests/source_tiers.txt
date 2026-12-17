@@ -31,6 +31,7 @@ Notice.qml
 PaneHeader.qml
 SelectionBackground.qml
 SliderGroove.qml
+ColorTrack.qml
 SliderRow.qml
 GradientSlider.qml
 color_ramp.h

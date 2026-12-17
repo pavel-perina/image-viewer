@@ -59,6 +59,8 @@ qt_add_library(iv_ui STATIC
     tools/adjust/gray_pick_overlay.h
     tools/adjust/tone_graph_view.cpp
     tools/adjust/tone_graph_view.h
+    tools/adjust/white_balance_ramps.cpp
+    tools/adjust/white_balance_ramps.h
     browse/hidden_folders.h
     window/program_font.cpp
     window/program_font.h

@@ -244,6 +244,7 @@ ToolPanel {
             to: 15000
             stepSize: 50
             kind: SliderScale.Reciprocal
+            stops: WhiteBalanceRamps.temperature()
             onModified: (value) => panel.temperature = value
             onDoneEditing: panel.doneEditing()
         }
@@ -254,6 +255,7 @@ ToolPanel {
             from: -100
             to: 100
             decimals: 1
+            stops: WhiteBalanceRamps.tint()
             onModified: (value) => panel.tint = value
             onDoneEditing: panel.doneEditing()
         }
