@@ -90,6 +90,7 @@ TEST_F(AppearanceFixture, InvalidAndInactiveEditsAreIgnored) {
     draft.setHue(361);
     draft.setAccentChroma(-0.001);
     draft.setSurfaceChroma(std::numeric_limits<double>::infinity());
+    draft.setInterfaceBrightness(61);
     EXPECT_FALSE(draft.dirty());
     draft.setSurfaceChroma(0.2);
     EXPECT_EQ(draft.surfaceChroma(), 0.2);
@@ -358,7 +359,7 @@ TEST_F(SettingsDraftFixture, SelectingTheSameProfilePathStillValidatesAndReloads
 namespace {
 struct SettingsWindowFixture : testing::Test {
     iv::Preferences& preferences = *iv::Preferences::instance();
-    iv::PaletteChoices saved{preferences.hue(), preferences.accentChroma(), preferences.surfaceChroma()};
+    iv::PaletteChoices saved{preferences.hue(), preferences.accentChroma(), preferences.surfaceChroma(), preferences.interfaceBrightness()};
     QVariantMap savedOthers{
         {"transparency", preferences.transparency()}, {"colorManaged", preferences.colorManaged()},
         {"displayProfile", preferences.displayProfile()}, {"outputBits", preferences.outputBits()},
@@ -385,6 +386,7 @@ struct SettingsWindowFixture : testing::Test {
         preferences.setHue(saved.hue);
         preferences.setAccentChroma(saved.accentChroma);
         preferences.setSurfaceChroma(saved.surfaceChroma);
+        preferences.setInterfaceBrightness(saved.interfaceBrightness);
         for (auto it = savedOthers.cbegin(); it != savedOthers.cend(); ++it) preferences.setProperty(it.key().toUtf8(), it.value());
     }
     void start() {
@@ -451,6 +453,36 @@ TEST_F(SettingsWindowFixture, ApplyCancelCloseAndEscapeUseTheLastAppliedCheckpoi
     QTest::keyClick(window, Qt::Key_Escape);
     EXPECT_FALSE(window->isVisible());
     EXPECT_EQ(iv::ThemePalette::instance()->hue(), chosen);
+}
+
+// A slider edit previews immediately. Apply saves it, then Reset and Cancel
+// must return to the applied brightness without altering the photograph surround.
+TEST_F(SettingsWindowFixture, InterfaceBrightnessPreviewsAndRollsBackToApply) {
+    start();
+    auto* slider = item("brightnessSlider");
+    auto* input = item("brightnessInput");
+    ASSERT_TRUE(slider && input);
+    auto* theme = engine.singletonInstance<QObject*>("ImageViewer", "Theme");
+    ASSERT_NE(theme, nullptr);
+    const auto surround = theme->property("imageBackground");
+    const auto accent = theme->property("accent");
+    const auto original = theme->property("window");
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                      slider->mapToScene(QPointF(slider->width() - 3, slider->height() / 2)).toPoint());
+    EXPECT_EQ(draft->interfaceBrightness(), 60);
+    EXPECT_EQ(input->property("value").toInt(), 60);
+    EXPECT_EQ(preferences.interfaceBrightness(), saved.interfaceBrightness);
+    const auto bright = theme->property("window");
+    EXPECT_NE(bright, original);
+    EXPECT_EQ(theme->property("imageBackground"), surround);
+    EXPECT_EQ(theme->property("accent"), accent);
+    click("settingsApplyButton");
+    EXPECT_EQ(preferences.interfaceBrightness(), 60);
+    click("resetAppearanceButton");
+    EXPECT_EQ(input->property("value").toInt(), 0);
+    click("settingsCancelButton");
+    EXPECT_EQ(draft->interfaceBrightness(), 60);
+    EXPECT_EQ(theme->property("window"), bright);
 }
 
 // Typed numeric values must commit on Apply and OK without requiring Enter.

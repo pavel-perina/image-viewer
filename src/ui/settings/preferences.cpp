@@ -17,6 +17,7 @@ struct Preferences::Impl {
     double hue = 150;
     double accentChroma = 0.075;
     double surfaceChroma = 0;
+    int interfaceBrightness = 0;
     bool keepAutoContrast = false;
     bool showHiddenFolders = false;
     QString transparency = QStringLiteral("dark");
@@ -59,6 +60,10 @@ Preferences::Preferences(std::unique_ptr<QSettings> settings, QObject* parent)
     {
         const double value = m_impl->settings->value(QStringLiteral("Appearance/surfaceChroma"), 0).toDouble();
         if (validChroma(value)) m_impl->surfaceChroma = value;
+    }
+    {
+        const int value = m_impl->settings->value(QStringLiteral("Appearance/interfaceBrightness"), 0).toInt();
+        if (validBrightness(value)) m_impl->interfaceBrightness = value;
     }
     {
         const bool value = m_impl->settings->value(QStringLiteral("View/keepAutoContrast"), false).toBool();
@@ -210,6 +215,15 @@ void Preferences::setSurfaceChroma(double value) {
     m_impl->surfaceChroma = value;
     m_impl->settings->setValue(QStringLiteral("Appearance/surfaceChroma"), value);
     emit surfaceChromaChanged();
+}
+
+int Preferences::interfaceBrightness() const { return m_impl->interfaceBrightness; }
+
+void Preferences::setInterfaceBrightness(int value) {
+    if (!validBrightness(value) || m_impl->interfaceBrightness == value) return;
+    m_impl->interfaceBrightness = value;
+    m_impl->settings->setValue(QStringLiteral("Appearance/interfaceBrightness"), value);
+    emit interfaceBrightnessChanged();
 }
 
 bool Preferences::keepAutoContrast() const { return m_impl->keepAutoContrast; }

@@ -7,6 +7,7 @@
 
 #include <cmath>
 #include <numbers>
+#include <utility>
 #include <string>
 
 #include "core/color/oklab.h"
@@ -23,6 +24,42 @@ Rgba8 role(const std::vector<PaletteRole>& palette, const char* name) {
 }
 
 }  // namespace
+
+// The three preview windows and the ends of the slider give reference greys.
+// Other surfaces move with them, but enabled text and the chosen accent stay fixed.
+TEST(Palette, InterfaceBrightnessMovesOnlySurfaces) {
+    const auto original = derivePalette({.hue = 283});
+    for (auto [offset, grey] : {std::pair{-20, 29}, {0, 34}, {25, 40}, {55, 47}, {60, 48}}) {
+        const auto palette = derivePalette({.hue = 283, .interfaceBrightness = offset});
+        const auto window = role(palette, "window");
+        EXPECT_EQ(window.r, grey);
+        EXPECT_EQ(window.g, grey);
+        EXPECT_EQ(window.b, grey);
+        for (auto name : {"text", "textMuted", "accent", "highlight", "defaultButtonTop"})
+            EXPECT_EQ(role(palette, name), role(original, name)) << name;
+        for (auto name : {"base", "panel", "raised", "button", "controlTop", "mid"}) {
+            const auto before = role(original, name);
+            const auto after = role(palette, name);
+            EXPECT_EQ(before.a, after.a);
+            EXPECT_EQ(after.r <=> before.r, offset <=> 0) << name;
+        }
+    }
+}
+
+// A brighter interface should keep inactive labels readable on the window and
+// disabled button faces while leaving a clear difference from secondary text.
+TEST(Palette, DisabledTextKeepsContrastAtHigherBrightness) {
+    for (int brightness : {-20, 0, 25, 55, 60}) {
+        const auto palette = derivePalette({.interfaceBrightness = brightness});
+        const auto disabled = role(palette, "textDisabled");
+        EXPECT_GE(contrastRatio(disabled, role(palette, "window")), 2.85);
+        EXPECT_GE(contrastRatio(disabled, role(palette, "buttonDisabled")), 2.6);
+        EXPECT_LT(disabled.r, role(palette, "textMuted").r);
+        if (brightness <= 0) {
+            EXPECT_EQ(disabled, role(derivePalette({}), "textDisabled"));
+        }
+    }
+}
 
 // Why: the reason lightness is fixed per role. Whatever hue someone picks, text stays readable
 // on every surface it sits on, and the selection's text on the selection.

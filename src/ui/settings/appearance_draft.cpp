@@ -10,7 +10,7 @@ namespace {
 // Keyed by palette so isolated test instances do not interfere with the application.
 QHash<ThemePalette*, QPointer<AppearanceDraft>> editors;
 PaletteChoices savedChoices(const Preferences& preferences) {
-    return {preferences.hue(), preferences.accentChroma(), preferences.surfaceChroma()};
+    return {preferences.hue(), preferences.accentChroma(), preferences.surfaceChroma(), preferences.interfaceBrightness()};
 }
 }
 
@@ -22,6 +22,7 @@ AppearanceDraft::AppearanceDraft(Preferences& preferences, ThemePalette& theme, 
     connect(&preferences, &Preferences::hueChanged, this, &AppearanceDraft::refresh);
     connect(&preferences, &Preferences::accentChromaChanged, this, &AppearanceDraft::refresh);
     connect(&preferences, &Preferences::surfaceChromaChanged, this, &AppearanceDraft::refresh);
+    connect(&preferences, &Preferences::interfaceBrightnessChanged, this, &AppearanceDraft::refresh);
     refresh();
 }
 
@@ -40,8 +41,7 @@ bool AppearanceDraft::begin() {
 }
 
 bool AppearanceDraft::dirty() const {
-    return m_choices.hue != m_saved.hue || m_choices.accentChroma != m_saved.accentChroma
-        || m_choices.surfaceChroma != m_saved.surfaceChroma;
+    return m_choices != m_saved;
 }
 
 void AppearanceDraft::refresh() {
@@ -52,6 +52,8 @@ void AppearanceDraft::refresh() {
     if (!m_active || m_choices.hue == m_saved.hue) m_choices.hue = next.hue;
     if (!m_active || m_choices.accentChroma == m_saved.accentChroma) m_choices.accentChroma = next.accentChroma;
     if (!m_active || m_choices.surfaceChroma == m_saved.surfaceChroma) m_choices.surfaceChroma = next.surfaceChroma;
+    if (!m_active || m_choices.interfaceBrightness == m_saved.interfaceBrightness)
+        m_choices.interfaceBrightness = next.interfaceBrightness;
     m_saved = next;
     publish();
 }
@@ -79,12 +81,22 @@ void AppearanceDraft::setSurfaceChroma(double value) {
     publish();
 }
 
+int AppearanceDraft::minBrightness() const { return Preferences::minBrightness; }
+int AppearanceDraft::maxBrightness() const { return Preferences::maxBrightness; }
+
+void AppearanceDraft::setInterfaceBrightness(int value) {
+    if (!m_active || !Preferences::validBrightness(value) || value == m_choices.interfaceBrightness) return;
+    m_choices.interfaceBrightness = value;
+    publish();
+}
+
 void AppearanceDraft::apply() {
     if (!m_active) return;
     m_applying = true;
     m_preferences.setHue(m_choices.hue);
     m_preferences.setAccentChroma(m_choices.accentChroma);
     m_preferences.setSurfaceChroma(m_choices.surfaceChroma);
+    m_preferences.setInterfaceBrightness(m_choices.interfaceBrightness);
     m_applying = false;
     m_saved = savedChoices(m_preferences);
     publish();

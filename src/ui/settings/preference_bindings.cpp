@@ -13,11 +13,13 @@ namespace iv {
 
 void bindThemeToPreferences(ThemePalette& theme, Preferences& preferences) {
     const auto feed = [&preferences, &theme] {
-        theme.setChoices({.hue = preferences.hue(), .accentChroma = preferences.accentChroma(), .surfaceChroma = preferences.surfaceChroma()});
+        theme.setChoices({.hue = preferences.hue(), .accentChroma = preferences.accentChroma(),
+                          .surfaceChroma = preferences.surfaceChroma(), .interfaceBrightness = preferences.interfaceBrightness()});
     };
     QObject::connect(&preferences, &Preferences::hueChanged, &theme, feed);
     QObject::connect(&preferences, &Preferences::accentChromaChanged, &theme, feed);
     QObject::connect(&preferences, &Preferences::surfaceChromaChanged, &theme, feed);
+    QObject::connect(&preferences, &Preferences::interfaceBrightnessChanged, &theme, feed);
     feed();
 }
 

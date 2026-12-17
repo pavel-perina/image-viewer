@@ -23,6 +23,7 @@ const QList<Choice> choices{
     {"hue", "Appearance/hue", 150, 231.0},
     {"accentChroma", "Appearance/accentChroma", 0.075, 0.12},
     {"surfaceChroma", "Appearance/surfaceChroma", 0, 0.02},
+    {"interfaceBrightness", "Appearance/interfaceBrightness", 0, -20},
     {"keepAutoContrast", "View/keepAutoContrast", false, true},
     {"showHiddenFolders", "View/showHiddenFolders", false, true},
     {"transparency", "View/transparency", QStringLiteral("dark"), QStringLiteral("light")},
@@ -101,6 +102,7 @@ TEST(Preferences, InvalidValuesAndUnchangedWritesDoNotPublishOrPersist) {
     const QList<std::pair<const char*, QVariant>> invalid{
         {"hue", -1.0}, {"hue", 361.0}, {"hue", std::numeric_limits<double>::quiet_NaN()},
         {"accentChroma", -0.1}, {"surfaceChroma", std::numeric_limits<double>::infinity()},
+        {"interfaceBrightness", -21}, {"interfaceBrightness", 61},
         {"transparency", QStringLiteral("unknown")}, {"sortKey", -1}, {"sortKey", 4},
         {"thumbnailCacheMiB", 0}, {"thumbnailCacheMiB", 65537}, {"outputBits", 9},
         {"thumbnailSize", QSize(0, 120)}, {"thumbnailSize", QSize(400, -1)}, {"thumbnailSize", QSize(4096, 300)}

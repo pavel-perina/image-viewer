@@ -1,8 +1,7 @@
 #pragma once
 
 // The colours of the interface, worked out from a few choices rather than picked one by one.
-// Every role has a fixed lightness in Oklab, so that contrast stays the same whatever hue is
-// chosen; the choices only give the hue and how much colour surfaces and accents carry.
+// Brightness shifts the Oklab lightness of surfaces independently of text and accents.
 // What must not follow a theme (the gray around a picture, warnings, annotation colours) is
 // not here.
 
@@ -17,6 +16,9 @@ struct PaletteChoices {
     double hue = 150;              // degrees in Oklab: 150 a willow green, 230 a blue, 40 a rust
     double accentChroma = 0.075;   // how colourful accents are: selection, marks, the default button
     double surfaceChroma = 0;      // neutral backgrounds and text; tint remains an optional choice
+    int interfaceBrightness = 0;   // surface lightness offset in thousandths of Oklab L
+
+    bool operator==(const PaletteChoices&) const = default;
 };
 
 struct PaletteRole {

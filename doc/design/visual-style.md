@@ -16,10 +16,12 @@ and this file needs correcting.
 
 ## Colours
 
-* A page writes no colours; it takes a role from `Theme`. The roles are worked out from three
-  choices: hue, how colourful accents are, and how much surfaces are tinted (`core/util/palette`).
-* Each role has a fixed Oklab lightness and only hue and chroma follow the choices, so contrast is
-  the same for any hue. Tests check text against every surface all round the circle.
+* A page takes its colours from `Theme`. Hue, accent strength, surface tint and interface
+  brightness determine the palette (`core/util/palette`).
+* Interface brightness adds the same offset to the Oklab lightness of all surfaces, in
+  thousandths from −20 to 60. Zero keeps the original palette. Enabled text, accents and
+  the picture surround stay fixed. Disabled labels lighten with brighter surfaces so
+  they remain readable on disabled buttons.
 * Dark only. A light look would be a second set of lightnesses.
 
 | For | Role |
@@ -91,6 +93,8 @@ like, so a control is restyled in one place. Nothing is copied from Qt's styles,
 * The current image has a neutral frame of its own, apart from selection and focus.
 * `PaneHeader` captions panes and sections alike: the words at the left, muted, brighter with
   focus, and the caret at the right. Sections of a tool's panel stand on a raised band.
+* A 1 px line in `dark` separates the viewer's info or tool panel from the image, as on
+  the tool bars. This keeps the boundary visible when the panel matches the image surround.
 * Between panes is a gap of the window's colour, the same across as down, with a line only under
   the mouse.
 

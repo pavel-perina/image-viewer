@@ -36,8 +36,7 @@ double ThemePalette::accentChroma() const { return m_preview ? m_preview->accent
 double ThemePalette::surfaceChroma() const { return m_preview ? m_preview->surfaceChroma : m_choices.surfaceChroma; }
 
 void ThemePalette::setChoices(const PaletteChoices& choices) {
-    if (choices.hue == m_choices.hue && choices.accentChroma == m_choices.accentChroma
-        && choices.surfaceChroma == m_choices.surfaceChroma) {
+    if (choices == m_choices) {
         return;
     }
     m_choices = choices;
@@ -64,7 +63,7 @@ void ThemePalette::setSurfaceChroma(double chroma) {
 
 void ThemePalette::update() {
     m_colours.clear();
-    for (const PaletteRole& role : derivePalette({.hue = hue(), .accentChroma = accentChroma(), .surfaceChroma = surfaceChroma()})) {
+    for (const PaletteRole& role : derivePalette(m_preview.value_or(m_choices))) {
         m_colours.insert(QString::fromUtf8(role.name.data(), static_cast<qsizetype>(role.name.size())),
                          QColor(role.colour.r, role.colour.g, role.colour.b, role.colour.a));
     }

@@ -1,4 +1,5 @@
 #include "ui_test_support.h"
+#include <QScopeGuard>
 #include "ui/settings/preferences.h"
 #include "ui/window/app_info.h"
 #include "ui/window/display_output.h"
@@ -188,12 +189,33 @@ TEST(ViewerPage, PanelTakesRoomFromTheImageExceptAtFullScreen) {
     const qreal withPanel = image->width();
     EXPECT_GT(withPanel, 500);
 
+    // At +25 the panel and surround are the same grey. Only the first pixel
+    // inside the panel should use the toolbar divider colour, even in full screen.
+    auto* palette = iv::ThemePalette::instance();
+    const auto restore = qScopeGuard([palette] { palette->clearPreview(); });
+    palette->preview({.interfaceBrightness = 25});
+    const auto divider = palette->colours().value(QStringLiteral("dark")).value<QColor>();
+    const auto checkDivider = [&] {
+        SCOPED_TRACE(page->property("fullScreen").toBool() ? "full screen" : "windowed");
+        ASSERT_TRUE(waitUntil([&] { return view.isExposed() && page->property("panelShown").toBool(); }));
+        const auto frame = view.grabWindow();
+        const int edge = qRound(withPanel * frame.devicePixelRatio());
+        const int inside = qRound((withPanel + 1) * frame.devicePixelRatio());
+        const int y = frame.height() / 2;
+        EXPECT_EQ(frame.pixelColor(edge, y), divider);
+        EXPECT_NE(frame.pixelColor(edge - 1, y), divider);
+        EXPECT_NE(frame.pixelColor(inside, y), divider);
+    };
+    checkDivider();
+
     // At full screen the panel goes over the image, shown or not.
     page->setProperty("fullScreen", true);
     EXPECT_TRUE(waitUntil([&] { return image->width() == 1000; }));
+    QTest::mouseMove(&view, QPoint(view.width() - 2, view.height() / 2));
     page->setProperty("panelRevealed", true);
     QCoreApplication::processEvents();
     EXPECT_EQ(image->width(), 1000);
+    checkDivider();
 
     page->setProperty("fullScreen", false);
     EXPECT_TRUE(waitUntil([&] { return image->width() == withPanel; }));

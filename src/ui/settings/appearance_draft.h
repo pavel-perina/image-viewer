@@ -18,6 +18,9 @@ class AppearanceDraft : public QObject {
     Q_PROPERTY(double hue READ hue WRITE setHue NOTIFY changed)
     Q_PROPERTY(double accentChroma READ accentChroma WRITE setAccentChroma NOTIFY changed)
     Q_PROPERTY(double surfaceChroma READ surfaceChroma WRITE setSurfaceChroma NOTIFY changed)
+    Q_PROPERTY(int interfaceBrightness READ interfaceBrightness WRITE setInterfaceBrightness NOTIFY changed)
+    Q_PROPERTY(int minBrightness READ minBrightness CONSTANT)
+    Q_PROPERTY(int maxBrightness READ maxBrightness CONSTANT)
     Q_PROPERTY(bool dirty READ dirty NOTIFY changed)
 public:
     explicit AppearanceDraft(QObject* parent = nullptr);
@@ -29,6 +32,10 @@ public:
     void setHue(double value);
     void setAccentChroma(double value);
     void setSurfaceChroma(double value);
+    int interfaceBrightness() const { return m_choices.interfaceBrightness; }
+    void setInterfaceBrightness(int value);
+    int minBrightness() const;
+    int maxBrightness() const;
     bool dirty() const;
     Q_INVOKABLE bool begin();
     Q_INVOKABLE void apply();

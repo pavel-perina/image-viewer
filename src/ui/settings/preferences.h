@@ -23,6 +23,7 @@ class Preferences : public QObject {
     Q_PROPERTY(double hue READ hue WRITE setHue NOTIFY hueChanged)
     Q_PROPERTY(double accentChroma READ accentChroma WRITE setAccentChroma NOTIFY accentChromaChanged)
     Q_PROPERTY(double surfaceChroma READ surfaceChroma WRITE setSurfaceChroma NOTIFY surfaceChromaChanged)
+    Q_PROPERTY(int interfaceBrightness READ interfaceBrightness WRITE setInterfaceBrightness NOTIFY interfaceBrightnessChanged)
     Q_PROPERTY(bool keepAutoContrast READ keepAutoContrast WRITE setKeepAutoContrast NOTIFY keepAutoContrastChanged)
     Q_PROPERTY(bool showHiddenFolders READ showHiddenFolders WRITE setShowHiddenFolders NOTIFY showHiddenFoldersChanged)
     Q_PROPERTY(QString transparency READ transparency WRITE setTransparency NOTIFY transparencyChanged)
@@ -64,6 +65,9 @@ public:
     static int savedOutputBits();
     static bool validHue(double value);
     static bool validChroma(double value);
+    static constexpr int minBrightness = -20;
+    static constexpr int maxBrightness = 60;
+    static bool validBrightness(int value) { return value >= minBrightness && value <= maxBrightness; }
     static bool validThumbnailSize(QSize value);
     static bool validCacheMiB(int value);
     static bool validOutputBits(int value);
@@ -79,6 +83,8 @@ public:
     void setAccentChroma(double value);
     double surfaceChroma() const;
     void setSurfaceChroma(double value);
+    int interfaceBrightness() const;
+    void setInterfaceBrightness(int value);
     bool keepAutoContrast() const;
     void setKeepAutoContrast(bool value);
     bool showHiddenFolders() const;
@@ -126,6 +132,7 @@ signals:
     void hueChanged();
     void accentChromaChanged();
     void surfaceChromaChanged();
+    void interfaceBrightnessChanged();
     void keepAutoContrastChanged();
     void showHiddenFoldersChanged();
     void transparencyChanged();

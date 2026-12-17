@@ -7,6 +7,7 @@ SettingsPage {
     id: page
     required property AppearanceDraft draft
     readonly property bool pendingEdits: hueInput.pendingEdit || accentInput.pendingEdit || surfaceInput.pendingEdit
+                                          || brightnessInput.pendingEdit
 
     ColumnLayout {
         width: page.availableWidth
@@ -23,7 +24,31 @@ SettingsPage {
             columns: 3
             columnSpacing: Theme.panelSpacing
             rowSpacing: Theme.panelSpacing * 2
-            Label { text: "Hue"; Layout.preferredWidth: 112 }
+            Label { text: "Interface brightness" }
+            Slider {
+                objectName: "brightnessSlider"
+                Layout.fillWidth: true
+                from: page.draft.minBrightness
+                to: page.draft.maxBrightness
+                stepSize: 1
+                snapMode: Slider.SnapAlways
+                value: page.draft.interfaceBrightness
+                onMoved: page.draft.interfaceBrightness = value
+                Accessible.name: "Interface brightness"
+            }
+            DecimalSpinBox {
+                id: brightnessInput
+                objectName: "brightnessInput"
+                Layout.preferredWidth: 112
+                decimals: 0
+                realFrom: page.draft.minBrightness
+                realTo: page.draft.maxBrightness
+                live: false
+                Binding on realValue { value: page.draft.interfaceBrightness }
+                onRealValueModified: value => page.draft.interfaceBrightness = value
+                Accessible.name: "Interface brightness"
+            }
+            Label { text: "Hue" }
             Slider {
                 objectName: "hueSlider"
                 Layout.fillWidth: true

@@ -680,6 +680,16 @@ Rectangle {
         animated: page.panelAnimated
     }
 
+    // The panel can match the image surround. Draw the divider inside its margin
+    // so the image keeps its full viewport, including while the panel slides.
+    Rectangle {
+        x: page.sidePanel.x
+        width: 1
+        height: page.height
+        color: Theme.dark
+        visible: page.sidePanel.visible
+    }
+
     // Large images without reduced versions take a moment. Quick switches between ordinary
     // images finish before this delay, so they do not flicker.
     property bool loadingIsSlow: false

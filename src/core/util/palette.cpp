@@ -11,8 +11,8 @@ namespace iv {
 
 namespace {
 
-// Where a role's colour comes from: the surface tint, the accent, or none.
-enum class Source { Surface, Accent };
+// Text follows the surface tint but keeps its own lightness.
+enum class Source { Surface, Text, DisabledText, Accent };
 
 struct Rule {
     std::string_view name;
@@ -31,10 +31,10 @@ constexpr std::array rules = {
     Rule{"base", 0.20, Source::Surface, 1},           // lists and text fields
     Rule{"alternateBase", 0.27, Source::Surface, 1},
     Rule{"button", 0.33, Source::Surface, 1.2},
-    Rule{"text", 0.92, Source::Surface, 1.8},
-    Rule{"placeholderText", 0.62, Source::Surface, 1.5},
+    Rule{"text", 0.92, Source::Text, 1.8},
+    Rule{"placeholderText", 0.62, Source::Text, 1.5},
     Rule{"highlight", 0.50, Source::Accent, 0.75},    // selection
-    Rule{"highlightedText", 0.97, Source::Surface, 1},
+    Rule{"highlightedText", 0.97, Source::Text, 1},
     Rule{"light", 0.42, Source::Surface, 1},          // the bevels of controls
     Rule{"midlight", 0.37, Source::Surface, 1},
     Rule{"mid", 0.39, Source::Surface, 1},
@@ -44,12 +44,12 @@ constexpr std::array rules = {
     Rule{"linkVisited", 0.80, Source::Accent, 0.7, 50},
     Rule{"toolTip", 0.33, Source::Surface, 1},
     // Disabled.
-    Rule{"textDisabled", 0.52, Source::Surface, 1},
+    Rule{"textDisabled", 0.52, Source::DisabledText, 1},
     Rule{"buttonDisabled", 0.28, Source::Surface, 0.6},
     Rule{"highlightDisabled", 0.36, Source::Accent, 0.3},
     // The rest.
     Rule{"accent", 0.80, Source::Accent, 1},          // focus, scroll bar handles, marks
-    Rule{"textMuted", 0.74, Source::Surface, 2},      // captions and secondary values
+    Rule{"textMuted", 0.74, Source::Text, 2},      // captions and secondary values
     Rule{"raised", 0.31, Source::Surface, 1},         // a dialog over the window
     Rule{"header", 0.28, Source::Surface, 1},         // the header row of a list
     Rule{"surfaceTop", 0.33, Source::Surface, 1.2},   // a card or group: its gradient, top
@@ -106,9 +106,14 @@ bool showsInSrgb(double lightness, double chroma, double hue) {
 std::vector<PaletteRole> derivePalette(const PaletteChoices& choices) {
     std::vector<PaletteRole> palette;
     palette.reserve(rules.size());
+    const double brightness = choices.interfaceBrightness / 1000.0;
     for (const Rule& rule : rules) {
         const double chroma = rule.chroma * (rule.source == Source::Accent ? choices.accentChroma : choices.surfaceChroma);
-        palette.push_back({rule.name, fromOklch(rule.lightness, chroma, choices.hue + rule.hueShift, rule.alpha)});
+        // Disabled labels start near the background. Lift them with brighter buttons
+        // while keeping the original colour at zero and below.
+        const double offset = rule.source == Source::Surface ? brightness
+                            : rule.source == Source::DisabledText ? 1.4 * std::max(0.0, brightness) : 0;
+        palette.push_back({rule.name, fromOklch(rule.lightness + offset, chroma, choices.hue + rule.hueShift, rule.alpha)});
     }
     return palette;
 }
