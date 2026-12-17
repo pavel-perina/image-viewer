@@ -280,6 +280,34 @@ TEST(Controls, ASliderIsFilledUpToItsHandle) {
     EXPECT_GT(distance(after, accent), 80) << after.name().toStdString();
 }
 
+// The keyboard ring stays outside the handle. Hover outlines the light disc and
+// pressing fills it, even after changing the theme away from the default green.
+TEST(Controls, SliderHandleShowsFocusHoverAndPressInTheCurrentAccent) {
+    Gallery g;
+    auto* palette = iv::ThemePalette::instance();
+    const auto restore = qScopeGuard([palette] { palette->clearPreview(); });
+    palette->preview({.hue = 290});
+    const auto accent = palette->colours().value(QStringLiteral("accent")).value<QColor>();
+    auto* slider = g.item("slider");
+    auto* handle = slider->property("handle").value<QQuickItem*>();
+    ASSERT_NE(handle, nullptr);
+    const QPointF centre = handle->boundingRect().center();
+    const auto at = [&](double y) { return g.pixelAt(handle, {centre.x(), y}); };
+    EXPECT_GT(at(4).lightnessF(), at(11).lightnessF());
+    slider->forceActiveFocus(Qt::TabFocusReason);
+    EXPECT_LT(distance(at(-2), accent), 25);
+    const QPoint mouse = handle->mapToScene(centre).toPoint();
+    QTest::mouseMove(g.window, mouse);
+    ASSERT_TRUE(waitUntil([&] { return slider->property("hovered").toBool(); }));
+    EXPECT_LT(distance(at(1), accent), 25);
+    EXPECT_GT(distance(at(centre.y()), accent), 40);
+    QTest::mousePress(g.window, Qt::LeftButton, {}, mouse);
+    EXPECT_LT(distance(at(centre.y()), accent), 10);
+    QTest::mouseRelease(g.window, Qt::LeftButton, {}, mouse);
+    slider->setEnabled(false);
+    EXPECT_LT(distance(at(centre.y()), palette->colours().value(QStringLiteral("textDisabled")).value<QColor>()), 10);
+}
+
 // Why: a large solid selection competes with the thumbnail, and current is not the same
 // as selected. Render every combination on a neutral window: selection has a visible fill
 // and a visible edge, current keeps a bright independent frame, and loss of grid focus

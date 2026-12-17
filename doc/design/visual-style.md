@@ -59,6 +59,8 @@ like, so a control is restyled in one place. Nothing is copied from Qt's styles,
 * **Check boxes and radio buttons** show clearly when they are off: an edge on `base`; on, the box is
   filled with the accent and has a dark tick. Round marks are for one of a group, also in menus.
 * **Sliders** have a thin sunk groove filled with the accent up to a light round handle.
+  A slight gradient raises the handle. The accent rings it under the mouse and fills it
+  while pressed.
 * **Tool bar buttons** are flat: a light layer under the mouse, a stronger one pressed, and a tint
   and edge of the accent when on, so that on never looks like pressed. Groups are parted by a line
   in `mid`, the bar from the page by one in `dark`.
