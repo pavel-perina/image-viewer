@@ -1,4 +1,5 @@
 #include "ui_test_support.h"
+#include "url_catcher.h"
 
 TEST(BrowserPage, ClicksWithModifiersReachTheSelection) {
     BrowserPageFixture f;
@@ -222,6 +223,30 @@ TEST(BrowserPage, PathBarShowsCrumbsBoldLastAndListsSubfolders) {
     EXPECT_EQ(f.context.directory(), inner);
     EXPECT_EQ(bar->property("boldCrumb").toString(), QStringLiteral("inner"));
     EXPECT_FALSE(bar->property("menuOpen").toBool());
+}
+
+// Right-click a parent crumb while browsing its child. The desktop receives
+// the parent folder as a local URL and the browser stays in the child.
+TEST(PathBar, OpensTheClickedCrumbInTheFileManager) {
+    BrowserPageFixture f;
+    UrlCatcher catcher(QStringLiteral("file"));
+    const QString parent = f.dir.filePath(QStringLiteral("inner"));
+    const QString child = f.dir.filePath(QStringLiteral("inner/deeper"));
+    f.context.openPath(child);
+    auto* bar = f.view.rootObject()->property("pathBar").value<QQuickItem*>();
+    ASSERT_NE(bar, nullptr);
+    // The labels have their widths before the row has placed them.
+    f.view.grabWindow();
+    auto* crumb = findNamed(bar, QStringLiteral("crumb:") + parent);
+    ASSERT_NE(crumb, nullptr);
+    QTest::mouseClick(&f.view, Qt::RightButton, {}, crumb->mapToScene(crumb->boundingRect().center()).toPoint());
+    auto* item = bar->findChild<QQuickItem*>(QStringLiteral("openCrumbInFileManagerItem"));
+    ASSERT_NE(item, nullptr);
+    ASSERT_TRUE(waitUntil([&] { return item->isVisible(); }));
+    QMetaObject::invokeMethod(item, "click");
+    ASSERT_EQ(catcher.opened.size(), 1);
+    EXPECT_EQ(catcher.opened.first().toLocalFile().toStdString(), parent.toStdString());
+    EXPECT_EQ(f.context.directory(), child);
 }
 
 TEST(BrowserPage, PathBarEditsAndKeepsAProblemOnScreen) {

@@ -17,6 +17,8 @@ Folders, thumbnails, the file chooser and what is done with files.
 * The path bar lists subfolders on a worker, so a slow network folder cannot stop the window.
   It lists them in a scrolling popup rather than a menu, which creates an item for every
   folder. History belongs to `BrowseContext`, and returns to the image that was current.
+* Open in File Manager on a breadcrumb opens that folder without leaving the current view.
+  On the empty part of the path bar it opens the current folder, just as Copy Path uses it.
 * Going straight to a folder, as from the command line, makes `QFileSystemModel` know only the
   chain leading to it, so the tree could not reach anything beside it. `readParentsOf` reads the
   parents in full, in the background, and the folder is then centred as they fill in above it.

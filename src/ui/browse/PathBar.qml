@@ -229,6 +229,7 @@ Rectangle {
                             color: crumbHover.hovered ? bar.hoverColor : "transparent"
                             Label {
                                 id: crumbLabel
+                                objectName: "crumb:" + crumb.modelData.path
                                 anchors.centerIn: parent
                                 text: crumb.modelData.name
                                 font.weight: crumb.isLast ? Font.DemiBold : Font.Normal
@@ -344,6 +345,13 @@ Rectangle {
         id: pathMenu
         property string path
         parent: Overlay.overlay
+        AppMenuItem {
+            objectName: "openCrumbInFileManagerItem"
+            text: "&Open in File Manager"
+            enabled: pathMenu.path !== ""
+            onTriggered: Qt.openUrlExternally(bar.context.urlFromPath(pathMenu.path))
+        }
+        MenuSeparator {}
         AppMenuItem {
             text: "&Copy Path"
             onTriggered: FileClipboard.copyPaths([pathMenu.path])
