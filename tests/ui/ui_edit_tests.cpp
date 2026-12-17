@@ -1322,6 +1322,16 @@ TEST(Adjust, TemperatureAndTintTracksShowTheirColours) {
     const auto temperature = colours(ramps.temperature());
     ASSERT_EQ(temperature.size(), static_cast<std::size_t>(iv::WhiteBalanceRamps::kStops));
     EXPECT_GT(temperature.front().blue() - temperature.front().red(), 40) << "cold";
+    // The blue end should be as colourful as the default accent, with the
+    // lightness of the original 2000 K sample. The warm end keeps its colour.
+    const auto labOf = [](QColor c) {
+        return iv::linearToOklab(iv::srgbDecode(c.redF()), iv::srgbDecode(c.greenF()), iv::srgbDecode(c.blueF()));
+    };
+    const auto cold = labOf(temperature.front());
+    EXPECT_NEAR(cold.L, 0.713, 0.002);
+    EXPECT_NEAR(std::hypot(cold.a, cold.b), 0.075, 0.002);
+    const auto warm = labOf(temperature.back());
+    EXPECT_NEAR(std::hypot(warm.a, warm.b), 0.052, 0.002);
     EXPECT_GT(temperature.back().red() - temperature.back().blue(), 10) << "warm";
     iv::SliderScale scale;
     scale.setKind(iv::SliderScale::Kind::Reciprocal);

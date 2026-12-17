@@ -21,6 +21,13 @@ QVariantMap stopOf(const WhiteBalance& balance) {
     const Matrix3 srgb = rgbToXyz(kSrgbPrimaries);
     std::array<double, 3> rgb = whiteBalanceMatrix(balance, srgb) * std::array<double, 3>{kGray, kGray, kGray};
     rgb = fitByChroma(rgb, {srgb.m[3], srgb.m[4], srgb.m[5]});
+    // Blue spans four fifths of the track. Halve its chroma after gamut fitting
+    // so it keeps its hue and lightness without dominating the panel.
+    if (balance.kelvin < 6500) {
+        const auto lab = linearToOklab(rgb[0], rgb[1], rgb[2]);
+        const auto soft = oklabToLinear({lab.L, lab.a * 0.5, lab.b * 0.5});
+        rgb = {soft.r, soft.g, soft.b};
+    }
     const auto encoded = [](double linear) { return srgbEncode(std::clamp(linear, 0.0, 1.0)); };
     return {{QStringLiteral("colour"), QColor::fromRgbF(static_cast<float>(encoded(rgb[0])), static_cast<float>(encoded(rgb[1])),
                                                         static_cast<float>(encoded(rgb[2])))},

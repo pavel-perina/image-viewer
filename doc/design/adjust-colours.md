@@ -35,8 +35,9 @@ picture is taken as having and correct that to neutral (`core/color/white_balanc
   corrects green light.
 * Their tracks show what each place makes of a light gray (`white_balance_ramps`), so the way
   each turns the picture is seen before it is moved: temperature at tint 0 and tint at 6500 K, in
-  sRGB, true to the correction rather than heightened. The warm half of temperature is pale, as
-  6500 to 15000 K is a quarter of the mireds of 2000 to 6500 K.
+  sRGB. Blue covers four fifths of the temperature track on the mired scale. Below 6500 K
+  the track halves Oklab chroma at the same hue and lightness to keep blue from dominating
+  the panel. This affects only the track.
 * Together they name one white point: on the Planckian locus by Krystek's approximation, and
   perpendicular to it in CIE 1960 uv, 100 being 0.02. It is placed relative to the picture's own
   white, so that 6500 K and tint 0 are exactly the identity.
