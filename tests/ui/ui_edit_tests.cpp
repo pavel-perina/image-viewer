@@ -2074,6 +2074,11 @@ TEST(Adjust, PickGrayMakesWhatIsClickedOrDraggedNeutral) {
     }
     const QPointF far = f.image->imageToItem(QPointF(60, 40));
     ASSERT_TRUE(f.image->contains(far - QPointF(1, 1))) << "the whole picture in view";
+    // The sample size belongs in the same right-hand column as the tint value.
+    auto* patch = f.named("adjustPatchSize");
+    auto* tint = f.named("adjustTintBox");
+    ASSERT_TRUE(patch && tint);
+    EXPECT_EQ(patch->mapToScene({patch->width(), 0}).x(), tint->mapToScene({tint->width(), 0}).x());
     auto* overlay = f.named("grayPick");
     ASSERT_NE(overlay, nullptr);
     EXPECT_FALSE(overlay->isVisible());

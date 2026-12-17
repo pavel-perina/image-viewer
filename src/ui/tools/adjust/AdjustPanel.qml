@@ -278,6 +278,7 @@ ToolPanel {
                 ToolTip.text: panel.picking ? "Stop picking (Esc)"
                                             : "Click something that should be neutral, or drag a rectangle over it; click again or press Esc to stop"
             }
+            Item { Layout.fillWidth: true }
             ComboBox {
                 objectName: "adjustPatchSize"
                 focusPolicy: Qt.NoFocus
@@ -286,7 +287,6 @@ ToolPanel {
                 currentIndex: Math.max(0, sizes.indexOf(panel.patchSize))
                 onActivated: (index) => kept.patchSize = sizes[index]
             }
-            Item { Layout.fillWidth: true }
         }
         Label {
             objectName: "adjustPickMessage"
