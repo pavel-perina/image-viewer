@@ -48,72 +48,159 @@ QImage tileImage(const ImageBuffer& tile, DisplayRange range, const ColorTransfo
     return halfFloatImage(shown);
 }
 
-void TileStore::start(TileFormat format, std::vector<std::pair<TileKey, QImage>> preview, bool rough) {
-    m_format = format;
-    m_inFlight.clear();
-    m_pending.clear();
-    m_uploaded.clear();
-    m_failed.clear();
-    m_rough.clear();
+TileStore::Set TileStore::made(TileFormat format, std::vector<std::pair<TileKey, QImage>> preview, bool rough) {
+    Set set;
+    set.format = format;
     for (auto& [key, image] : preview) {
-        m_pending.insert_or_assign(key, std::move(image));
+        set.pending.insert_or_assign(key, std::move(image));
         if (rough) {
-            m_rough.insert(key);
+            set.rough.insert(key);
         }
+    }
+    return set;
+}
+
+TileStore::Set* TileStore::find(TileFormat format) {
+    if (m_next && m_next->format == format) {
+        return &*m_next;
+    }
+    return m_shown.format == format ? &m_shown : nullptr;
+}
+
+void TileStore::start(TileFormat format, std::vector<std::pair<TileKey, QImage>> preview, bool rough) {
+    m_shown = made(format, std::move(preview), rough);
+    m_next.reset();
+}
+
+std::optional<TileFormat> TileStore::preparing() const {
+    return m_next ? std::optional(m_next->format) : std::nullopt;
+}
+
+std::vector<WorkQueue::TaskId> TileStore::prepare(TileFormat format, std::vector<std::pair<TileKey, QImage>> preview, bool rough) {
+    if (m_next && m_next->format == format) {
+        return {};
+    }
+    std::vector<WorkQueue::TaskId> cancel;
+    if (m_next) {
+        for (const auto& [key, task] : m_next->inFlight) {
+            cancel.push_back(task);
+        }
+        m_next.reset();
+    }
+    if (format != m_shown.format) {
+        m_next = made(format, std::move(preview), rough);
+    }
+    return cancel;
+}
+
+bool TileStore::covers(std::span<const TileKey> visible) const {
+    return m_next && std::ranges::all_of(visible, [&](const TileKey& key) { return m_next->uploaded.contains(key); });
+}
+
+void TileStore::changeOver() {
+    if (m_next) {
+        m_shown = std::move(*m_next);
+        m_next.reset();
     }
 }
 
 std::vector<TileKey> TileStore::toRequest(std::span<const TileKey> wanted) const {
+    const Set& set = m_next ? *m_next : m_shown;
     std::vector<TileKey> result;
     for (const TileKey& key : wanted) {
-        const bool missing = m_rough.contains(key) || (!m_uploaded.contains(key) && !m_pending.contains(key));
-        if (missing && !m_inFlight.contains(key) && !m_failed.contains(key)) {
+        const bool missing = set.rough.contains(key) || (!set.uploaded.contains(key) && !set.pending.contains(key));
+        if (missing && !set.inFlight.contains(key) && !set.failed.contains(key)) {
             result.push_back(key);
         }
     }
     return result;
 }
 
-void TileStore::requested(const TileKey& key, WorkQueue::TaskId task) { m_inFlight.insert_or_assign(key, task); }
+void TileStore::requested(const TileKey& key, WorkQueue::TaskId task) {
+    (m_next ? *m_next : m_shown).inFlight.insert_or_assign(key, task);
+}
 
 std::vector<WorkQueue::TaskId> TileStore::dropRequests(std::span<const TileKey> wanted) {
     std::vector<WorkQueue::TaskId> dropped;
-    for (auto it = m_inFlight.begin(); it != m_inFlight.end();) {
-        if (std::ranges::find(wanted, it->first) == wanted.end()) {
-            dropped.push_back(it->second);
-            it = m_inFlight.erase(it);
-        } else {
-            ++it;
+    for (Set* set : {&m_shown, m_next ? &*m_next : nullptr}) {
+        if (!set) {
+            continue;
+        }
+        for (auto it = set->inFlight.begin(); it != set->inFlight.end();) {
+            if (std::ranges::find(wanted, it->first) == wanted.end()) {
+                dropped.push_back(it->second);
+                it = set->inFlight.erase(it);
+            } else {
+                ++it;
+            }
         }
     }
     return dropped;
 }
 
-void TileStore::arrived(const TileKey& key, QImage image) {
-    m_inFlight.erase(key);
-    m_rough.erase(key);
-    m_pending.insert_or_assign(key, std::move(image));
+void TileStore::forgetRequests() {
+    m_shown.inFlight.clear();
+    if (m_next) {
+        m_next->inFlight.clear();
+    }
 }
 
-void TileStore::failed(const TileKey& key) {
-    m_inFlight.erase(key);
-    m_failed.insert(key);
+void TileStore::arrived(TileFormat format, const TileKey& key, QImage image) {
+    if (Set* set = find(format)) {
+        set->inFlight.erase(key);
+        set->rough.erase(key);
+        set->pending.insert_or_assign(key, std::move(image));
+    }
+}
+
+void TileStore::failed(TileFormat format, const TileKey& key) {
+    if (Set* set = find(format)) {
+        set->inFlight.erase(key);
+        set->failed.insert(key);
+    }
+}
+
+void TileStore::cancelled(TileFormat format, const TileKey& key) {
+    if (Set* set = find(format)) {
+        set->inFlight.erase(key);
+    }
 }
 
 std::vector<TileStore::Upload> TileStore::takeUploads(qint64 budget, bool& more) {
     std::vector<Upload> result;
-    auto it = m_pending.begin();
-    for (; it != m_pending.end() && budget > 0; it = m_pending.erase(it)) {
-        budget -= it->second.sizeInBytes();
-        result.push_back({it->first, std::move(it->second)});
+    more = false;
+    for (Set* set : {&m_shown, m_next ? &*m_next : nullptr}) {
+        if (!set) {
+            continue;
+        }
+        auto it = set->pending.begin();
+        for (; it != set->pending.end() && budget > 0; it = set->pending.erase(it)) {
+            budget -= it->second.sizeInBytes();
+            result.push_back({set->format, it->first, std::move(it->second)});
+        }
+        more = more || it != set->pending.end();
     }
-    more = it != m_pending.end();
     return result;
 }
 
+void TileStore::uploaded(TileFormat format, const TileKey& key) {
+    if (Set* set = find(format)) {
+        set->uploaded.insert(key);
+    }
+}
+
+void TileStore::evicted(TileFormat format, const TileKey& key) {
+    if (Set* set = find(format)) {
+        set->uploaded.erase(key);
+    }
+}
+
 bool TileStore::texturesLost() {
-    const bool had = !m_uploaded.empty();
-    m_uploaded.clear();
+    const bool had = !m_shown.uploaded.empty() || (m_next && !m_next->uploaded.empty());
+    m_shown.uploaded.clear();
+    if (m_next) {
+        m_next->uploaded.clear();
+    }
     return had;
 }
 

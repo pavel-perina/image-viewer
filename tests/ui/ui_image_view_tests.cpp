@@ -1637,3 +1637,74 @@ TEST(ColorPreview, LoweringExposureBringsBackWhatLiesPastWhiteOnlyOnTheLinearPat
     EXPECT_GT(linearRight - linearLeft, 20) << "two grays, the brighter on the right";
     EXPECT_LT(linearRight, 250) << "below white";
 }
+
+// Input: an 8-bit picture of colour ramps, shown 1:1, with the linear path allowed. 8-bit
+// pictures keep encoded tiles until Adjust opens; then linear ones are prepared while the
+// encoded ones stay, and take over in one frame. The truth: the picture before. No frame of
+// the change, grabbed as often as the window draws, differs from it by more than rounding.
+TEST(ColorPreview, OpeningAdjustChangesTheTilesWithoutAFlash) {
+    QTemporaryDir dir;
+    TiffImage image;
+    image.width = 600;
+    image.height = 500;
+    image.pixel = [](int x, int y) {
+        return Rgb{static_cast<std::uint8_t>(x * 255 / 600), static_cast<std::uint8_t>(y * 255 / 500), static_cast<std::uint8_t>((x + y) % 256)};
+    };
+    const QString path = dir.filePath(QStringLiteral("ramps8.tif"));
+    iv::test::writeTiff(QFileInfo(path).filesystemFilePath(), {image});
+
+    LinearPreviewWindow shown(path, false);
+    if (!shown.usable) {
+        GTEST_SKIP() << "needs a GPU";
+    }
+    shown.view->setLinearPreview(true);
+    shown.view->actualSize();
+    const QImage before = shown.grab();
+    EXPECT_FALSE(shown.view->linearTiles()) << "an 8-bit picture keeps encoded tiles";
+    const qreal ratio = shown.window.devicePixelRatio();
+    const QRect area = QRectF(shown.view->imageToItem({0, 0}) * ratio, shown.view->imageToItem({600, 500}) * ratio)
+                           .toAlignedRect().adjusted(4, 4, -4, -4).intersected(QRect(QPoint(0, 0), before.size()).adjusted(4, 4, -4, -4));
+    ASSERT_GT(area.width() * area.height(), 10000);
+
+    shown.view->setPreparingAdjustments(true);
+    int frames = 0;
+    int worst = 0;
+    QElapsedTimer timer;
+    timer.start();
+    while (!shown.view->linearTiles() && timer.elapsed() < 5000) {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
+        const QImage frame = grabIfShown(shown.window);
+        ASSERT_FALSE(frame.isNull());
+        worst = std::max(worst, largestDifference(before, frame, area));
+        ++frames;
+    }
+    ASSERT_TRUE(shown.view->linearTiles()) << "linear tiles took over";
+    worst = std::max(worst, largestDifference(before, shown.grab(), area));
+    EXPECT_GT(frames, 0);
+    EXPECT_LE(worst, 2) << "over " << frames << " frames";
+
+    // Closing Adjust goes back the same way.
+    shown.view->setPreparingAdjustments(false);
+    ASSERT_TRUE(waitUntil([&] { return !shown.view->linearTiles(); }));
+    EXPECT_LE(largestDifference(before, shown.grab(), area), 2);
+}
+
+// A picture of more than 8 bits has half-float tiles anyway, so it is linear from the start,
+// with no change when Adjust opens.
+TEST(ColorPreview, DeepPicturesAreLinearFromTheStart) {
+    QTemporaryDir dir;
+    TiffImage image;
+    image.bits = 16;
+    const QString path = dir.filePath(QStringLiteral("deep.tif"));
+    iv::test::writeTiff(QFileInfo(path).filesystemFilePath(), {image});
+
+    LinearPreviewWindow shown(path, false);
+    if (!shown.usable) {
+        GTEST_SKIP() << "needs a GPU";
+    }
+    shown.view->setLinearPreview(true);
+    ASSERT_TRUE(waitUntil([&] { return shown.view->status() == ImageView::Status::Ready; }));
+    EXPECT_TRUE(shown.view->linearTiles());
+    shown.view->setPreparingAdjustments(true);
+    EXPECT_TRUE(shown.view->linearTiles());
+}

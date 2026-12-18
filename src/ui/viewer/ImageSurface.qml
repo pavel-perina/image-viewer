@@ -10,6 +10,8 @@ Item {
     property alias source: imageView.source
     property alias histogramEnabled: imageView.histogramEnabled
     property alias wheelNavigates: imageView.wheelNavigates
+    // While Adjust is open: linear tiles for 8-bit pictures too, prepared in the background.
+    property alias preparingAdjustments: imageView.preparingAdjustments
     property bool sharp: true
     readonly property alias view: imageView
     // The software renderer has no shaders, so it shows the picture unadjusted while adjusting.

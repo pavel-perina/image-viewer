@@ -159,12 +159,16 @@ struct TextureEntry {
     std::uint64_t lastDrawnFrame = 0;
 };
 
+// A tile's texture in one format: while another is prepared, a tile may have one of each.
+using TextureKey = std::pair<TileFormat, TileKey>;
+
 // Owns the textures, so that they live and die with the scene graph.
 class ImageRootNode final : public QSGTransformNode {
 public:
     std::uint64_t document = 0;
-    std::map<TileKey, TextureEntry> textures;
+    std::map<TextureKey, TextureEntry> textures;
     std::vector<TileKey> drawn;
+    TileFormat drawnFormat = TileFormat::Eight;
     QSGTexture::Filtering filtering = QSGTexture::Linear;
     qint64 textureBytes = 0;
     std::uint64_t frame = 0;
@@ -223,8 +227,20 @@ struct ImageView::Impl {
     bool keepAutoContrast = false;  // a setting, not of the document
     bool wideTiles = false;  // half-float textures, as tileImage makes them
     bool linearPreview = qEnvironmentVariableIntValue("IV_LINEAR_PREVIEW") != 0;  // a setting, not of the document
-    bool linearTiles = false;
-    TileFormat tileFormat() const { return linearTiles ? TileFormat::Linear : wideTiles ? TileFormat::Wide : TileFormat::Eight; }
+    bool preparingAdjustments = false;  // set by the tool, not of the document
+    bool changeOverPosted = false;  // the render thread found the tiles prepared ready
+    // Linear for pictures of more than 8 bits, which have half floats anyway, and for others
+    // while adjustments are being prepared; never through a profile of tables, which would clip
+    // (adjustments-draft.md, build order 1).
+    TileFormat wantedFormat() const {
+        if (!wideTiles) {
+            return TileFormat::Eight;
+        }
+        const PixelFormat format = subimage().format;
+        const bool deep = format != PixelFormat::Bgrx8 && format != PixelFormat::Gray8;
+        const bool extends = !colorTransform || colorTransform->appliesToFloats();
+        return linearPreview && extends && (deep || preparingAdjustments) ? TileFormat::Linear : TileFormat::Wide;
+    }
     DisplayRange autoDisplayRange;
     DisplayRange displayRange;
     std::shared_ptr<const ColorTransform> colorTransform;
@@ -645,7 +661,7 @@ struct ImageView::Impl {
     void requestTile(const TileKey& key) {
         const std::uint64_t doc = document;
         const auto id = queue.submit(group, kTilePriority,
-                                     [this, source = source, key, doc, page = page, range = displayRange, color = colorTransform, format = tileFormat(),
+                                     [this, source = source, key, doc, page = page, range = displayRange, color = colorTransform, format = tiles.requesting(),
                                       under = backdropFor(key)](std::stop_token stop) {
             const Result<ImageBuffer> read = source->readTile({page, key.level, key.col, key.row}, stop);
             Result<QImage> tile = std::unexpected(read ? std::string() : read.error());
@@ -656,25 +672,25 @@ struct ImageView::Impl {
                     tile = std::unexpected("not enough memory for tile");
                 }
             }
-            QMetaObject::invokeMethod(q, [this, key, doc, tile = std::move(tile)] {
-                onTileRead(key, doc, tile);
+            QMetaObject::invokeMethod(q, [this, key, doc, format, tile = std::move(tile)] {
+                onTileRead(key, doc, format, tile);
             });
         });
         tiles.requested(key, id);
     }
 
-    void onTileRead(const TileKey& key, std::uint64_t doc, const Result<QImage>& tile) {
+    void onTileRead(const TileKey& key, std::uint64_t doc, TileFormat format, const Result<QImage>& tile) {
         if (doc != document) {
             return;
         }
         if (tile) {
-            tiles.arrived(key, *tile);
+            tiles.arrived(format, key, *tile);
             q->update();
         } else if (tile.error() != "cancelled") {
             qWarning() << "Cannot read tile of" << path << ":" << QString::fromStdString(tile.error());
-            tiles.failed(key);
+            tiles.failed(format, key);
         } else {
-            tiles.cancelled(key);
+            tiles.cancelled(format, key);
         }
     }
 
@@ -941,13 +957,56 @@ struct ImageView::Impl {
         colorTransform = displayTransform(subimage(), ColorSettings::target());
         const QQuickWindow* window = q->window();
         wideTiles = !window || window->rendererInterface()->graphicsApi() != QSGRendererInterface::Software;
-        // A profile of tables would clip, so its pictures keep the encoded path (adjustments-draft.md).
-        linearTiles = wideTiles && linearPreview && (!colorTransform || colorTransform->appliesToFloats());
+        const bool wasLinear = tiles.format() == TileFormat::Linear;
+        const TileFormat tileFormat = wantedFormat();
+        tiles.start(tileFormat, previewTiles(tileFormat), previewIsRough);
+        changeOverPosted = false;
+        if (wasLinear != (tileFormat == TileFormat::Linear)) {
+            emit q->linearTilesChanged();
+        }
+    }
+
+    // The coarsest level, read when the page was loaded, as tiles in a format.
+    std::vector<std::pair<TileKey, QImage>> previewTiles(TileFormat format) const {
         std::vector<std::pair<TileKey, QImage>> made;
         for (const auto& [key, tile] : preview) {
-            made.emplace_back(key, tileImage(tile, displayRange, colorTransform.get(), tileFormat(), backdropFor(key)));
+            made.emplace_back(key, tileImage(tile, displayRange, colorTransform.get(), format, backdropFor(key)));
         }
-        tiles.start(tileFormat(), std::move(made), previewIsRough);
+        return made;
+    }
+
+    // Starts preparing tiles of the format now wanted, or stops preparing them, while the tiles
+    // shown stay until the new ones cover the view.
+    void prepareWantedFormat() {
+        if (!source) {
+            return;
+        }
+        const TileFormat format = wantedFormat();
+        if (format == tiles.format() ? !tiles.preparing() : tiles.preparing() == format) {
+            return;
+        }
+        auto made = format == tiles.format() ? std::vector<std::pair<TileKey, QImage>>{} : previewTiles(format);
+        for (const WorkQueue::TaskId task : tiles.prepare(format, std::move(made), previewIsRough)) {
+            queue.cancel(task);
+        }
+        requestVisibleTiles();
+        q->update();
+    }
+
+    // On the GUI thread, after the render thread found the prepared tiles ready: the shader's
+    // mode follows linearTiles, so both change before the same frame.
+    void changeOver(std::uint64_t doc, TileFormat format) {
+        changeOverPosted = false;
+        if (doc != document || tiles.preparing() != format) {
+            return;
+        }
+        const bool wasLinear = tiles.format() == TileFormat::Linear;
+        tiles.changeOver();
+        if (wasLinear != (format == TileFormat::Linear)) {
+            emit q->linearTilesChanged();
+        }
+        requestVisibleTiles();
+        q->update();
     }
 
     void setAutoContrast(bool enabled) {
@@ -1024,17 +1083,18 @@ struct ImageView::Impl {
         for (TileStore::Upload& upload : tiles.takeUploads(kUploadBytesPerFrame, more)) {
             const qint64 bytes = upload.image.sizeInBytes();
             std::unique_ptr<QSGTexture> texture(q->window()->createTextureFromImage(upload.image));
-            if (const auto old = root.textures.find(upload.key); old != root.textures.end()) {
+            const TextureKey key{upload.format, upload.key};
+            if (const auto old = root.textures.find(key); old != root.textures.end()) {
                 // A rough tile replaced by the real one: no node may keep the old texture.
-                if (std::ranges::find(root.drawn, upload.key) != root.drawn.end()) {
+                if (upload.format == root.drawnFormat && std::ranges::find(root.drawn, upload.key) != root.drawn.end()) {
                     root.removeTileNodes();
                     root.drawn.clear();
                 }
                 root.textureBytes -= old->second.bytes;
             }
-            root.textures.insert_or_assign(upload.key, TextureEntry{std::move(texture), bytes, root.frame});
+            root.textures.insert_or_assign(key, TextureEntry{std::move(texture), bytes, root.frame});
             root.textureBytes += bytes;
-            tiles.uploaded(upload.key);
+            tiles.uploaded(upload.format, upload.key);
         }
         if (more) {
             q->update();
@@ -1047,7 +1107,7 @@ struct ImageView::Impl {
         const RectD visible = visibleStoredRect();
         const std::vector<TileKey> targetTiles = visibleTiles(target, visible);
         const bool complete = std::ranges::all_of(
-            targetTiles, [&](const TileKey& key) { return root.textures.contains(key); });
+            targetTiles, [&](const TileKey& key) { return root.textures.contains({tiles.format(), key}); });
         if (complete) {
             return targetTiles;
         }
@@ -1055,7 +1115,7 @@ struct ImageView::Impl {
         std::vector<TileKey> result;
         for (int level = static_cast<int>(levels().size()) - 1; level >= target; --level) {
             for (const TileKey& key : visibleTiles(level, visible)) {
-                if (root.textures.contains(key)) {
+                if (root.textures.contains({tiles.format(), key})) {
                     result.push_back(key);
                 }
             }
@@ -1064,13 +1124,13 @@ struct ImageView::Impl {
     }
 
     void syncTileNodes(ImageRootNode& root, const std::vector<TileKey>& tiles, QSGTexture::Filtering filtering) {
-        if (tiles == root.drawn && filtering == root.filtering) {
+        if (tiles == root.drawn && filtering == root.filtering && this->tiles.format() == root.drawnFormat) {
             return;
         }
         root.removeTileNodes();
         for (const TileKey& key : tiles) {
             const LevelInfo& level = levels()[static_cast<std::size_t>(key.level)];
-            QSGTexture* texture = root.textures.at(key).texture.get();
+            QSGTexture* texture = root.textures.at({this->tiles.format(), key}).texture.get();
             const RectD rect = tileRect(level, fullSize, key.col, key.row);
             auto* node = new QSGSimpleTextureNode;
             node->setOwnsTexture(false);
@@ -1082,16 +1142,26 @@ struct ImageView::Impl {
             root.appendChildNode(node);
         }
         root.drawn = tiles;
+        root.drawnFormat = this->tiles.format();
         root.filtering = filtering;
     }
 
     void evictTextures(ImageRootNode& root) {
+        // A format neither shown nor prepared is of no more use.
+        for (auto it = root.textures.begin(); it != root.textures.end();) {
+            if (it->first.first != tiles.format() && it->first.first != tiles.preparing()) {
+                root.textureBytes -= it->second.bytes;
+                it = root.textures.erase(it);
+            } else {
+                ++it;
+            }
+        }
         const int coarsest = static_cast<int>(levels().size()) - 1;
         while (root.textureBytes > kTextureBudgetBytes) {
             auto oldest = root.textures.end();
             for (auto it = root.textures.begin(); it != root.textures.end(); ++it) {
                 // The coarsest level is the placeholder and always stays.
-                if (it->first.level != coarsest && it->second.lastDrawnFrame != root.frame &&
+                if (it->first.second.level != coarsest && it->second.lastDrawnFrame != root.frame &&
                     (oldest == root.textures.end() || it->second.lastDrawnFrame < oldest->second.lastDrawnFrame)) {
                     oldest = it;
                 }
@@ -1100,7 +1170,7 @@ struct ImageView::Impl {
                 return;
             }
             root.textureBytes -= oldest->second.bytes;
-            tiles.evicted(oldest->first);
+            tiles.evicted(oldest->first.first, oldest->first.second);
             root.textures.erase(oldest);
         }
     }
@@ -1198,7 +1268,18 @@ void ImageView::setLinearPreview(bool linear) {
     }
 }
 
-bool ImageView::linearTiles() const { return m_impl->source && m_impl->linearTiles; }
+bool ImageView::linearTiles() const { return m_impl->source && m_impl->tiles.format() == TileFormat::Linear; }
+
+bool ImageView::preparingAdjustments() const { return m_impl->preparingAdjustments; }
+
+void ImageView::setPreparingAdjustments(bool preparing) {
+    if (preparing == m_impl->preparingAdjustments) {
+        return;
+    }
+    m_impl->preparingAdjustments = preparing;
+    emit preparingAdjustmentsChanged();
+    m_impl->prepareWantedFormat();
+}
 
 bool ImageView::autoContrast() const { return m_impl->autoContrast; }
 void ImageView::setAutoContrast(bool enabled) { m_impl->setAutoContrast(enabled); }
@@ -2125,10 +2206,18 @@ QSGNode* ImageView::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*) {
 
     ++root->frame;
     d.uploadPending(*root);
+    // Tiles of another format, prepared alongside, take over once they cover the view; the GUI
+    // thread does it, as the shader's mode is a property there.
+    if (const auto preparing = d.tiles.preparing(); preparing && !d.changeOverPosted &&
+        d.tiles.covers(d.visibleTiles(d.targetLevel(), d.visibleStoredRect()))) {
+        d.changeOverPosted = true;
+        QMetaObject::invokeMethod(this, [this, doc = d.document, format = *preparing] { m_impl->changeOver(doc, format); },
+                                  Qt::QueuedConnection);
+    }
 
     const std::vector<TileKey> tiles = d.tilesToDraw(*root);
     for (const TileKey& key : tiles) {
-        root->textures.at(key).lastDrawnFrame = root->frame;
+        root->textures.at({d.tiles.format(), key}).lastDrawnFrame = root->frame;
     }
     const auto filtering = d.resample.active || d.viewport.zoom() >= kNearestFilterZoom ? QSGTexture::Nearest : QSGTexture::Linear;
     d.syncTileNodes(*root, tiles, filtering);
