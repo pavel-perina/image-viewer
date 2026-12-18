@@ -44,6 +44,42 @@ white balance and tone norm for the measurement. It illustrates the tone
 controls. Changing Detail leaves those counts alone, even when the preview
 changes visibly.
 
+## Two stages, two paths
+
+Adjustments split into two stages by cost, not by tab.
+
+* **Restore** looks at the neighbours of each pixel: Sharpen, the bands of
+  Clarity and Local tone, the transmission of Haze, and any later filter of this
+  kind. It is expensive. It runs on the CPU in 32-bit floats as cancellable jobs,
+  once per input and per setting it reads, and keeps its results.
+* **Look** changes each pixel alone: Haze by its cached transmission, white
+  balance, exposure, tone, the gain of the bands, gamut, curves, colour and the
+  table. It is a chain of formulas with a few textures, so moving a slider only
+  changes a uniform.
+
+A new expensive filter adds a cache to Restore and leaves Look alone. That
+keeps the sliders of Look real time however much Restore grows.
+
+Keep two paths for Look. The preview runs it as a shader on the GPU, so a
+slider redraws in milliseconds and zoom and pan reuse the tiles. Apply runs the
+same steps in C++ on 32-bit floats. A CPU preview would give one
+implementation and exact agreement, but a 4K view would take tens of
+milliseconds a frame on many threads. Tests compare the two paths instead.
+
+```
+ picture entering the edit
+   │
+   ├─► Restore (CPU, float32, cached)
+   │     Sharpen ─────────────► source
+   │     bands (guided base) ─► band texture
+   │     dark channel, A ─────► transmission texture
+   │
+   └─► Look (GPU shader for preview, C++ for Apply)
+         source ─► Haze ─► white balance ─► exposure, tone
+                ─► band gain, weighted by toned luminance
+                ─► gamut, curves, colour, table ─► display
+```
+
 ## Two inputs to the colour preview
 
 Start with the picture as earlier document edits left it. Prepare two independent
@@ -105,7 +141,8 @@ target invalidates the converted source, leaving the bands and restoration valid
 * Keep ICC processing on the worker. Check extended range with matrix profiles.
   A lookup-table profile may clip during conversion. In that case the preview
   can lose highlight detail recoverable on Apply. Verify neutral colours with
-  both profile types before enabling this path.
+  both profile types before enabling this path. Until then pictures with a
+  lookup-table profile keep today's path.
 * For deep pictures under automatic contrast, reuse the display range measured
   on the picture entering the tool for all previews and Original. Recomputing
   percentiles on sharpened pixels could shift the brightness of the whole view.
@@ -221,6 +258,15 @@ to linear sRGB without any other adjustment.
 
 1. Prove the linear half-float preview path in isolation, with today's controls.
    Compare the same neutral picture through both paths before adding any UI.
+   The worker makes linear, unclipped tiles in the preview space straight from
+   floats. The colour shader and the first resampling pass take an input mode
+   that skips their clamp and decode; the colour shader encodes only around
+   the curves and the table, and at its output when no resampling follows. The
+   tile cache is keyed by the mode. Start with linear tiles only while the tool
+   is open, as they double the memory of 8-bit pictures. A setting for tests
+   switches the path; no control is added. Check that values past white
+   survive, that lowering exposure brings back highlights only on the linear
+   path, and how long a tile and a frame take on each path.
 2. Add Clarity and [Local tone](plans.md#adjust-colours) together. Both read the
    same guided base of log luminance on a reduced grid, and both end Adjust's rule
    that each pixel is changed alone. Until Sharpen exists, show them as sections of
