@@ -11,7 +11,7 @@ the same number of steps.
 | Tab | Sections, top to bottom |
 | --- | --- |
 | **Colour** | White balance, Exposure and tone, Colour, Colour table |
-| **Detail** | Sharpen, Local contrast |
+| **Detail** | Sharpen, Local contrast, Haze |
 
 Reuse the body of `AdjustPanel.qml` as the first tab. Keep its sections together,
 including Pick gray, the tone graph, the table chooser and the remembered folds.
@@ -163,18 +163,76 @@ tabs does no processing. Apply uses the current draft even during a pending job.
 On the software renderer keep the existing Apply-only behaviour and make the
 lack of live preview clear.
 
+## Haze
+
+Haze is a different kind of local contrast. It follows distance, not structure.
+Use the scattering model in linear light, `I = J·t + A·(1 − t)`: scene J, airlight
+colour A, transmission t falling with distance. Recover `J = (I − A) / max(t, t0) + A`.
+Offer **Amount** (ω, how much of the haze to remove) and keep t0 internal.
+
+* Estimate t from the dark channel (He, Sun and Tang, 2009): the minimum over a
+  patch and over R, G and B, divided by A. Take A as the mean colour of the
+  haziest 0.1 % of that channel. Work on a reduced grid, as for Clarity, and
+  refine t with a guided filter guided by luminance. Store the patch and grid as
+  fractions of the long edge, like the Clarity radius.
+* Measure A and t once on the input to the edit and keep them with the edit.
+  Then Amount only changes a uniform, and Apply and replay agree with the
+  preview.
+* Apply the haze step first, on linear RGB before white balance and exposure.
+  The model holds for the light as it was. Clarity's bands are then measured on
+  the dehazed picture, which costs a rebuild of the bands when Amount changes.
+  The alternative, measuring both on the original, keeps the bands cached but
+  lets Clarity re-boost the far, low-contrast parts unevenly. Decide by trying
+  both on landscapes.
+* The prior mistakes bright surfaces for haze. On a test landscape (sunlit dry
+  meadow in front, forest and fields to 10 km, mountains behind) t was 0.91 on
+  the near meadow, 0.93 on dark forest 10 km away and 0.74 on the mountains.
+  The result acts mostly as a global darkening with more contrast and
+  saturation, and only partly by distance. Keep the default Amount low, show the
+  t map on demand as a check, and consider a cue that follows haze better: its
+  blue shift and loss of saturation, measured as the colour distance to A.
+* A t0 of 0.1 multiplies noise in the far parts up to ten times. Keep about 0.25
+  until noise is part of the model.
+* Haze removal restores contrast lost to scattered light, not resolution lost to
+  turbulence. Distant lines get darker, not thinner.
+
+## Tried on a raw file
+
+A Python prototype of Clarity and Haze ran on a 5776 × 4336 landscape, developed
+to linear sRGB without any other adjustment.
+
+* Clarity as drafted works: log2 luminance, a self-guided base at 1/40 of the long
+  edge (144 px), computed on a grid reduced four times and interpolated, an edge
+  strength of 0.7 stops (eps 0.49 stops²), and a midtone weight of σ 2 stops
+  around 18 % grey. The band spanned ±0.65 stops (1st to 99th percentile). Amount
+  0.5 gave gains of 0.83 to 1.24 and looked natural. 1.0 gave 0.69 to 1.53 and the
+  familiar overdone look. No halos appeared at tree and sky edges.
+* The pre-smoothing before the band matters. Without it the band holds sensor
+  grain, and Clarity turns into sharpening of noise. A self-guided filter of radius
+  2 px and eps 0.15² stops² removed it.
+* Gains multiply RGB, so hue stays. Perceived saturation still drops slightly where
+  Clarity brightens foliage. Check this against a saturation compensation before
+  adding one.
+* Full-resolution CPU time in NumPy was under a minute per filter. That says
+  little about C++, but it confirms that the reduced grid is needed for
+  interactive radii.
+
 ## Build order
 
 1. Prove the linear half-float preview path in isolation, with today's controls.
    Compare the same neutral picture through both paths before adding any UI.
-2. Introduce the tabs and manual Sharpen, off by default. Offer Amount, Radius
-   and Threshold. Keep the iteration limit internal and fixed across blocks.
-   Each iteration uses two separable Gaussian blurs, a guarded division and a
-   multiplication. Start with a CPU reference in `iv_core`.
-3. Add Local contrast and the second texture. Measure before adding QRhi compute
-   on the Qt side. If needed, keep intermediate buffers on the GPU between
-   iterations and include transfers in benchmarks.
-4. Try Auto separately. Ship it only if the estimates prove reliable.
+2. Add Clarity and [Local tone](plans.md#adjust-colours) together. Both read the
+   same guided base of log luminance on a reduced grid, and both end Adjust's rule
+   that each pixel is changed alone. Until Sharpen exists, show them as sections of
+   the current panel, Local contrast after Exposure and tone, with no tabs. Measure
+   before adding QRhi compute on the Qt side.
+3. Add Haze, with its t map as a view, once the band cache has settled.
+4. Introduce the tabs with manual Sharpen, off by default, and move Local contrast
+   and Haze to Detail. Offer Amount, Radius and Threshold. Keep the iteration limit
+   internal and fixed across blocks. Each iteration uses two separable Gaussian
+   blurs, a guarded division and a multiplication. Start with a CPU reference in
+   `iv_core`. Add Texture, the fine band, with it, since both need 100 %.
+5. Try Auto separately. Ship it only if the estimates prove reliable.
 
 ## How much can Sharpen estimate?
 
@@ -231,3 +289,5 @@ same applied pixels, and that colour-only edits still match the current tool.
 * W. H. Richardson (1972), [Bayesian-Based Iterative Method of Image Restoration](https://doi.org/10.1364/JOSA.62.000055).
 * L. B. Lucy (1974), [An iterative technique for the rectification of observed distributions](https://adsabs.harvard.edu/pdf/1974AJ.....79..745L).
 * K. He, J. Sun and X. Tang (2010), [Guided Image Filtering](https://doi.org/10.1007/978-3-642-15549-9_1).
+* K. He, J. Sun and X. Tang (2009), [Single Image Haze Removal Using Dark Channel Prior](https://doi.org/10.1109/CVPR.2009.5206515).
+* K. He and J. Sun (2015), [Fast Guided Filter](https://arxiv.org/abs/1505.00996).
