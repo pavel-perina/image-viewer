@@ -276,8 +276,11 @@ to linear sRGB without any other adjustment.
 2. Add Clarity and [Local tone](plans.md#adjust-colours) together. Both read the
    same guided base of log luminance on a reduced grid, and both end Adjust's rule
    that each pixel is changed alone. Until Sharpen exists, show them as sections of
-   the current panel, Local contrast after Exposure and tone, with no tabs. Measure
-   before adding QRhi compute on the Qt side.
+   the current panel, Local contrast after Exposure and tone, with no tabs. Done:
+   Clarity is one amount, and Local one slider that makes the zones and Contrast
+   read the base, Blacks staying with the pixel (adjust-colours.md). The filter
+   needs no QRhi compute: on the grid it takes tens of milliseconds on the CPU, once
+   a picture (performance-notes.md).
 3. Add Haze, with its t map as a view, once the band cache has settled.
 4. Introduce the tabs with manual Sharpen, off by default, and move Local contrast
    and Haze to Detail. Offer Amount, Radius and Threshold. Keep the iteration limit

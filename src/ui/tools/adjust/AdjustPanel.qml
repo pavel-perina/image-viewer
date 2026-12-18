@@ -42,6 +42,10 @@ ToolPanel {
     property real shadows: 0
     property real whites: 0
     property real blacks: 0
+    // Percent: how much the zones and Contrast read a pixel's surroundings rather than the pixel.
+    property real local: 0
+    // -100 to 100: the contrast of detail against its surroundings.
+    property real clarity: 0
     property real saturation: 100  // percent
     // Kept between images, as it is a way of working rather than part of one picture's look.
     property bool gamutMap: true
@@ -51,6 +55,7 @@ ToolPanel {
     property bool whiteOn: true
     property bool toneOn: true
     property bool oklabOn: true
+    property bool detailOn: true
     property bool lookOn: true
     property real vibrance: 0
     property bool protectSkin: true
@@ -58,7 +63,8 @@ ToolPanel {
 
     readonly property bool whiteInUse: !view.grayImage && (temperature !== 6500 || tint !== 0)
     readonly property bool toneInUse: exposure !== 0 || contrast !== 0 || highlights !== 0 || midtones !== 0 || shadows !== 0
-                                      || whites !== 0 || blacks !== 0
+                                      || whites !== 0 || blacks !== 0 || local !== 0
+    readonly property bool detailInUse: clarity !== 0
     readonly property bool oklabInUse: !view.grayImage && (saturation !== 100 || vibrance !== 0)
     readonly property bool lookInUse: !view.grayImage && view.colorCubeName !== "" && cubeStrength > 0
 
@@ -67,12 +73,13 @@ ToolPanel {
         temperature: whiteOn ? temperature : 6500, tint: whiteOn ? tint : 0, exposure: toneOn ? exposure : 0,
         contrast: toneOn ? contrast / 100 : 0, highlights: toneOn ? highlights : 0, midtones: toneOn ? midtones : 0,
         shadows: toneOn ? shadows : 0, whites: toneOn ? whites : 0, blacks: toneOn ? blacks / 100 : 0,
+        local: toneOn ? local / 100 : 0, clarity: detailOn ? clarity / 100 : 0,
         saturation: oklabOn ? saturation / 100 : 1,
         vibrance: oklabOn ? vibrance / 100 : 0, protectSkin: protectSkin,
         gamutMap: gamutMap, cube: lookOn, cubeStrength: cubeStrength / 100
     })
-    readonly property bool changes: (whiteOn && whiteInUse) || (toneOn && toneInUse) || (oklabOn && oklabInUse)
-                                    || (lookOn && lookInUse)
+    readonly property bool changes: (whiteOn && whiteInUse) || (toneOn && toneInUse) || (detailOn && detailInUse)
+                                    || (oklabOn && oklabInUse) || (lookOn && lookInUse)
 
     function start() {
         view.clearColorCube()
@@ -82,10 +89,12 @@ ToolPanel {
     function reset() {
         resetWhite()
         resetTone()
+        resetDetail()
         resetOklab()
         resetLook()
         whiteOn = true
         toneOn = true
+        detailOn = true
         oklabOn = true
         lookOn = true
         picking = false
@@ -105,6 +114,11 @@ ToolPanel {
         shadows = 0
         whites = 0
         blacks = 0
+        local = 0
+    }
+
+    function resetDetail() {
+        clarity = 0
     }
 
     function resetOklab() {
@@ -188,6 +202,7 @@ ToolPanel {
         property bool whiteCollapsed: false
         property bool toneCollapsed: false
         property bool oklabCollapsed: false
+        property bool detailCollapsed: false
         property bool lookCollapsed: false
         property int patchSize: 5
     }
@@ -402,6 +417,42 @@ ToolPanel {
             from: -100
             to: 100
             onModified: (value) => panel.blacks = value
+            onDoneEditing: panel.doneEditing()
+        }
+        // The zones read from a pixel's surroundings: a shadow is lifted as a whole and keeps its
+        // texture. Blacks still read the pixel.
+        SliderRow {
+            objectName: "adjustLocal"
+            label: "Local (%)"
+            value: panel.local
+            from: 0
+            to: 100
+            onModified: (value) => panel.local = value
+            onDoneEditing: panel.doneEditing()
+        }
+    }
+
+    // What reads a pixel's surroundings beyond the zones: for now the contrast of detail.
+    ToolSection {
+        objectName: "adjustDetail"
+        title: "Local contrast"
+        collapsed: kept.detailCollapsed
+        onCollapseToggled: kept.detailCollapsed = !kept.detailCollapsed
+        inUse: panel.detailInUse
+        switchable: true
+        on: panel.detailOn
+        switchTip: "Off leaves local contrast out and keeps its values"
+        onSwitched: (on) => panel.detailOn = on
+        onResetRequested: panel.resetDetail()
+
+        // Detail against its surroundings, most at middle tones; strong edges are kept as they are.
+        SliderRow {
+            objectName: "adjustClarity"
+            label: "Clarity"
+            value: panel.clarity
+            from: -100
+            to: 100
+            onModified: (value) => panel.clarity = value
             onDoneEditing: panel.doneEditing()
         }
     }

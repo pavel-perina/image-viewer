@@ -100,6 +100,14 @@ These settings are not shown.
   mostly grain, is shrunk rather than raised; no pixel moves more than 2 stops. An edge of 5 stops
   moves by at most a quarter of a stop beside it, from the filter's averaging, where an unsharp
   mask of the same radius would leave a halo.
+* **In the panel** Local is the last slider of Exposure and tone, and Clarity has a section of its
+  own, Local contrast, where the Detail tab's controls will go. The graph of Tone still draws the
+  global curve: with Local it is what a flat area gets, not texture inside a zone.
+* **The preview** makes the base on a worker from the smallest level that still fills its grid,
+  once for a picture, the first time the edit reads it, and hands the shader its coefficients as a
+  float texture. The shader reads them between the grid's places as Apply does, placed by the
+  view's zoom and scroll, or by the level's texels with sharp resampling, and makes the same gains
+  from the same tables of tone, split in two. Until the base arrives the preview leaves both out.
 * In Apply the base is computed from the picture itself. On a 24 MP 8-bit picture Clarity adds
   about as much again as the edit without it; see performance-notes.md.
 
@@ -128,7 +136,8 @@ These settings are not shown.
 ## Preview
 
 * While adjusting, a shader (`assets/shaders/color_preview.frag`) runs the same stages from one
-  half-float lookup image (`color_lut`): 4096 samples for tone, 256 for the curves. Apply computes on
+  half-float lookup image (`color_lut`): 4096 samples for tone, 256 for the curves. Clarity and Local
+  read a second texture, the base's coefficients (above). Apply computes on
   the CPU at full precision, and the preview stays until the result replaces it.
 * It works on the picture as converted for the screen, with white balance carried over into the
   screen's RGB, so it is exact for sRGB and close for others. Apply is always exact.
