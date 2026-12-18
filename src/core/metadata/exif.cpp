@@ -13,7 +13,7 @@ namespace {
 constexpr std::size_t kEntrySize = 12;
 constexpr std::size_t kMaxTextLength = 256;
 
-enum Type : std::uint32_t { Byte = 1, Ascii = 2, Short = 3, Long = 4, Rational = 5, SRational = 10 };
+enum Type : std::uint32_t { Byte = 1, Ascii = 2, Short = 3, Long = 4, Rational = 5, Undefined = 7, SRational = 10 };
 
 enum Tag : std::uint32_t {
     InteropIndex = 0x0001,
@@ -33,6 +33,7 @@ enum Tag : std::uint32_t {
     MeteringMode = 0x9207,
     LightSource = 0x9208,
     FocalLength = 0x920A,
+    MakerNote = 0x927C,
     ColorSpaceTag = 0xA001,
     InteropIfd = 0xA005,
     WhiteBalance = 0xA403,
@@ -76,7 +77,8 @@ public:
         static constexpr auto typeSize = [](std::uint32_t type) -> std::uint64_t {
             switch (type) {
             case Byte:
-            case Ascii:     return 1;
+            case Ascii:
+            case Undefined: return 1;
             case Short:     return 2;
             case Long:      return 4;
             case Rational:
@@ -161,6 +163,31 @@ private:
     std::span<const std::uint8_t> m_data;
     bool m_littleEndian;
 };
+
+// The lens as Panasonic cameras name it, from the G5 of 2012 to the G9 II: in their maker note
+// alone, not in LensModel. The note is a directory after a signature, with offsets from the start
+// of the TIFF structure, so a program that moved the note without mending them leaves them pointing
+// at other data: what is not plain text is not taken for a name.
+std::string panasonicLens(const TiffReader& reader, std::size_t makerNoteEntry) {
+    static constexpr std::string_view kSignature{"Panasonic\0\0\0", 12};
+    static constexpr std::uint32_t kLensType = 0x0051;
+    const auto note = reader.value(makerNoteEntry);
+    if (note.size() < kSignature.size() || !std::equal(kSignature.begin(), kSignature.end(), note.begin())) {
+        return {};
+    }
+    std::string lens;
+    reader.forEachEntry(reader.read32(makerNoteEntry + 8) + kSignature.size(), [&](std::size_t entry) {
+        if (reader.read16(entry) != kLensType || reader.read16(entry + 2) != Ascii) {
+            return;
+        }
+        const auto bytes = reader.value(entry);
+        const auto end = std::ranges::find(bytes, std::uint8_t{0});
+        if (std::all_of(bytes.begin(), end, [](std::uint8_t c) { return c >= 0x20 && c < 0x7F; })) {
+            lens = reader.text(entry);
+        }
+    });
+    return lens;
+}
 
 // Reads the position, leaving it out unless latitude and longitude are both whole and in range.
 void readGps(const TiffReader& reader, std::size_t ifd, ExifData& exif) {
@@ -285,6 +312,7 @@ ExifData parseExif(std::span<const std::uint8_t> app1) {
     });
 
     std::string lensMake;
+    std::size_t makerNote = 0;
     std::string dateOriginal;
     std::string offsetOriginal;
     std::uint64_t colorSpace = 0;
@@ -300,6 +328,7 @@ ExifData parseExif(std::span<const std::uint8_t> app1) {
             case OffsetTimeOriginal: offsetOriginal = reader.text(entry); break;
             case LensMake:         lensMake = reader.text(entry); break;
             case LensModel:        exif.lens = reader.text(entry); break;
+            case MakerNote:        makerNote = entry; break;
             case ColorSpaceTag:    colorSpace = reader.integer(entry).value_or(0); break;
             case InteropIfd:       interopIfd = reader.integer(entry).value_or(0); break;
             case MeteringMode:
@@ -347,6 +376,9 @@ ExifData parseExif(std::span<const std::uint8_t> app1) {
         exif.dateTaken = normalizeExifDate(dateTime);
     } else if (validCaptureOffset(offsetOriginal)) {
         exif.captureOffset = std::move(offsetOriginal);
+    }
+    if (exif.lens.empty() && makerNote != 0) {
+        exif.lens = panasonicLens(reader, makerNote);
     }
     if (exif.lens.empty()) {
         exif.lens = lensMake;

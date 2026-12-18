@@ -231,6 +231,29 @@ TEST(Exif, SurvivesCorruptionAtEveryByte) {
     }
 }
 
+// Why: a G9 II photo showed no lens: Panasonic writes it in its maker note only. Input: a made-up
+// block with such a note; the same with the name turned to bytes that are no text, as when a
+// program moved the note; and every byte of it damaged, and cut short. The truth: the name; no
+// lens rather than noise; and no crash.
+TEST(Exif, ReadsTheLensFromAPanasonicMakerNote) {
+    const std::vector<std::uint8_t> block = test::panasonicExifBlock("LUMIX G VARIO 12-60/F3.5-5.6");
+    EXPECT_EQ(parseExif(block).lens, "LUMIX G VARIO 12-60/F3.5-5.6");
+    std::vector<std::uint8_t> moved = block;
+    const std::string_view name = "LUMIX";
+    const auto at = std::search(moved.begin(), moved.end(), name.begin(), name.end());
+    ASSERT_NE(at, moved.end());
+    *at = 0x03;
+    EXPECT_EQ(parseExif(moved).lens, "");
+    for (std::size_t i = 0; i < block.size(); ++i) {
+        for (const std::uint8_t value : {std::uint8_t{0x00}, std::uint8_t{0xFF}, std::uint8_t{0x7F}}) {
+            std::vector<std::uint8_t> copy = block;
+            copy[i] = value;
+            (void)parseExif(copy);
+        }
+        (void)parseExif(std::span(block).first(i));
+    }
+}
+
 TEST(Exif, RemovesTheLocationLeavingTheRest) {
     for (const bool little : {true, false}) {
         std::vector<std::uint8_t> block = test::exampleExifBlock(little);

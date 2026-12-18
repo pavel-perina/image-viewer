@@ -154,6 +154,29 @@ std::vector<std::uint8_t> exampleExifBlock(bool littleEndian) {
     return block;
 }
 
+std::vector<std::uint8_t> panasonicExifBlock(std::string_view lens) {
+    const Writer w(true);
+    const auto make = Writer::text("Panasonic");
+    const auto name = Writer::text(lens);
+    std::vector<std::uint8_t> tiff{'I', 'I', 42, 0, 8, 0, 0, 0};
+    // Each directory follows the one before, so its place is known once that one is written: the
+    // main one is a count, two entries, the next offset and the make.
+    const std::size_t exifAt = tiff.size() + 2 + 2 * 12 + 4 + make.size();
+    w.directory(tiff, {{0x010F, 2, static_cast<std::uint32_t>(make.size()), make},
+                       {0x8769, 4, 1, w.u32(static_cast<std::uint32_t>(exifAt))}});
+    // The note's offsets count from the start of the structure, so it is written in its place.
+    std::vector<std::uint8_t> note(exifAt + 2 + 12 + 4, 0);
+    const std::size_t noteAt = note.size();
+    const std::string_view signature{"Panasonic\0\0\0", 12};
+    note.insert(note.end(), signature.begin(), signature.end());
+    w.directory(note, {{0x0051, 2, static_cast<std::uint32_t>(name.size()), name}});
+    note.erase(note.begin(), note.begin() + static_cast<std::ptrdiff_t>(noteAt));
+    w.directory(tiff, {{0x927C, 7, static_cast<std::uint32_t>(note.size()), note}});
+    std::vector<std::uint8_t> block{'E', 'x', 'i', 'f', 0, 0};
+    block.insert(block.end(), tiff.begin(), tiff.end());
+    return block;
+}
+
 std::vector<std::uint8_t> densityExifBlock(double perUnit, int unit, std::string_view description) {
     const Writer w(true);
     constexpr std::uint16_t kAscii = 2, kShort = 3, kRational = 5;
