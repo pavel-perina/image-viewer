@@ -66,13 +66,25 @@ picture is taken as having and correct that to neutral (`core/color/white_balanc
 * **Contrast** is an S-curve about middle gray from -10 EV to white, two halves of logistic curves,
   as powers were flat or vertical at white.
 * All of it is one table of gains by log2 of the pixel's tone (`ToneGains`), from -16 to 8 EV. R, G and
-  B are scaled together, keeping hue; what is still past white is fitted by chroma or clipped.
+  B are scaled together, keeping hue.
+* **The shoulder** (`shoulder.h`) brings what exposure and tone raise past white back under it. Cut
+  off, half a sky went white at +1 EV, and orange around the sun went to light pink, as fitting by
+  chroma keeps hue and lightness. Above 0.5 in linear light each channel is pressed by itself, so
+  that the brightest tone the edit can make ends at white; orange then goes to white by way of gold,
+  as on film. 15 % of the luminance is mixed into the channels before and taken out after, the idea
+  of AgX, which keeps strong colours from ending at pure yellow and cyan. Compared on a sunset with
+  clipping per channel, with half the hue kept in Oklab, which looked nearly the same for more work,
+  and with 35 % mixed in, which was paler. Nothing raised past white, nothing changed: a full AgX or
+  ACES transform was not taken, as it changes the contrast of the whole picture, which a JPEG
+  already has from its camera. It costs some strength of Exposure and Whites in the lights. White
+  balance alone does not start it. Float pictures keep what lies past white, so they take none.
+  What still leaves the range is fitted by chroma or clipped.
 * **Open: what a pixel's tone is read from.** It is the brightest channel now. Luminance takes a
   saturated blue for a shadow, so lifting shadows pushes it out of range and bleaches it; the
   brightest channel never does, but treats saturated colours as lighter than they look. `ToneNorm`
   keeps luminance as the other choice, to be settled on photos of a blue sky and yellow flowers.
-* **The graph** (`ToneGraphView`) shows exposure and tone as one curve on axes in stops, flat along the
-  top where it clips, over the tones before (an area) and after (an outline). Tones are counted again
+* **The graph** (`ToneGraphView`) shows exposure, tone and the shoulder as one curve on axes in stops,
+  flat along the top where it clips, over the tones before (an area) and after (an outline). Tones are counted again
   only when the picture, its white balance or the norm changes, and then moved along the curve, so it
   follows a slider at once. Each 8- or 16-bit value is spread over the tones it stands for, as whole
   counts drew a comb in the shadows. While a zone's slider is pointed at or held, the graph shades

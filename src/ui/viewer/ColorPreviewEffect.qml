@@ -56,6 +56,7 @@ ShaderEffect {
     property real useHaze: view.colorPreviewUsesHaze ? 1 : 0
     property vector4d haze: view.colorPreviewHaze
     property vector4d airlight: view.colorPreviewAirlight
+    property real shoulderWhite: view.colorPreviewShoulder
 
     ColorLutTexture {
         id: lutTexture

@@ -159,6 +159,9 @@ struct ColorEdit {
     // lightness and hue until they fit, rather than being clipped channel by channel, which turns
     // their hue and flattens them. Floats keep what lies beyond the range either way.
     bool gamutMap = true;
+    // What exposure and tone raise past white is pressed under it by a shoulder rather than cut
+    // off; see shoulder.h. Off for float pictures, which keep what lies past white.
+    bool shoulder = true;
     std::shared_ptr<const ColorCube> cube;
     // How much of the cube: its result mixed with the colour it was given, from 0 to 1, in the
     // samples as stored, as other programs tone down a look. Looks are often made strong.
@@ -174,6 +177,10 @@ struct ColorEdit {
 // The first stage, white balance and exposure, as one matrix on linear RGB of the working space,
 // or none when it changes nothing. A gray picture takes the exposure alone.
 std::optional<Matrix3> linearStage(const ColorEdit& edit, bool gray);
+
+// Where exposure and tone take white, or the brightest tone under it, in linear light: what the
+// shoulder brings back to white. 1 when they raise nothing past it, or the shoulder is off.
+double shoulderWhite(const ColorEdit& edit, const ToneGains& gains);
 
 // How many pixels have each tone, in stops below white of the norm Tone reads them by, in bins of
 // a twentieth of a stop from kLowStops to kHighStops: what the graph of Tone draws behind its
@@ -197,9 +204,9 @@ StopsHistogram stopsHistogramOf(std::span<const ImageBuffer> tiles, const ColorE
 // two ends are mapped to, so a stretch leaves no gaps and the total is kept.
 StopsHistogram remapped(const StopsHistogram& histogram, const std::function<double(double)>& stops);
 
-// Where exposure and tone take a tone, in stops: exact for grays, and for the norm of colours
-// before what passes white is fitted or clipped.
-double tonedStops(const ColorEdit& edit, const ToneGains& gains, double stops);
+// Where exposure, tone and the shoulder take a tone, in stops: exact for grays, and near it for
+// the norm of colours, before what passes white is fitted or clipped. `white` is shoulderWhite's.
+double tonedStops(const ColorEdit& edit, const ToneGains& gains, double white, double stops);
 
 // The graph of the first stage's tone: its curve from kGraphLowStops to kGraphHighStops of the
 // input, as stops out at evenly spaced stops in, and the tones before and after it.

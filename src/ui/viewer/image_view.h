@@ -134,6 +134,8 @@ class ImageView : public QQuickItem {
     // and the gain that keeps the brightness; and the airlight.
     Q_PROPERTY(bool colorPreviewUsesHaze READ colorPreviewUsesHaze NOTIFY colorPreviewChanged)
     Q_PROPERTY(QVector4D colorPreviewHaze READ colorPreviewHaze NOTIFY colorPreviewChanged)
+    // What the shoulder brings back to white, in linear light; 1 for none.
+    Q_PROPERTY(double colorPreviewShoulder READ colorPreviewShoulder NOTIFY colorPreviewChanged)
     Q_PROPERTY(QVector4D colorPreviewAirlight READ colorPreviewAirlight NOTIFY colorPreviewChanged)
     // The name of the loaded .cube file, empty without one.
     Q_PROPERTY(QString colorCubeName READ colorCubeName NOTIFY colorPreviewChanged)
@@ -230,6 +232,7 @@ public:
     QVector4D colorPreviewBaseMap() const;
     bool colorPreviewUsesHaze() const;
     QVector4D colorPreviewHaze() const;
+    double colorPreviewShoulder() const;
     QVector4D colorPreviewAirlight() const;
     QString colorCubeName() const;
     ImageView* linkedView() const;

@@ -168,6 +168,7 @@ TEST(Tone, KeepsTheRatioOfTheChannelsThenFitsWhatPassesWhite) {
     p[1] = 30;
     p[2] = 220;
     ColorEdit edit = toneEdit({.whites = 2});
+    edit.shoulder = false;  // which would bring it under white first
     const ImageBuffer fitted = applyColor(image, edit);
     edit.gamutMap = false;
     const ImageBuffer clipped = applyColor(image, edit);

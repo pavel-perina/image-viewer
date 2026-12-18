@@ -973,6 +973,9 @@ TEST(ColorPreview, TheShaderShowsWhatApplyingGives) {
     // Exposure, in the same matrix: alone, darker with a white balance, and brighter with strong
     // colours clipped rather than fitted.
     compare({{QStringLiteral("exposure"), 1.5}});
+    // Far past white, so the shoulder presses half the picture; by Whites alone as well.
+    compare({{QStringLiteral("exposure"), 3.0}, {QStringLiteral("cube"), false}});
+    compare({{QStringLiteral("whites"), 2.0}, {QStringLiteral("highlights"), 1.0}, {QStringLiteral("cube"), false}});
     compare({{QStringLiteral("exposure"), -1.0}, {QStringLiteral("temperature"), 4000}, {QStringLiteral("tint"), 15}});
     compare({{QStringLiteral("exposure"), 0.8}, {QStringLiteral("gamutMap"), false}});
     // The cube at a third of its strength, after the Oklab stages.
@@ -1734,6 +1737,9 @@ TEST(ColorPreview, LoweringExposureBringsBackWhatLiesPastWhiteOnlyOnTheLinearPat
     const auto [linearLeft, linearRight] = stripes();
     EXPECT_GT(linearRight - linearLeft, 20) << "two grays, the brighter on the right";
     EXPECT_LT(linearRight, 250) << "below white";
+    // Applying keeps what floats hold past white, so the preview must not press it.
+    shown.view->previewColors({{QStringLiteral("exposure"), 1.0}});
+    EXPECT_EQ(shown.view->colorPreviewShoulder(), 1);
 }
 
 // Input: an 8-bit picture of colour ramps, shown 1:1, with the linear path allowed. 8-bit
