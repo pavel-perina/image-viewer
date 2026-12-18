@@ -122,4 +122,11 @@ ImageBuffer toDisplay(const ImageBuffer& source, DisplayRange range, const Color
 ImageBuffer toDisplayWide(const ImageBuffer& source, DisplayRange range, const ColorTransform* transform = nullptr,
                           const Backdrop& backdrop = {});
 
+// The same as linear light in Rgba32F, for a preview that adjusts and resamples before it
+// encodes: the display colours decoded by the sRGB curve, which the preview encodes by again.
+// Nothing is clipped, so values past white and outside the display's gamut reach the
+// adjustments, except through a profile of tables, which converts as toDisplayWide does.
+ImageBuffer toPreviewLinear(const ImageBuffer& source, DisplayRange range, const ColorTransform* transform = nullptr,
+                            const Backdrop& backdrop = {});
+
 }  // namespace iv

@@ -65,11 +65,12 @@ Item {
             // Always there rather than loaded, as its source would keep the picture hidden until the
             // garbage collector came for it. Sharp resampling draws its own, before the kernel,
             // and dithers at the end. Images with more than 8 bits pass through it to be dithered
-            // when nothing is adjusted.
+            // when nothing is adjusted, and linear tiles to be encoded.
             ColorPreviewEffect {
                 objectName: "colorPreview"
                 anchors.fill: content
-                visible: (surface.colorPreviewShown || (imageView.highPrecision && GraphicsInfo.api !== GraphicsInfo.Software))
+                visible: (surface.colorPreviewShown || imageView.linearTiles
+                          || (imageView.highPrecision && GraphicsInfo.api !== GraphicsInfo.Software))
                          && !imageView.resampleActive
                 adjusting: surface.colorPreviewShown
                 view: imageView

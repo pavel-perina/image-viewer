@@ -96,12 +96,24 @@ QImage halfFloatImage(const ImageBuffer& pixels) {
     return result;
 }
 
-// The pixels of a tile's texture. Half floats where the image has more than 8 bits, so that the
-// colour preview and sharp resampling work on all of them; 8 bits for the software renderer,
-// which shows no more, and for 8-bit images.
-QImage tileImage(const ImageBuffer& tile, DisplayRange range, const ColorTransform* color, bool wide, const Backdrop& backdrop) {
-    if (!wide) {
+// How tiles are kept on the graphics card.
+enum class TileFormat {
+    Eight,   // 8 bits in display encoding, for the software renderer, which shows no more
+    Wide,    // half floats in display encoding where the image has more than 8 bits, 8 bits otherwise
+    Linear,  // half floats in linear light, unclipped, for shaders that encode at the end
+};
+
+// The pixels of a tile's texture, in the format asked for: Wide so that the colour preview and
+// sharp resampling work on all of the bits, Linear so that they also see past white.
+QImage tileImage(const ImageBuffer& tile, DisplayRange range, const ColorTransform* color, TileFormat format, const Backdrop& backdrop) {
+    if (format == TileFormat::Eight) {
         return toQImage(toDisplay(tile, range, color, backdrop));
+    }
+    if (format == TileFormat::Linear) {
+        const ImageBuffer linear = toPreviewLinear(tile, range, color, backdrop);
+        const QImage pixels(reinterpret_cast<const uchar*>(linear.data()), linear.width(), linear.height(),
+                            static_cast<qsizetype>(linear.stride()), QImage::Format_RGBA32FPx4);
+        return pixels.convertToFormat(QImage::Format_RGBA16FPx4);  // a copy, so linear may go
     }
     const ImageBuffer shown = toDisplayWide(tile, range, color, backdrop);
     if (shown.format() != PixelFormat::Rgba16) {
@@ -259,6 +271,9 @@ struct ImageView::Impl {
     bool autoContrast = false;
     bool keepAutoContrast = false;  // a setting, not of the document
     bool wideTiles = false;  // half-float textures, as tileImage makes them
+    bool linearPreview = qEnvironmentVariableIntValue("IV_LINEAR_PREVIEW") != 0;  // a setting, not of the document
+    bool linearTiles = false;
+    TileFormat tileFormat() const { return linearTiles ? TileFormat::Linear : wideTiles ? TileFormat::Wide : TileFormat::Eight; }
     DisplayRange autoDisplayRange;
     DisplayRange displayRange;
     std::shared_ptr<const ColorTransform> colorTransform;
@@ -691,13 +706,13 @@ struct ImageView::Impl {
     void requestTile(const TileKey& key) {
         const std::uint64_t doc = document;
         const auto id = queue.submit(group, kTilePriority,
-                                     [this, source = source, key, doc, page = page, range = displayRange, color = colorTransform, wide = wideTiles,
+                                     [this, source = source, key, doc, page = page, range = displayRange, color = colorTransform, format = tileFormat(),
                                       under = backdropFor(key)](std::stop_token stop) {
             const Result<ImageBuffer> read = source->readTile({page, key.level, key.col, key.row}, stop);
             Result<QImage> tile = std::unexpected(read ? std::string() : read.error());
             if (read) {
                 try {
-                    tile = tileImage(*read, range, color.get(), wide, under);
+                    tile = tileImage(*read, range, color.get(), format, under);
                 } catch (const std::bad_alloc&) {
                     tile = std::unexpected("not enough memory for tile");
                 }
@@ -987,13 +1002,15 @@ struct ImageView::Impl {
         colorTransform = displayTransform(subimage(), ColorSettings::target());
         const QQuickWindow* window = q->window();
         wideTiles = !window || window->rendererInterface()->graphicsApi() != QSGRendererInterface::Software;
+        // A profile of tables would clip, so its pictures keep the encoded path (adjustments-draft.md).
+        linearTiles = wideTiles && linearPreview && (!colorTransform || colorTransform->appliesToFloats());
         inFlight.clear();
         uploaded.clear();
         failed.clear();
         pendingUpload.clear();
         rough.clear();
         for (const auto& [key, tile] : preview) {
-            pendingUpload.emplace(key, tileImage(tile, displayRange, colorTransform.get(), wideTiles, backdropFor(key)));
+            pendingUpload.emplace(key, tileImage(tile, displayRange, colorTransform.get(), tileFormat(), backdropFor(key)));
             if (previewIsRough) {
                 rough.insert(key);
             }
@@ -1240,6 +1257,21 @@ bool ImageView::highPrecision() const {
     const PixelFormat format = m_impl->subimage().format;
     return format != PixelFormat::Bgrx8 && format != PixelFormat::Gray8;
 }
+
+bool ImageView::linearPreview() const { return m_impl->linearPreview; }
+
+void ImageView::setLinearPreview(bool linear) {
+    if (linear == m_impl->linearPreview) {
+        return;
+    }
+    m_impl->linearPreview = linear;
+    emit linearPreviewChanged();
+    if (m_impl->source) {
+        m_impl->redisplay();
+    }
+}
+
+bool ImageView::linearTiles() const { return m_impl->source && m_impl->linearTiles; }
 
 bool ImageView::autoContrast() const { return m_impl->autoContrast; }
 void ImageView::setAutoContrast(bool enabled) { m_impl->setAutoContrast(enabled); }

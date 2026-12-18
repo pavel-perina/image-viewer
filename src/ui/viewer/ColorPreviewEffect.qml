@@ -42,6 +42,10 @@ ShaderEffect {
     property real brightestNorm: view.colorPreviewBrightestNorm ? 1 : 0
     property real adjust: adjusting ? 1 : 0
     property real ditherStep: ViewSettings.ditherStep
+    // Linear tiles come in unclipped; linear light goes out when the kernel encodes after this.
+    property real linearInput: view.linearTiles ? 1 : 0
+    property bool linearOut: false
+    property real linearOutput: linearOut && view.linearTiles ? 1 : 0
 
     ColorLutTexture {
         id: lutTexture

@@ -450,3 +450,114 @@ TEST(ColorThumbnails, SixteenBitTiffWithAProfile) {
     ASSERT_TRUE(thumbnail.has_value());
     expectNear(shownAt(*thumbnail, 10, 10), adobeInSrgb(60 / 255.0, 200 / 255.0, 90 / 255.0), 2);
 }
+
+// The preview in linear light (adjustments-draft.md, build order 1): the worker hands the
+// shader linear display RGB without clipping, so that adjustments see what lies past white and
+// outside the display's gamut. The published formulas are the truth, as above.
+
+namespace {
+
+// Past white by the formula, past black by the straight part: Little CMS encodes so.
+double srgbDecodeExtended(double c) {
+    return c <= 0.04045 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4);
+}
+
+ImageBuffer onePixel16(std::uint16_t r, std::uint16_t g, std::uint16_t b) {
+    const ImageBuffer image = ImageBuffer::create({1, 1}, PixelFormat::Rgba16);
+    auto* p = reinterpret_cast<std::uint16_t*>(image.row(0));
+    p[0] = r;
+    p[1] = g;
+    p[2] = b;
+    p[3] = 65535;
+    return image;
+}
+
+ImageBuffer onePixelFloat(float r, float g, float b, float a = 1) {
+    const ImageBuffer image = ImageBuffer::create({1, 1}, PixelFormat::Rgba32F);
+    auto* p = reinterpret_cast<float*>(image.row(0));
+    p[0] = r;
+    p[1] = g;
+    p[2] = b;
+    p[3] = a;
+    return image.withAlpha(a < 1);
+}
+
+std::array<double, 4> linearAt(const ImageBuffer& image) {
+    EXPECT_EQ(image.format(), PixelFormat::Rgba32F);
+    const auto* p = reinterpret_cast<const float*>(image.row(0));
+    return {p[0], p[1], p[2], p[3]};
+}
+
+}  // namespace
+
+// Pure Adobe green lies outside sRGB: the 8- and 16-bit paths clip it to sRGB green, the linear
+// one keeps the negative red and blue that say how far outside it lies.
+TEST(Color, TheLinearPreviewKeepsColoursOutsideTheDisplaysGamut) {
+    const auto transform = displayTransform(rgbImage(adobeRgbProfile(), PixelFormat::Rgba16), {});
+    ASSERT_NE(transform, nullptr);
+    EXPECT_TRUE(transform->appliesToFloats());
+    const auto shown = linearAt(toPreviewLinear(onePixel16(0, 65535, 0), fullRange(PixelFormat::Rgba16), transform.get()));
+    EXPECT_NEAR(shown[0], -0.3983557, 0.005);
+    EXPECT_NEAR(shown[1], 1.0, 0.005);
+    EXPECT_NEAR(shown[2], -0.0429290, 0.005);
+    EXPECT_EQ(shown[3], 1.0);
+}
+
+// Inside the gamut the linear path is the wide path decoded: encoding it again gives the same
+// 16-bit values, so a neutral preview looks as it did. Within 16 of 65535, a sixteenth of an
+// 8-bit step, as Little CMS interpolates its curves for 16 bits and computes them for floats.
+TEST(Color, TheLinearPreviewIsTheWidePathDecodedInsideTheGamut) {
+    const auto transform = displayTransform(rgbImage(adobeRgbProfile(), PixelFormat::Rgba16), {});
+    ASSERT_NE(transform, nullptr);
+    for (const auto& [r, g, b] : std::vector<std::array<std::uint16_t, 3>>{{32768, 32768, 32768}, {15420, 51400, 23130}, {51400, 38550, 25700}}) {
+        const ImageBuffer image = onePixel16(r, g, b);
+        const auto linear = linearAt(toPreviewLinear(image, fullRange(PixelFormat::Rgba16), transform.get()));
+        const ImageBuffer shown = toDisplayWide(image, fullRange(PixelFormat::Rgba16), transform.get());
+        const auto* wide = reinterpret_cast<const std::uint16_t*>(shown.row(0));
+        for (std::size_t c = 0; c < 3; ++c) {
+            EXPECT_NEAR(srgbEncode(linear[c]) * 65535, wide[c], 16) << "channel " << c;
+        }
+    }
+}
+
+// Floats past 1 stay past white, decoded by the sRGB curve continued beyond it; stretched
+// floats are data and only stretched, as on the other paths.
+TEST(Color, TheLinearPreviewKeepsFloatsPastWhite) {
+    const auto bright = linearAt(toPreviewLinear(onePixelFloat(2, 1, 0.5f), fullRange(PixelFormat::Rgba32F)));
+    EXPECT_NEAR(bright[0], srgbDecodeExtended(2.0), 1e-4);
+    EXPECT_NEAR(bright[1], 1.0, 1e-6);
+    EXPECT_NEAR(bright[2], srgbDecodeExtended(0.5), 1e-6);
+    const auto stretched = linearAt(toPreviewLinear(onePixelFloat(2, 4, 6), {0, 4}));
+    EXPECT_NEAR(stretched[0], srgbDecodeExtended(0.5), 1e-6);
+    EXPECT_NEAR(stretched[2], srgbDecodeExtended(1.5), 1e-4);
+}
+
+// Transparency is put on the backdrop in display encoding, as the other paths do, and only then
+// decoded, so the squares look the same whichever path draws them.
+TEST(Color, TheLinearPreviewPutsTransparencyOnTheBackdropAsBefore) {
+    Backdrop backdrop;
+    backdrop.first = backdrop.second = {100, 100, 100, 255};
+    const auto shown = linearAt(toPreviewLinear(onePixelFloat(1, 0, 0, 0.25f), fullRange(PixelFormat::Rgba32F), nullptr, backdrop));
+    EXPECT_NEAR(shown[0], srgbDecodeExtended(0.25 + 0.75 * 100 / 255.0), 1e-5);
+    EXPECT_NEAR(shown[1], srgbDecodeExtended(0.75 * 100 / 255.0), 1e-5);
+    EXPECT_EQ(shown[3], 1.0);
+}
+
+// A profile that Little CMS cannot extend past its ends (here a gray one) keeps the clipped
+// conversion of the wide path, only decoded.
+TEST(Color, TheLinearPreviewFallsBackToTheWidePathForOtherProfiles) {
+    SubimageInfo gray;
+    gray.format = PixelFormat::Gray8;
+    gray.stored.colorModel = "Gray";
+    gray.iccProfile = grayProfile(1.0);
+    const auto transform = displayTransform(gray, {});
+    ASSERT_NE(transform, nullptr);
+    EXPECT_FALSE(transform->appliesToFloats());
+    const ImageBuffer image = ImageBuffer::create({1, 1}, PixelFormat::Gray8);
+    *reinterpret_cast<std::uint8_t*>(image.row(0)) = 64;
+    const auto shown = linearAt(toPreviewLinear(image, fullRange(PixelFormat::Gray8), transform.get()));
+    const auto expected = shownAt(toDisplay(image, fullRange(PixelFormat::Gray8), transform.get()), 0, 0);
+    for (std::size_t c = 0; c < 3; ++c) {
+        EXPECT_NEAR(shown[c], srgbDecodeExtended(expected[c] / 255.0), 1e-6);
+    }
+}

@@ -46,6 +46,7 @@ ShaderEffect {
         sourceItem: vertical.view
         textureSize: vertical.composite
         ditherStep: 0  // the kernel follows
+        linearOut: true  // and encodes
     }
 
     ShaderEffect {
@@ -69,6 +70,7 @@ ShaderEffect {
         property real phase: vertical.phasePoint.x
         property real spacing: vertical.spacing
         property real sharpenOnly: vertical.sharpenOnly
+        property real linearInput: vertical.view.linearTiles ? 1 : 0
         property real boundLow: vertical.bounds.x
         property real boundHigh: vertical.bounds.x + vertical.bounds.width
     }

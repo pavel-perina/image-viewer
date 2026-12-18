@@ -1,6 +1,6 @@
 #version 440
 // First pass of Magic Kernel Sharp 2013, or of its sharpening step alone: the tiles, in display encoding at one texel per pixel
-// of the level, become linear light at the view's width. Later than this nothing is encoded,
+// of the level, or linear already, become linear light at the view's width. Later than this nothing is encoded,
 // and the result can be negative, so it needs a float target.
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
@@ -16,6 +16,7 @@ layout(std140, binding = 0) uniform buf {
     float boundLow;   // the first texel of the image in the source
     float boundHigh;  // the texel after its last
     float sharpenOnly; // 1 at exactly a soft level's scale
+    float linearInput; // 1 when the tiles, or the colour preview before this, are linear already
 };
 layout(binding = 1) uniform sampler2D source;
 
@@ -96,7 +97,8 @@ void main() {
         // The edge pixel continues outwards, as nothing lies beyond the image.
         const float texel = clamp(float(i), boundLow, boundHigh - 1.0);
         // With an explicit level, as Direct3D cannot compile texture() in a loop of this length.
-        sum += w * toLinear(textureLod(source, vec2((texel + 0.5) / texSize, qt_TexCoord0.y), 0.0).rgb);
+        const vec3 read = textureLod(source, vec2((texel + 0.5) / texSize, qt_TexCoord0.y), 0.0).rgb;
+        sum += w * (linearInput > 0.5 ? read : toLinear(read));
         weights += w;
     }
     fragColor = vec4(sum / weights, 1.0);

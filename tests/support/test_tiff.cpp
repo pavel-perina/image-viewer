@@ -54,6 +54,9 @@ void writeBlock(TIFF* tiff, const TiffImage& image, int x0, int y0, int width, i
                 if (image.wide16 && image.bits == 16) {
                     const std::uint16_t v = inside ? image.wide16(x0 + x, y0 + y, oneSample ? sample : s) : 0;
                     std::memcpy(bytes.data() + (base + s) * 2, &v, sizeof(v));
+                } else if (image.float32 && image.bits == 32 && image.sampleFormat == SAMPLEFORMAT_IEEEFP) {
+                    const float v = inside ? image.float32(x0 + x, y0 + y, oneSample ? sample : s) : 0.0F;
+                    std::memcpy(bytes.data() + (base + s) * 4, &v, sizeof(v));
                 } else {
                     const int which = oneSample ? sample : s;
                     const bool extra = image.alpha && which == image.samples - 1;

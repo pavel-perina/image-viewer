@@ -42,6 +42,13 @@ class ImageView : public QQuickItem {
     Q_PROPERTY(bool contrastAdjustable READ contrastAdjustable NOTIFY pageChanged)
     // Drawn from half floats, with more than 8 bits that the output should dither.
     Q_PROPERTY(bool highPrecision READ highPrecision NOTIFY pageChanged)
+    // Asks for tiles in linear light, unclipped, for the colour preview and sharp resampling to
+    // encode once at the end (adjustments-draft.md, build order 1). Off unless asked for, by this
+    // or by IV_LINEAR_PREVIEW=1 for comparing by eye.
+    Q_PROPERTY(bool linearPreview READ linearPreview WRITE setLinearPreview NOTIFY linearPreviewChanged)
+    // Whether the tiles shown are linear: as asked, where shaders draw them and the picture's
+    // profile, if any, continues past its ends.
+    Q_PROPERTY(bool linearTiles READ linearTiles NOTIFY pageChanged)
     Q_PROPERTY(bool autoContrast READ autoContrast WRITE setAutoContrast NOTIFY pageChanged)
     // Auto Contrast for every image that can have it, rather than by its kind; turning it on
     // turns it on for the image shown too.
@@ -141,6 +148,9 @@ public:
     int pageCount() const;
     bool contrastAdjustable() const;  // whether the image has more than 8 bits to map
     bool highPrecision() const;
+    bool linearPreview() const;
+    void setLinearPreview(bool linear);
+    bool linearTiles() const;
     bool autoContrast() const;
     void setAutoContrast(bool enabled);
     bool keepAutoContrast() const;
@@ -308,6 +318,7 @@ signals:
     void statusChanged();
     void zoomChanged();
     void pageChanged();
+    void linearPreviewChanged();
     void detailsChanged();
     void histogramChanged();
     void toneGraphChanged();

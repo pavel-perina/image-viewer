@@ -1035,17 +1035,26 @@ double alphaOf(const ImageBuffer& source, int x, int y) {
 }
 
 // The opaque display pixels of a picture with alpha, put on the backdrop: a new buffer, as the
-// display pixels may be the source's own. Bgrx8 or Rgba16, as the display conversion gave.
+// display pixels may be the source's own. Bgrx8, Rgba16 or Rgba32F, as the display conversion gave.
 ImageBuffer onBackdrop(const ImageBuffer& display, const ImageBuffer& source, const Backdrop& backdrop) {
     const ImageBuffer target = ImageBuffer::create(display.size(), display.format());
     const bool wide = display.format() == PixelFormat::Rgba16;
+    const bool floating = display.format() == PixelFormat::Rgba32F;
     const int size = std::max(backdrop.size, 1);
     for (int y = 0; y < display.height(); ++y) {
         const int row = (y + backdrop.y) / size;
         for (int x = 0; x < display.width(); ++x) {
             const Rgba8& under = ((x + backdrop.x) / size + row) % 2 == 0 ? backdrop.first : backdrop.second;
             const double a = alphaOf(source, x, y);
-            if (wide) {
+            if (floating) {
+                const auto* in = reinterpret_cast<const float*>(display.row(y)) + x * 4;
+                auto* out = reinterpret_cast<float*>(target.row(y)) + x * 4;
+                const std::array<double, 3> back{under.r / 255.0, under.g / 255.0, under.b / 255.0};
+                for (int c = 0; c < 3; ++c) {
+                    out[c] = static_cast<float>(in[c] * a + back[static_cast<std::size_t>(c)] * (1 - a));
+                }
+                out[3] = 1;
+            } else if (wide) {
                 const auto* in = reinterpret_cast<const std::uint16_t*>(display.row(y)) + x * 4;
                 auto* out = reinterpret_cast<std::uint16_t*>(target.row(y)) + x * 4;
                 const std::array<double, 3> back{under.r * 257.0, under.g * 257.0, under.b * 257.0};
@@ -1196,6 +1205,116 @@ ImageBuffer toDisplayWide(const ImageBuffer& source, DisplayRange range, const C
     // As in toDisplay: stretched floats are data rather than colours.
     const bool stretchedFloat = (format == PixelFormat::Gray32F || format == PixelFormat::Rgba32F) && range != fullRange(format);
     return transform && !stretchedFloat ? transform->applyWide(target) : target;
+}
+
+namespace {
+
+// A sample of any format as a fraction of the display range, unclipped. NaN is black.
+float stretched(double value, double low, double scale) {
+    const double mapped = (value - low) * scale;
+    return std::isnan(mapped) ? 0.0f : static_cast<float>(mapped);
+}
+
+// The sRGB curve continued past white by its own formula and past black by its straight
+// part, as Little CMS continues it when it encodes and the preview shader when it encodes
+// again, so that nothing outside the range is lost and a neutral preview is unchanged.
+float decodeExtended(float c) {
+    return static_cast<float>(c < 0 ? c / 12.92 : srgbDecode(c));
+}
+
+// The colours of an opaque picture in its own encoding, stretched by the range, as Rgba32F.
+ImageBuffer encodedFloats(const ImageBuffer& source, DisplayRange range) {
+    const PixelFormat format = source.format();
+    const ImageBuffer target = ImageBuffer::create(source.size(), PixelFormat::Rgba32F);
+    const double scale = 1.0 / std::max(range.high - range.low, 1e-30);
+    const int width = source.width();
+    for (int y = 0; y < source.height(); ++y) {
+        const std::byte* row = source.row(y);
+        auto* out = reinterpret_cast<float*>(target.row(y));
+        for (int x = 0; x < width; ++x, out += 4) {
+            std::array<double, 3> rgb{};
+            switch (format) {
+            case PixelFormat::Bgrx8: {
+                const auto* p = reinterpret_cast<const std::uint8_t*>(row) + 4 * x;
+                rgb = {double(p[2]), double(p[1]), double(p[0])};
+                break;
+            }
+            case PixelFormat::Gray8:   rgb.fill(double(reinterpret_cast<const std::uint8_t*>(row)[x])); break;
+            case PixelFormat::Gray16:  rgb.fill(double(reinterpret_cast<const std::uint16_t*>(row)[x])); break;
+            case PixelFormat::Gray32F: rgb.fill(double(reinterpret_cast<const float*>(row)[x])); break;
+            case PixelFormat::Rgba16: {
+                const auto* p = reinterpret_cast<const std::uint16_t*>(row) + 4 * x;
+                rgb = {double(p[0]), double(p[1]), double(p[2])};
+                break;
+            }
+            case PixelFormat::Rgba32F: {
+                const auto* p = reinterpret_cast<const float*>(row) + 4 * x;
+                rgb = {double(p[0]), double(p[1]), double(p[2])};
+                break;
+            }
+            }
+            for (std::size_t c = 0; c < 3; ++c) {
+                out[c] = stretched(rgb[c], range.low, scale);
+            }
+            out[3] = 1;
+        }
+    }
+    return target;
+}
+
+// Rgba32F, Rgba16 or Bgrx8 in display encoding to linear Rgba32F, in place for floats.
+ImageBuffer decodedFloats(const ImageBuffer& display) {
+    if (display.format() == PixelFormat::Rgba32F) {
+        for (int y = 0; y < display.height(); ++y) {
+            auto* p = reinterpret_cast<float*>(display.row(y));
+            for (int x = 0; x < display.width(); ++x, p += 4) {
+                for (int c = 0; c < 3; ++c) {
+                    p[c] = decodeExtended(p[c]);
+                }
+            }
+        }
+        return display;
+    }
+    const bool wide = display.format() == PixelFormat::Rgba16;
+    const ImageBuffer target = ImageBuffer::create(display.size(), PixelFormat::Rgba32F);
+    for (int y = 0; y < display.height(); ++y) {
+        auto* out = reinterpret_cast<float*>(target.row(y));
+        for (int x = 0; x < display.width(); ++x, out += 4) {
+            if (wide) {
+                const auto* p = reinterpret_cast<const std::uint16_t*>(display.row(y)) + 4 * x;
+                for (int c = 0; c < 3; ++c) {
+                    out[c] = decodeExtended(p[c] / 65535.0f);
+                }
+            } else {
+                const auto* p = reinterpret_cast<const std::uint8_t*>(display.row(y)) + 4 * x;
+                out[0] = decodeExtended(p[2] / 255.0f);
+                out[1] = decodeExtended(p[1] / 255.0f);
+                out[2] = decodeExtended(p[0] / 255.0f);
+            }
+            out[3] = 1;
+        }
+    }
+    return target;
+}
+
+}  // namespace
+
+ImageBuffer toPreviewLinear(const ImageBuffer& source, DisplayRange range, const ColorTransform* transform, const Backdrop& backdrop) {
+    const PixelFormat format = source.format();
+    const bool stretchedFloat = (format == PixelFormat::Gray32F || format == PixelFormat::Rgba32F) && range != fullRange(format);
+    const ColorTransform* const used = stretchedFloat ? nullptr : transform;
+    if (used && !used->appliesToFloats()) {
+        // A profile of tables: today's conversion, clipped, only decoded.
+        return decodedFloats(toDisplayWide(source, range, used, backdrop));
+    }
+    ImageBuffer shown = encodedFloats(source, range);
+    if (used) {
+        shown = used->applyFloat(shown);
+    }
+    if (source.hasAlpha()) {
+        shown = onBackdrop(shown, source, backdrop);
+    }
+    return decodedFloats(shown);
 }
 
 ImageBuffer applyOrientation(const ImageBuffer& source, Orientation orientation, const std::stop_token& stop) {

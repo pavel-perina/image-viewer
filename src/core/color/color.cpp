@@ -164,7 +164,12 @@ std::shared_ptr<const ColorTransform> buildTransform(const IccBytes& sourceBytes
             return nullptr;
         }
     }
-    return std::make_shared<const ColorTransform>(eightBit, direct, wide, format);
+    // Little CMS leaves floats unbounded between matrix-shaper profiles, and only there.
+    void* floating = nullptr;
+    if (!gray && cmsIsMatrixShaper(source.get()) && cmsIsMatrixShaper(display.get())) {
+        floating = makeTransform(source.get(), TYPE_RGBA_FLT, display.get(), TYPE_RGBA_FLT);
+    }
+    return std::make_shared<const ColorTransform>(eightBit, direct, wide, floating, format);
 }
 
 struct CacheEntry {
@@ -369,8 +374,8 @@ std::string displayProfileProblem(std::span<const std::uint8_t> bytes) {
     return {};
 }
 
-ColorTransform::ColorTransform(void* eightBit, void* direct, void* wide, PixelFormat format)
-    : m_eightBit(eightBit), m_direct(direct), m_wide(wide), m_format(format) {}
+ColorTransform::ColorTransform(void* eightBit, void* direct, void* wide, void* floating, PixelFormat format)
+    : m_eightBit(eightBit), m_direct(direct), m_wide(wide), m_floating(floating), m_format(format) {}
 
 ColorTransform::~ColorTransform() {
     if (m_eightBit) {
@@ -381,6 +386,9 @@ ColorTransform::~ColorTransform() {
     }
     if (m_wide) {
         cmsDeleteTransform(m_wide);
+    }
+    if (m_floating) {
+        cmsDeleteTransform(m_floating);
     }
 }
 
@@ -407,6 +415,19 @@ ImageBuffer ColorTransform::applyWide(const ImageBuffer& source) const {
     for (int y = 0; y < source.height(); ++y) {
         std::memset(target.row(y), 0xFF, width * 8);  // lcms leaves alpha alone
         cmsDoTransform(m_wide, source.row(y), target.row(y), static_cast<cmsUInt32Number>(width));
+    }
+    return target;
+}
+
+ImageBuffer ColorTransform::applyFloat(const ImageBuffer& source) const {
+    if (!m_floating || source.format() != PixelFormat::Rgba32F) {
+        return source;
+    }
+    const ImageBuffer target = ImageBuffer::create(source.size(), PixelFormat::Rgba32F);
+    const auto width = static_cast<std::size_t>(source.width());
+    for (int y = 0; y < source.height(); ++y) {
+        std::fill_n(reinterpret_cast<float*>(target.row(y)), width * 4, 1.0f);  // lcms leaves alpha alone
+        cmsDoTransform(m_floating, source.row(y), target.row(y), static_cast<cmsUInt32Number>(width));
     }
     return target;
 }

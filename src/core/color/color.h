@@ -69,7 +69,7 @@ struct ColorTarget {
 // Converts the pixels of a subimage for a display. Safe to use from several threads.
 class ColorTransform {
 public:
-    ColorTransform(void* eightBit, void* direct, void* wide, PixelFormat format);
+    ColorTransform(void* eightBit, void* direct, void* wide, void* floating, PixelFormat format);
     ~ColorTransform();
     ColorTransform(const ColorTransform&) = delete;
     ColorTransform& operator=(const ColorTransform&) = delete;
@@ -80,11 +80,18 @@ public:
     // Takes Rgba16 with the colours in the subimage's encoding, as toDisplayWide makes it, and
     // returns Rgba16 for the display. The same buffer back for 8-bit subimages, which have none.
     ImageBuffer applyWide(const ImageBuffer& source) const;
+    // Whether applyFloat can convert: only from one RGB matrix-shaper profile to another, whose
+    // curves and matrices continue past black and white. A profile of tables may clip.
+    bool appliesToFloats() const { return m_floating != nullptr; }
+    // Takes Rgba32F with the colours in the subimage's encoding, 0 to 1 and beyond, and returns
+    // Rgba32F for the display without clipping. The same buffer back when it cannot.
+    ImageBuffer applyFloat(const ImageBuffer& source) const;
 
 private:
     void* m_eightBit;
     void* m_direct;
     void* m_wide;
+    void* m_floating;
     PixelFormat m_format;
 };
 
