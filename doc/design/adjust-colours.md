@@ -78,7 +78,7 @@ picture is taken as having and correct that to neutral (`core/color/white_balanc
   ACES transform was not taken, as it changes the contrast of the whole picture, which a JPEG
   already has from its camera. It costs some strength of Exposure and Whites in the lights. White
   balance alone does not start it. Float pictures keep what lies past white, so they take none.
-  What still leaves the range is fitted by chroma or clipped.
+  What still leaves the range is fitted by chroma.
 * **Open: what a pixel's tone is read from.** It is the brightest channel now. Luminance takes a
   saturated blue for a shadow, so lifting shadows pushes it out of range and bleaches it; the
   brightest channel never does, but treats saturated colours as lighter than they look. `ToneNorm`
@@ -165,7 +165,12 @@ it came.
   Research and Technology 2017): full at Oklab hue 50 degrees and none 30 away; full to chroma 0.12
   and none from 0.2. It is a box because it also holds back wood, brick and autumn leaves.
 * Colours pushed out of range have their chroma reduced at the same lightness and hue until they fit.
-  Clipping channels, offered for comparison, turns hues and flattens strong colours.
+  This is always on. Clipping channels was a choice, "Fit strong colours by chroma" off, and was taken
+  out: it turns hues and flattens strong colours. Brown autumn trees at +1 EV and 200 % saturation
+  came out red when clipped, as their blue, already near none, was cut off at 0, and golden, the
+  hue they had, when fitted. With the shoulder the choice hardly showed but in strong saturation, so it only
+  asked a question with one good answer. The price: where a colour is already at the edge of the
+  range, Saturation does little more.
 
 ## Colour tables
 

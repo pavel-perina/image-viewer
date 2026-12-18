@@ -422,7 +422,6 @@ struct ImageView::Impl {
         edit.haze = {std::clamp(value("haze", 0), -1.0, 1.0), std::clamp(value("hazeLimit", 2), kHazeLimitLeast, kHazeLimitMost),
                      std::clamp(value("hazeSky", 0.5), 0.0, 1.0)};
         edit.protectSkin = settings.value(QStringLiteral("protectSkin"), true).toBool();
-        edit.gamutMap = settings.value(QStringLiteral("gamutMap"), true).toBool();
         edit.shoulder = !source || (subimage().format != PixelFormat::Rgba32F && subimage().format != PixelFormat::Gray32F);
         // No cube at all when none of it is taken or the picture is gray, rather than a cube
         // marked unused: the preview's lookup image holds the curves after the cube's slices,
@@ -1556,10 +1555,6 @@ bool ImageView::colorPreviewTone() const {
 
 bool ImageView::colorPreviewLightness() const {
     return m_impl->colorPreview && !m_impl->colorPreview->lightness.isIdentity();
-}
-
-bool ImageView::colorPreviewGamutMap() const {
-    return !m_impl->colorPreview || m_impl->colorPreview->gamutMap;
 }
 
 QVector4D ImageView::colorPreviewDomainMin() const {

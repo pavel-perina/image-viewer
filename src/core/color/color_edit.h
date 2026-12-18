@@ -155,10 +155,6 @@ struct ColorEdit {
     double vibrance = 0;
     // Vibrance acts at a third on skin's hues and chromas, whatever the lightness.
     bool protectSkin = true;
-    // Colours the Oklab stages take beyond the range of an integer format lose chroma at the same
-    // lightness and hue until they fit, rather than being clipped channel by channel, which turns
-    // their hue and flattens them. Floats keep what lies beyond the range either way.
-    bool gamutMap = true;
     // What exposure and tone raise past white is pressed under it by a shoulder rather than cut
     // off; see shoulder.h. Off for float pictures, which keep what lies past white.
     bool shoulder = true;
@@ -228,8 +224,10 @@ bool readsToneBase(const ColorEdit& edit);
 // Whether an edit reads the picture's grid: for the base, or for Haze.
 bool readsPictureGrid(const ColorEdit& edit);
 
-// The picture with the edit applied, in the same format, with alpha as it was. Colours that leave the range of an
-// integer format are fitted as gamutMap says, then clipped in linear light. A stop request gives up between rows and returns an empty buffer.
+// The picture with the edit applied, in the same format, with alpha as it was. Colours that leave the
+// range of an integer format lose chroma at the same lightness and hue until they fit, rather than being
+// clipped channel by channel, which turns their hue; floats keep what lies beyond the range. A stop request
+// gives up between rows and returns an empty buffer.
 ImageBuffer applyColor(const ImageBuffer& source, const ColorEdit& edit, const std::stop_token& stop = {});
 
 }  // namespace iv

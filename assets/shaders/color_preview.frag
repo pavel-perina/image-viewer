@@ -13,7 +13,6 @@ layout(std140, binding = 0) uniform buf {
     float chroma;        // gain on Oklab a and b
     float useTone;       // 1 to apply the tone curve
     float useLightness;  // 1 to apply the lightness curve
-    float gamutMap;      // 1 to fit colours by chroma rather than clipping them
     vec4 domainMin;      // of the cube, R, G, B
     vec4 domainMax;
     float adjust;        // 0 passes the colours through, to be dithered
@@ -314,11 +313,7 @@ void main() {
         } else if (useZones > 0.5) {
             linear *= toneGain(n + 2, norm);
         }
-        linear = shouldered(linear);
-        if (gamutMap > 0.5) {
-            linear = fitByChroma(linear);
-        }
-        c = encode(clamp(linear, 0.0, 1.0));
+        c = encode(clamp(fitByChroma(shouldered(linear)), 0.0, 1.0));
         encoded = true;
     }
     if (!encoded) {
@@ -337,7 +332,7 @@ void main() {
         if (vibrance != 0.0 && c0 > 1e-7) {
             lab.yz *= vibrantChroma(lab.x, c0, atan(lab.z, lab.y)) / c0;
         }
-        c = encode(clamp(gamutMap > 0.5 ? intoGamut(lab) : fromOklab(lab), 0.0, 1.0));
+        c = encode(clamp(intoGamut(lab), 0.0, 1.0));
     }
     if (n >= 2) {
         c = mix(c, throughCube(c, n), cubeStrength);

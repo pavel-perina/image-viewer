@@ -52,8 +52,6 @@ ToolPanel {
     property real hazeLimit: 2
     property real hazeSky: 50
     property real saturation: 100  // percent
-    // Kept between images, as it is a way of working rather than part of one picture's look.
-    property bool gamutMap: true
     property string message: ""
 
     // Sections switched off keep their values but are left out.
@@ -82,7 +80,7 @@ ToolPanel {
         haze: detailOn ? haze / 100 : 0, hazeLimit: hazeLimit, hazeSky: hazeSky / 100,
         saturation: oklabOn ? saturation / 100 : 1,
         vibrance: oklabOn ? vibrance / 100 : 0, protectSkin: protectSkin,
-        gamutMap: gamutMap, cube: lookOn, cubeStrength: cubeStrength / 100
+        cube: lookOn, cubeStrength: cubeStrength / 100
     })
     readonly property bool changes: (whiteOn && whiteInUse) || (toneOn && toneInUse) || (detailOn && detailInUse)
                                     || (oklabOn && oklabInUse) || (lookOn && lookInUse)
@@ -550,20 +548,6 @@ ToolPanel {
             ToolTip.delay: 600
             ToolTip.text: "Vibrance acts at a third on the hues and dull colours of skin, light or dark. Off "
                           + "for pictures without people, where it would hold back wood, brick and autumn leaves."
-        }
-
-        CheckBox {
-            objectName: "adjustGamutMap"
-            focusPolicy: Qt.NoFocus
-            enabled: !panel.view.grayImage
-            text: "Fit strong colours by chroma"
-            checked: panel.gamutMap
-            onToggled: panel.gamutMap = checked
-            ToolTip.visible: hovered
-            ToolTip.delay: 600
-            ToolTip.text: "Colours pushed beyond what the image can hold, here or by white balance, lose saturation "
-                          + "and keep their lightness. Off, they are clipped per channel, which shifts hue and "
-                          + "flattens detail."
         }
     }
 

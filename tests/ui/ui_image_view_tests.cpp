@@ -962,22 +962,20 @@ TEST(ColorPreview, TheShaderShowsWhatApplyingGives) {
     compare({{QStringLiteral("shadows"), 1.5}, {QStringLiteral("highlights"), -1.0}, {QStringLiteral("blacks"), -0.5}});
     compare({{QStringLiteral("whites"), -1.5}, {QStringLiteral("exposure"), 1.5}, {QStringLiteral("contrast"), -0.6}});
     compare({{QStringLiteral("blacks"), 0.7}, {QStringLiteral("midtones"), -0.6}});
-    // Colours pushed far beyond the range, fitted by chroma and clipped.
+    // Colours pushed far beyond the range, fitted by chroma.
     compare({{QStringLiteral("saturation"), 2.0}, {QStringLiteral("whites"), 1.0}});
-    compare({{QStringLiteral("saturation"), 2.0}, {QStringLiteral("whites"), 1.0}, {QStringLiteral("gamutMap"), false}});
     // White balance first, warm and cool, with a tint, then levels and the cube; then with
-    // the Oklab stages, and with strong colours clipped rather than fitted.
+    // the Oklab stages, and far enough to push colours out of range.
     compare({{QStringLiteral("temperature"), 3200}, {QStringLiteral("tint"), 25}, {QStringLiteral("black"), 0.05}});
     compare({{QStringLiteral("temperature"), 11000}, {QStringLiteral("tint"), -40}, {QStringLiteral("saturation"), 1.4}});
-    compare({{QStringLiteral("temperature"), 2500}, {QStringLiteral("gamutMap"), false}});
-    // Exposure, in the same matrix: alone, darker with a white balance, and brighter with strong
-    // colours clipped rather than fitted.
+    compare({{QStringLiteral("temperature"), 2500}});
+    // Exposure, in the same matrix: alone, darker with a white balance, and a little brighter.
     compare({{QStringLiteral("exposure"), 1.5}});
     // Far past white, so the shoulder presses half the picture; by Whites alone as well.
     compare({{QStringLiteral("exposure"), 3.0}, {QStringLiteral("cube"), false}});
     compare({{QStringLiteral("whites"), 2.0}, {QStringLiteral("highlights"), 1.0}, {QStringLiteral("cube"), false}});
     compare({{QStringLiteral("exposure"), -1.0}, {QStringLiteral("temperature"), 4000}, {QStringLiteral("tint"), 15}});
-    compare({{QStringLiteral("exposure"), 0.8}, {QStringLiteral("gamutMap"), false}});
+    compare({{QStringLiteral("exposure"), 0.8}});
     // The cube at a third of its strength, after the Oklab stages.
     compare({{QStringLiteral("cubeStrength"), 0.35}, {QStringLiteral("saturation"), 1.3}});
     // Vibrance, raised with skin spared and lowered without, after saturation.

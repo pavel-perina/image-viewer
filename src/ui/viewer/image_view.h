@@ -113,7 +113,6 @@ class ImageView : public QQuickItem {
     Q_PROPERTY(bool colorPreviewZones READ colorPreviewZones NOTIFY colorPreviewChanged)
     Q_PROPERTY(bool colorPreviewBrightestNorm READ colorPreviewBrightestNorm NOTIFY colorPreviewChanged)
     Q_PROPERTY(bool colorPreviewLightness READ colorPreviewLightness NOTIFY colorPreviewChanged)
-    Q_PROPERTY(bool colorPreviewGamutMap READ colorPreviewGamutMap NOTIFY colorPreviewChanged)
     Q_PROPERTY(QVector4D colorPreviewDomainMin READ colorPreviewDomainMin NOTIFY colorPreviewChanged)
     Q_PROPERTY(QVector4D colorPreviewDomainMax READ colorPreviewDomainMax NOTIFY colorPreviewChanged)
     // White balance in the preview: the matrix on linear RGB as the shader sees it, the screen's
@@ -219,7 +218,6 @@ public:
     bool colorPreviewZones() const;
     bool colorPreviewBrightestNorm() const;
     bool colorPreviewLightness() const;
-    bool colorPreviewGamutMap() const;
     QVector4D colorPreviewDomainMin() const;
     QVector4D colorPreviewDomainMax() const;
     bool colorPreviewWhite() const;
@@ -289,8 +287,7 @@ public:
     // may take up: black and white, from
     // 0 to 1 of the samples as stored, gamma above 1 lightening their midtones, and outBlack and
     // outWhite, the range they map to. In Oklab, keeping colours: saturation scaling chroma, 1
-    // leaving it; gamutMap, true unless given, fits colours beyond the range by
-    // chroma instead of clipping them. A loaded cube comes last, unless cube is false. previewColors shows them by the shader until
+    // leaving it. A loaded cube comes last, unless cube is false. previewColors shows them by the shader until
     // endColorPreview or another picture is shown; adjustColors applies them, and the preview
     // stays until the result replaces it.
     Q_INVOKABLE void previewColors(const QVariantMap& settings);

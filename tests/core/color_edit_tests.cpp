@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -8,6 +9,7 @@
 
 #include <gtest/gtest.h>
 
+#include "core/color/color.h"
 #include "core/color/color_edit.h"
 #include "core/color/oklab.h"
 
@@ -334,36 +336,43 @@ double oklabHue(const std::uint8_t* bgrx) {
 
 }  // namespace
 
+// Why: clipping channels turned brown autumn trees red when saturation was raised. Input: a
+// saturated sky blue and a barley yellow at twice the chroma, a gray, and a muted tan. The truth:
+// the hues before, kept where clipping the same colours, worked out here, turns them further; the
+// gray as it was; and the tan, which stays in range, as the plain Oklab sum gives it.
 TEST(ColorEdit, StrongColoursKeepTheirHueWhenFittedByChroma) {
-    // A saturated sky blue and a barley yellow, at twice the chroma.
     const ImageBuffer image = ImageBuffer::create({3, 1}, PixelFormat::Bgrx8);
     const std::uint8_t bgrx[] = {230, 140, 40, 0, 40, 200, 230, 0, 128, 128, 128, 0};
     std::memcpy(image.row(0), bgrx, sizeof(bgrx));
     ColorEdit edit;
     edit.chroma = 2;
     const ImageBuffer fitted = applyColor(image, edit);
-    edit.gamutMap = false;
-    const ImageBuffer clipped = applyColor(image, edit);
+    // Chroma scaled and the channels cut off at the ends of the range.
+    const auto clipped = [](const std::uint8_t* from, double chroma) {
+        const Oklab lab = linearToOklab(srgbDecode(from[2] / 255.0), srgbDecode(from[1] / 255.0), srgbDecode(from[0] / 255.0));
+        const LinearRgb rgb = oklabToLinear({lab.L, lab.a * chroma, lab.b * chroma});
+        const auto level = [](double v) { return static_cast<std::uint8_t>(std::lround(srgbEncode(std::clamp(v, 0.0, 1.0)) * 255)); };
+        return std::array<std::uint8_t, 3>{level(rgb.b), level(rgb.g), level(rgb.r)};
+    };
     const auto* f = reinterpret_cast<const std::uint8_t*>(fitted.row(0));
-    const auto* c = reinterpret_cast<const std::uint8_t*>(clipped.row(0));
     for (int i = 0; i < 2; ++i) {
         const double before = oklabHue(bgrx + i * 4);
         const double fittedTurn = std::abs(std::remainder(oklabHue(f + i * 4) - before, 2 * std::numbers::pi));
-        const double clippedTurn = std::abs(std::remainder(oklabHue(c + i * 4) - before, 2 * std::numbers::pi));
+        const double clippedTurn = std::abs(std::remainder(oklabHue(clipped(bgrx + i * 4, 2).data()) - before, 2 * std::numbers::pi));
         EXPECT_LT(fittedTurn, 0.03) << "pixel " << i;
         EXPECT_GT(clippedTurn, fittedTurn) << "pixel " << i;
     }
     EXPECT_EQ(f[8], 128) << "gray is untouched";
 
-    // Colours that stay inside are the same either way.
     const ImageBuffer muted = ImageBuffer::create({1, 1}, PixelFormat::Bgrx8);
     const std::uint8_t tan[] = {100, 120, 150, 0};
     std::memcpy(muted.row(0), tan, 4);
     edit.chroma = 1.2;
-    edit.gamutMap = false;
     const ImageBuffer mild = applyColor(muted, edit);
-    edit.gamutMap = true;
-    const ImageBuffer mildFitted = applyColor(muted, edit);
-    EXPECT_NE(std::memcmp(mild.row(0), tan, 3), 0) << "the edit did something";
-    EXPECT_EQ(std::memcmp(mild.row(0), mildFitted.row(0), 4), 0);
+    const auto* m = reinterpret_cast<const std::uint8_t*>(mild.row(0));
+    EXPECT_NE(std::memcmp(m, tan, 3), 0) << "the edit did something";
+    const auto plain = clipped(tan, 1.2);
+    for (std::size_t i = 0; i < 3; ++i) {
+        EXPECT_NEAR(m[i], plain[i], 1) << "channel " << i;
+    }
 }
