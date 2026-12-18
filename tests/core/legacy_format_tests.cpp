@@ -809,6 +809,25 @@ TEST(Tga, OnlyFilesNamedSoWithAPlausibleHeader) {
     EXPECT_TRUE(openImageSource(write("UPPER.TGA", encodeTga({}))));
 }
 
+// Why: a damaged TGA of a few bytes claimed gigabytes, which were taken at opening, and the system
+// killed the program. Input: small files whose headers claim 8192 x 8192, the largest texture
+// usual, and one row more. The truth: the first opens, the second is refused as too large.
+TEST(Tga, ClaimsPastTheLimitAreRefused) {
+    Bytes bytes = encodeTga({});
+    const auto claim = [&](int width, int height) {
+        bytes[12] = static_cast<std::uint8_t>(width & 0xFF);
+        bytes[13] = static_cast<std::uint8_t>(width >> 8);
+        bytes[14] = static_cast<std::uint8_t>(height & 0xFF);
+        bytes[15] = static_cast<std::uint8_t>(height >> 8);
+    };
+    claim(8192, 8192);
+    EXPECT_TRUE(openImageSource(write("largest.tga", bytes)));
+    claim(8192, 8193);
+    const auto refused = openImageSource(write("larger.tga", bytes));
+    ASSERT_FALSE(refused);
+    EXPECT_EQ(refused.error(), kTooLargeError);
+}
+
 // Why: packets and colour maps that run past the end are how TGA readers crash. Input: damaged
 // and cut copies of packed, mapped and footed files. The truth: no crash or hang.
 TEST(Tga, SurvivesDamage) {

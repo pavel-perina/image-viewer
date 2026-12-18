@@ -67,7 +67,8 @@ Formats, levels and tiles, colour management, resampling and transparency.
   grays, as the writers of such files intend.
 * TGA has no magic number, so it is tried only for files named `.tga` that no other format
   claims, and only when its 18-byte header is one a TGA can have. Detection reads 18 bytes for
-  it.
+  it. One that would take more than 256 MB decoded, past a texture of 8192 x 8192, is refused:
+  with so little to check, a damaged file of a few bytes claimed gigabytes and was believed.
 * GIF shows its first frame on the file's logical screen, transparent where the frame does not
   reach, as browsers do rather than in the background colour the specification names. An
   animation is marked as such, like WebP's, until animation is played.

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdint>
 #include <cstring>
 #include <new>
 #include <string_view>
@@ -17,6 +18,10 @@ namespace {
 
 constexpr std::size_t kHeaderSize = 18;
 constexpr std::size_t kFooterSize = 26;
+// The most a picture may take decoded, far under what other formats may: with no magic number and
+// only 18 bytes of header, a damaged file of a few bytes easily claims gigabytes. Enough for a
+// texture of 8192 x 8192, the largest usually kept as TGA.
+constexpr std::uint64_t kMostTgaBytes = 256ull * 1024 * 1024;
 constexpr std::string_view kSignature{"TRUEVISION-XFILE.\0", 18};
 
 // What the v2 extension area says the alpha channel holds.
@@ -255,7 +260,7 @@ Result<std::shared_ptr<ImageSource>> openTgaSource(std::vector<std::uint8_t> byt
         }
     }
     const Size size{p.h.width, p.h.height};
-    if (!fitsInMemoryLimit(size, PixelFormat::Bgrx8)) {
+    if (static_cast<std::uint64_t>(size.width) * static_cast<std::uint64_t>(size.height) * 4 > kMostTgaBytes) {
         return std::unexpected(kTooLargeError);
     }
     // Settled now, so that what the source promises is what decoding gives.
