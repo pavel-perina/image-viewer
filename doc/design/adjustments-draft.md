@@ -281,7 +281,9 @@ to linear sRGB without any other adjustment.
    read the base, Blacks staying with the pixel (adjust-colours.md). The filter
    needs no QRhi compute: on the grid it takes tens of milliseconds on the CPU, once
    a picture (performance-notes.md).
-3. Add Haze, with its t map as a view, once the band cache has settled.
+3. Add Haze, with its t map as a view, once the band cache has settled. Done
+   without the view: Haze, Haze limit and Spare sky, on the grid of the base,
+   with the brightness kept (adjust-colours.md).
 4. Introduce the tabs with manual Sharpen, off by default, and move Local contrast
    and Haze to Detail. Offer Amount, Radius and Threshold. Keep the iteration limit
    internal and fixed across blocks. Each iteration uses two separable Gaussian

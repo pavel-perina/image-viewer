@@ -32,10 +32,13 @@ layout(std140, binding = 0) uniform buf {
     float clarity;       // -1 to 1, as LocalTone in core/local_tone.h
     float localAmount;   // 0 to 1
     vec4 baseMap;        // from qt_TexCoord0 to the image, 0 to 1: scale x, y, then offset x, y
+    float useHaze;       // 1 when Haze is set and its map is there
+    vec4 haze;           // as core/haze.cpp: strength, the floor of t, sparing of the sky, the gain
+    vec4 airlight;       // the haze's colour in linear light
 };
 layout(binding = 1) uniform sampler2D source;
 layout(binding = 2) uniform sampler2D lut;
-layout(binding = 3) uniform sampler2D toneBase;  // a and b of the guided filter on its grid
+layout(binding = 3) uniform sampler2D toneBase;  // a and b of the base above, of the haze's darkness below
 
 const int kCurveSamples = 256;
 
@@ -185,16 +188,31 @@ float logDomain(float y) {
 float stopsOfLogDomain(float v) {
     return log2(max((exp2(v * kStopsPerUnit) - 1.0) / kToneBaseFloor, 1e-6));
 }
-float baseAt(vec2 uv, float logY) {
-    const ivec2 size = textureSize(toneBase, 0);
+// The grid's coefficients at a place: the base's in xy, from the texture's upper half, the
+// haze's in zw, from its lower half.
+vec4 mapsAt(vec2 uv) {
+    const ivec2 size = ivec2(textureSize(toneBase, 0).x, textureSize(toneBase, 0).y / 2);
     const vec2 f = clamp(uv * vec2(size) - 0.5, vec2(0.0), vec2(size - 1));
     const ivec2 i0 = min(ivec2(f), max(size - 2, ivec2(0)));
     const ivec2 i1 = min(i0 + 1, size - 1);
     const vec2 t = f - vec2(i0);
-    const vec2 top = mix(texelFetch(toneBase, i0, 0).rg, texelFetch(toneBase, ivec2(i1.x, i0.y), 0).rg, t.x);
-    const vec2 bottom = mix(texelFetch(toneBase, ivec2(i0.x, i1.y), 0).rg, texelFetch(toneBase, i1, 0).rg, t.x);
-    const vec2 ab = mix(top, bottom, t.y);
-    return ab.x * logY + ab.y;
+    const ivec2 below = ivec2(0, size.y);
+    const vec4 top = mix(vec4(texelFetch(toneBase, i0, 0).rg, texelFetch(toneBase, i0 + below, 0).rg),
+                         vec4(texelFetch(toneBase, ivec2(i1.x, i0.y), 0).rg, texelFetch(toneBase, ivec2(i1.x, i0.y) + below, 0).rg), t.x);
+    const vec4 bottom = mix(vec4(texelFetch(toneBase, ivec2(i0.x, i1.y), 0).rg, texelFetch(toneBase, ivec2(i0.x, i1.y) + below, 0).rg),
+                            vec4(texelFetch(toneBase, i1, 0).rg, texelFetch(toneBase, i1 + below, 0).rg), t.x);
+    return mix(top, bottom, t.y);
+}
+
+// As dehazed in core/haze.cpp, before the gain.
+const float kSkyTolerance = 0.4;
+vec3 dehazed(vec3 c, float darkness) {
+    float t = clamp(1.0 - haze.x * darkness, haze.y, 1.0 / haze.y);
+    if (haze.x > 0.0 && haze.z > 0.0) {
+        const vec3 d = c - airlight.rgb;
+        t += (1.0 - t) * min(haze.z, 1.0) * exp(-dot(d, d) / (2.0 * kSkyTolerance * kSkyTolerance));
+    }
+    return max((c - airlight.rgb) / t + airlight.rgb, 0.0) * haze.w;
 }
 float clarityChange(float logY, float base, float baseStops) {
     const float d = (logY - base) * kStopsPerUnit;
@@ -249,11 +267,17 @@ void main() {
     bool encoded = linearInput < 0.5;
     const int n = adjust > 0.5 ? int(cubeSize + 0.5) : 0;
     const bool local = useBase > 0.5;
-    if (adjust > 0.5 && (useWhite > 0.5 || useZones > 0.5 || local)) {
+    const bool hazy = useHaze > 0.5;
+    if (adjust > 0.5 && (useWhite > 0.5 || useZones > 0.5 || local || hazy)) {
         // What lies past white in linear input is still there for exposure and tone.
         vec3 linear = encoded ? decode(clamp(c, 0.0, 1.0)) : c;
         const float logY = logDomain(dot(luminance.rgb, linear));
-        const float base = local ? baseAt(qt_TexCoord0 * baseMap.xy + baseMap.zw, logY) : 0.0;
+        const vec4 maps = local || hazy ? mapsAt(qt_TexCoord0 * baseMap.xy + baseMap.zw) : vec4(0.0);
+        const float base = maps.x * logY + maps.y;
+        // Haze first, on the light as it came.
+        if (hazy) {
+            linear = dehazed(linear, maps.z * logY + maps.w);
+        }
         if (useWhite > 0.5) {
             linear = mat3(whiteMatrix) * linear;
         }

@@ -111,6 +111,32 @@ These settings are not shown.
 * In Apply the base is computed from the picture itself. On a 24 MP 8-bit picture Clarity adds
   about as much again as the edit without it; see performance-notes.md.
 
+## Haze
+
+The dark channel prior of He, Sun and Tang (2009), `core/color/haze.h`. In linear light a hazy
+picture is I = J t + A (1 - t): the scene seen through haze of the airlight's colour A, of which a
+share 1 - t is added with distance. The darkest channel of a patch of a clear scene is near black,
+so what lifts it is haze. It is read on the same grid as the base of Local tone: the airlight is the
+mean colour of the haziest 0.1 %, the dark channel of I / A over patches of 1/48 of the long edge
+is smoothed by the guided filter along the picture's edges, and read back for each pixel through its
+own luminance. J = (I - A) / t + A brings the scene back, first in the linear stage, on the light as
+it came.
+
+* **Haze,** -100 to 100: at 100 t = 1 - 0.95 d, as He leaves a little; below 0 t passes 1 and haze
+  is added. The prototype took 0.9 with t down to 0.25, which stretched the haziest places four
+  times and darkened sky and distance hard.
+* **Haze limit,** 1.5 to 5 times, 2 at first: the most the haziest places are stretched, t held to
+  at least its inverse. It is what keeps the effect from being too strong.
+* **Spare sky,** 0 to 100 %, 50 at first: a blue sky has no dark channel either and is taken for
+  thick haze. Colours near the airlight's, by a bell 0.4 wide in linear light, keep more of their
+  haze, raised towards t = 1 after the limit.
+* **The brightness is kept:** taking haze away darkens the picture, so the result is multiplied by
+  the gain that keeps the mean log luminance of 4096 samples of the grid where it was. Haze then
+  changes contrast and colour rather than exposure. The preview takes the same gain from the same
+  samples.
+* Haze is a slider of Local contrast, under Clarity, until the Detail tab. Its map rides in the
+  lower half of the base's texture; alpha stays 1, as an upload premultiplied a float texture by it.
+
 ## Saturation and vibrance
 
 * Both act on Oklab chroma, which assumes sRGB. Saturation is an even gain.

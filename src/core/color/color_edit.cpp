@@ -9,6 +9,7 @@
 #include <string>
 
 #include "core/model/bands.h"
+#include "core/color/haze.h"
 #include "core/color/oklab.h"
 
 namespace iv {
@@ -258,28 +259,41 @@ void throughOklab(std::vector<float>& samples, int channels, bool clip, OklabPla
 // Tone split in two, the zones and Contrast read by the base's tone, then the black point and
 // lift by the pixel's own, so that black stays where it is set. Together the two tables make
 // the one Tone uses alone.
-struct LocalStage {
-    const ToneBase* base = nullptr;
-    // The base's coefficients along the row last read.
+// A map of the picture read along a chunk's rows: the coefficients of the row last read.
+struct MapRows {
+    const GuidedMap* map = nullptr;
     int row = -1;
     std::vector<float> a;
     std::vector<float> b;
+
+    float at(int x, int y, float logLuminance) {
+        if (y != row) {
+            map->row(y, a, b);
+            row = y;
+        }
+        return a[static_cast<std::size_t>(x)] * logLuminance + b[static_cast<std::size_t>(x)];
+    }
+};
+
+// The parts of the edit that read a pixel's surroundings, for the rows of a chunk: Haze, taken
+// first, on the light as it came; then the base, and Tone split in two, the zones and Contrast
+// read by the base's tone, then the black point and lift by the pixel's own, so that black stays
+// where it is set. Together the two tables make the one Tone uses alone.
+struct LocalStage {
+    MapRows base;
     LocalTone tone;
     ToneGains zones;
     ToneGains blacks;
+    const HazeMap* hazeMap = nullptr;
+    MapRows darkness;
+    Haze haze;
+    double hazeGain = 1;
     int width = 0;
     int firstRow = 0;
 
-    // The base at a pixel of the chunk, by its index there.
-    float baseAt(int pixel, float logLuminance) {
-        const int y = firstRow + pixel / width;
-        if (y != row) {
-            base->row(y, a, b);
-            row = y;
-        }
-        const auto x = static_cast<std::size_t>(pixel % width);
-        return a[x] * logLuminance + b[x];
-    }
+    bool active() const { return base.map || hazeMap; }
+    int x(int pixel) const { return pixel % width; }
+    int y(int pixel) const { return firstRow + pixel / width; }
 };
 
 ToneZones withoutBlacks(ToneZones zones) {
@@ -301,29 +315,39 @@ void throughLinear(std::vector<float>& samples, const std::optional<Matrix3>& ma
     for (std::size_t i = 0; i < samples.size(); i += 3) {
         float* p = &samples[i];
         std::array<double, 3> rgb{srgbDecode(p[0]), srgbDecode(p[1]), srgbDecode(p[2])};
-        if (local.base) {
+        if (local.active()) {
             const auto pixel = static_cast<int>(i / 3);
             const auto y = static_cast<float>(luminance[0] * rgb[0] + luminance[1] * rgb[1] + luminance[2] * rgb[2]);
             const float logY = logDomain(y, kToneBaseFloor);
-            const float base = local.baseAt(pixel, logY);
+            if (local.hazeMap) {
+                rgb = dehazed(local.haze, *local.hazeMap, rgb, local.darkness.at(local.x(pixel), local.y(pixel), logY), local.hazeGain);
+            }
             if (matrix) {
                 rgb = *matrix * rgb;
             }
-            const LocalToneGain gain = localToneGain(local.tone, logY, base, normOf(rgb));
-            if (!local.zones.isIdentity()) {
-                const double g = local.zones(normOf(rgb) * gain.normScale);
+            if (local.base.map) {
+                const float base = local.base.at(local.x(pixel), local.y(pixel), logY);
+                const LocalToneGain gain = localToneGain(local.tone, logY, base, normOf(rgb));
+                if (!local.zones.isIdentity()) {
+                    const double g = local.zones(normOf(rgb) * gain.normScale);
+                    for (double& c : rgb) {
+                        c *= g;
+                    }
+                }
+                if (!local.blacks.isIdentity()) {
+                    const double g = local.blacks(normOf(rgb));
+                    for (double& c : rgb) {
+                        c *= g;
+                    }
+                }
+                for (double& c : rgb) {
+                    c *= gain.clarity;
+                }
+            } else if (!gains.isIdentity()) {
+                const double g = gains(normOf(rgb));
                 for (double& c : rgb) {
                     c *= g;
                 }
-            }
-            if (!local.blacks.isIdentity()) {
-                const double g = local.blacks(normOf(rgb));
-                for (double& c : rgb) {
-                    c *= g;
-                }
-            }
-            for (double& c : rgb) {
-                c *= gain.clarity;
             }
         } else {
             if (matrix) {
@@ -356,20 +380,27 @@ void throughLinearGray(std::vector<float>& samples, double gain, const ToneGains
     for (std::size_t i = 0; i < samples.size(); ++i) {
         float& sample = samples[i];
         double linear = srgbDecode(sample);
-        if (local.base) {
+        if (local.active()) {
             const auto pixel = static_cast<int>(i);
-            const auto before = static_cast<float>(linear);
-            const float logY = logDomain(before, kToneBaseFloor);
-            const float base = local.baseAt(pixel, logY);
+            const float logY = logDomain(static_cast<float>(linear), kToneBaseFloor);
+            if (local.hazeMap) {
+                const float d = local.darkness.at(local.x(pixel), local.y(pixel), logY);
+                linear = dehazed(local.haze, *local.hazeMap, {linear, linear, linear}, d, local.hazeGain)[0];
+            }
             linear *= gain;
-            const LocalToneGain g = localToneGain(local.tone, logY, base, linear);
-            if (!local.zones.isIdentity()) {
-                linear *= local.zones(linear * g.normScale);
+            if (local.base.map) {
+                const float base = local.base.at(local.x(pixel), local.y(pixel), logY);
+                const LocalToneGain g = localToneGain(local.tone, logY, base, linear);
+                if (!local.zones.isIdentity()) {
+                    linear *= local.zones(linear * g.normScale);
+                }
+                if (!local.blacks.isIdentity()) {
+                    linear *= local.blacks(linear);
+                }
+                linear *= g.clarity;
+            } else if (!gains.isIdentity()) {
+                linear *= gains(linear);
             }
-            if (!local.blacks.isIdentity()) {
-                linear *= local.blacks(linear);
-            }
-            linear *= g.clarity;
         } else {
             linear *= gain;
             if (!gains.isIdentity()) {
@@ -655,7 +686,7 @@ double vibrantChroma(double lightness, double chroma, double hue, double vibranc
 
 bool ColorEdit::operator==(const ColorEdit& other) const {
     const bool sameCube = cube == other.cube || (cube && other.cube && *cube == *other.cube);
-    return sameCube && cubeStrength == other.cubeStrength && local == other.local && whiteBalance == other.whiteBalance && exposure == other.exposure && zones == other.zones &&
+    return sameCube && cubeStrength == other.cubeStrength && local == other.local && haze == other.haze && whiteBalance == other.whiteBalance && exposure == other.exposure && zones == other.zones &&
            toneNorm == other.toneNorm && workingSpace == other.workingSpace && tone == other.tone && lightness == other.lightness && chroma == other.chroma &&
            vibrance == other.vibrance && protectSkin == other.protectSkin && gamutMap == other.gamutMap;
 }
@@ -931,18 +962,27 @@ bool readsToneBase(const ColorEdit& edit) {
     return edit.local.clarity != 0 || (edit.local.local != 0 && !edit.zones.isIdentity());
 }
 
-ToneBase toneBaseOfPicture(const ImageBuffer& picture, const std::array<double, 3>& luminance) {
+bool readsPictureGrid(const ColorEdit& edit) { return readsToneBase(edit) || !edit.haze.isIdentity(); }
+
+PictureGrid pictureGridOf(const ImageBuffer& picture, const std::array<double, 3>& luminance) {
     const int width = picture.width();
     const bool gray = isGray(picture.format());
     const int channels = channelsOf(picture.format());
-    return toneBaseOf(width, picture.height(), [&](int y, float* out) {
+    return pictureGrid(width, picture.height(), [&](int y, float* rgb, float* out) {
         thread_local std::vector<float> samples;
         samples.resize(static_cast<std::size_t>(width) * static_cast<std::size_t>(channels));
         readRow(picture, y, samples.data());
         for (int x = 0; x < width; ++x) {
             const float* p = samples.data() + static_cast<std::size_t>(x) * static_cast<std::size_t>(channels);
-            out[x] = gray ? static_cast<float>(srgbDecode(p[0]))
-                          : static_cast<float>(luminance[0] * srgbDecode(p[0]) + luminance[1] * srgbDecode(p[1]) + luminance[2] * srgbDecode(p[2]));
+            float* c = rgb + static_cast<std::size_t>(x) * 3;
+            if (gray) {
+                c[0] = c[1] = c[2] = out[x] = static_cast<float>(srgbDecode(p[0]));
+            } else {
+                c[0] = static_cast<float>(srgbDecode(p[0]));
+                c[1] = static_cast<float>(srgbDecode(p[1]));
+                c[2] = static_cast<float>(srgbDecode(p[2]));
+                out[x] = static_cast<float>(luminance[0] * c[0] + luminance[1] * c[1] + luminance[2] * c[2]);
+            }
         }
     });
 }
@@ -953,7 +993,8 @@ ImageBuffer applyColor(const ImageBuffer& source, const ColorEdit& edit, const s
     const std::optional<Matrix3> linear = linearStage(edit, gray);
     const ToneGains gains = toneGains(edit.zones);
     const bool local = readsToneBase(edit);
-    const bool firstStage = linear || !gains.isIdentity() || local;
+    const bool hazy = !edit.haze.isIdentity();
+    const bool firstStage = linear || !gains.isIdentity() || local || hazy;
     if (edit.isIdentity() || (gray && !firstStage && edit.tone.isIdentity() && edit.lightness.isIdentity())) {
         return source;
     }
@@ -966,19 +1007,32 @@ ImageBuffer applyColor(const ImageBuffer& source, const ColorEdit& edit, const s
     const std::array<double, 3> luminance{edit.workingSpace.m[3], edit.workingSpace.m[4], edit.workingSpace.m[5]};
     const int width = source.width();
     ToneBase base;
-    if (local) {
-        base = toneBaseOfPicture(source, luminance);
+    HazeMap hazeMap;
+    if (local || hazy) {
+        const PictureGrid grid = pictureGridOf(source, luminance);
         if (stop.stop_requested()) {
             return {};
         }
+        if (local) {
+            base = toneBaseOf(grid);
+        }
+        if (hazy) {
+            hazeMap = hazeMapOf(grid);
+        }
     }
     LocalStage localStage;
+    localStage.width = width;
     if (local) {
-        localStage.base = &base;
+        localStage.base.map = &base;
         localStage.tone = edit.local;
         localStage.zones = toneGains(withoutBlacks(edit.zones));
         localStage.blacks = toneGains(ToneZones{.blacks = edit.zones.blacks});
-        localStage.width = width;
+    }
+    if (hazy) {
+        localStage.hazeMap = &hazeMap;
+        localStage.darkness.map = &hazeMap.darkness;
+        localStage.haze = edit.haze;
+        localStage.hazeGain = hazeGain(edit.haze, hazeMap, gray ? std::array<double, 3>{1.0 / 3, 1.0 / 3, 1.0 / 3} : luminance);
     }
     std::atomic<bool> stopped = false;
     inBands(source.height(), width, [&](int firstRow, int endRow) {

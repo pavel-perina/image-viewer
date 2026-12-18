@@ -46,6 +46,11 @@ ToolPanel {
     property real local: 0
     // -100 to 100: the contrast of detail against its surroundings.
     property real clarity: 0
+    // -100 to 100: haze taken away, or added below 0; the most the haziest places are stretched,
+    // times; and in percent, how much colours near the haze's, mostly sky, are spared.
+    property real haze: 0
+    property real hazeLimit: 2
+    property real hazeSky: 50
     property real saturation: 100  // percent
     // Kept between images, as it is a way of working rather than part of one picture's look.
     property bool gamutMap: true
@@ -64,7 +69,7 @@ ToolPanel {
     readonly property bool whiteInUse: !view.grayImage && (temperature !== 6500 || tint !== 0)
     readonly property bool toneInUse: exposure !== 0 || contrast !== 0 || highlights !== 0 || midtones !== 0 || shadows !== 0
                                       || whites !== 0 || blacks !== 0 || local !== 0
-    readonly property bool detailInUse: clarity !== 0
+    readonly property bool detailInUse: clarity !== 0 || haze !== 0 || hazeLimit !== 2 || hazeSky !== 50
     readonly property bool oklabInUse: !view.grayImage && (saturation !== 100 || vibrance !== 0)
     readonly property bool lookInUse: !view.grayImage && view.colorCubeName !== "" && cubeStrength > 0
 
@@ -74,6 +79,7 @@ ToolPanel {
         contrast: toneOn ? contrast / 100 : 0, highlights: toneOn ? highlights : 0, midtones: toneOn ? midtones : 0,
         shadows: toneOn ? shadows : 0, whites: toneOn ? whites : 0, blacks: toneOn ? blacks / 100 : 0,
         local: toneOn ? local / 100 : 0, clarity: detailOn ? clarity / 100 : 0,
+        haze: detailOn ? haze / 100 : 0, hazeLimit: hazeLimit, hazeSky: hazeSky / 100,
         saturation: oklabOn ? saturation / 100 : 1,
         vibrance: oklabOn ? vibrance / 100 : 0, protectSkin: protectSkin,
         gamutMap: gamutMap, cube: lookOn, cubeStrength: cubeStrength / 100
@@ -119,6 +125,9 @@ ToolPanel {
 
     function resetDetail() {
         clarity = 0
+        haze = 0
+        hazeLimit = 2
+        hazeSky = 50
     }
 
     function resetOklab() {
@@ -432,7 +441,7 @@ ToolPanel {
         }
     }
 
-    // What reads a pixel's surroundings beyond the zones: for now the contrast of detail.
+    // What reads a pixel's surroundings beyond the zones: the contrast of detail, and haze.
     ToolSection {
         objectName: "adjustDetail"
         title: "Local contrast"
@@ -453,6 +462,41 @@ ToolPanel {
             from: -100
             to: 100
             onModified: (value) => panel.clarity = value
+            onDoneEditing: panel.doneEditing()
+        }
+        // Haze taken away by the dark channel of the picture: distance gains contrast and colour,
+        // the brightness is kept. Below 0 haze is added.
+        SliderRow {
+            objectName: "adjustHaze"
+            label: "Haze"
+            value: panel.haze
+            from: -100
+            to: 100
+            onModified: (value) => panel.haze = value
+            onDoneEditing: panel.doneEditing()
+        }
+        SliderRow {
+            objectName: "adjustHazeLimit"
+            label: "Haze limit (×)"
+            enabled: panel.haze !== 0
+            value: panel.hazeLimit
+            defaultValue: 2
+            from: 1.5
+            to: 5
+            stepSize: 0.1
+            decimals: 1
+            onModified: (value) => panel.hazeLimit = value
+            onDoneEditing: panel.doneEditing()
+        }
+        SliderRow {
+            objectName: "adjustHazeSky"
+            label: "Spare sky (%)"
+            enabled: panel.haze > 0
+            value: panel.hazeSky
+            defaultValue: 50
+            from: 0
+            to: 100
+            onModified: (value) => panel.hazeSky = value
             onDoneEditing: panel.doneEditing()
         }
     }

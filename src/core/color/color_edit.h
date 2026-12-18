@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "core/color/color.h"
+#include "core/color/haze.h"
 #include "core/color/local_tone.h"
 #include "core/model/image_buffer.h"
 #include "core/model/image_source.h"
@@ -141,6 +142,8 @@ struct ColorEdit {
     // Clarity, and how much the zones read the base of a pixel's surroundings rather than the
     // pixel: the parts of the edit that look at neighbours, computed by Apply from the picture.
     LocalTone local;
+    // Haze taken away or added, before white balance, on the light as it came.
+    Haze haze;
     // The picture's RGB to XYZ, which white balance works in: from its profile, else sRGB. A
     // value, not a reference to the picture, so the edit can be repeated on another.
     Matrix3 workingSpace = rgbToXyz(kSrgbPrimaries);
@@ -163,7 +166,7 @@ struct ColorEdit {
 
     // The cube, unless there is none or none of it is taken.
     const ColorCube* usedCube() const { return cubeStrength > 0 ? cube.get() : nullptr; }
-    bool isIdentity() const { return whiteBalance.isIdentity() && exposure == 0 && zones.isIdentity() && local.clarity == 0 && tone.isIdentity() && lightness.isIdentity() && chroma == 1 && vibrance == 0 && !usedCube(); }
+    bool isIdentity() const { return whiteBalance.isIdentity() && exposure == 0 && zones.isIdentity() && local.clarity == 0 && haze.isIdentity() && tone.isIdentity() && lightness.isIdentity() && chroma == 1 && vibrance == 0 && !usedCube(); }
     bool usesOklab() const { return !lightness.isIdentity() || chroma != 1 || vibrance != 0; }
     bool operator==(const ColorEdit& other) const;
 };
@@ -209,12 +212,14 @@ struct ToneGraph {
 };
 ToneGraph toneGraph(const StopsHistogram& before, const ColorEdit& edit, int curvePoints = 241);
 
-// The base Clarity and Local tone read, of a picture as stored, by its luminance in linear light
-// of the working space whose luminance weights are given; a gray picture's value is its own.
-ToneBase toneBaseOfPicture(const ImageBuffer& picture, const std::array<double, 3>& luminance);
+// A picture as stored on the grid Clarity, Local tone and Haze read: linear light, and luminance
+// by the weights of its working space; a gray picture's value is its own.
+PictureGrid pictureGridOf(const ImageBuffer& picture, const std::array<double, 3>& luminance);
 
 // Whether an edit reads the base at all: Clarity does, Local only when there are zones to read.
 bool readsToneBase(const ColorEdit& edit);
+// Whether an edit reads the picture's grid: for the base, or for Haze.
+bool readsPictureGrid(const ColorEdit& edit);
 
 // The picture with the edit applied, in the same format, with alpha as it was. Colours that leave the range of an
 // integer format are fitted as gamutMap says, then clipped in linear light. A stop request gives up between rows and returns an empty buffer.

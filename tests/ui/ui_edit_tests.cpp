@@ -1,5 +1,6 @@
 #include "ui_test_support.h"
 
+#include "core/color/haze.h"
 #include "core/color/oklab.h"
 #include "core/edit/image_ops.h"
 #include "core/color/white_balance.h"
@@ -2514,4 +2515,31 @@ TEST(Adjust, ClarityAndLocalArePreviewedAndApplied) {
     const int dark = green(QPointF(40.5, 30.5));
     const int light = green(QPointF(42.5, 30.5));
     EXPECT_GT(std::abs(light - dark), 40 + 15) << dark << " and " << light;
+}
+
+// Why: Haze reaches the preview from the panel, its other sliders wait for it, and the section
+// switched off leaves it out. Input: a TIFF of a checker on gray; Haze 50. The truth: the map made
+// on a worker and read; the limit and the sky enabled only with Haze set; nothing while off.
+TEST(Adjust, HazeIsPreviewedFromThePanel) {
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("checker.tif"));
+    iv::test::writeTiff(QFileInfo(path).filesystemFilePath(),
+                        {{.width = 80, .height = 60, .pixel = [](int x, int y) {
+                              const std::uint8_t v = ((x / 2 + y / 2) % 2) ? 140 : 100;
+                              return Rgb{v, static_cast<std::uint8_t>(v + 10), static_cast<std::uint8_t>(v + 20)};
+                          }}});
+    AdjustFixture f(path);
+    ASSERT_TRUE(settled(f.image));
+    QMetaObject::invokeMethod(f.page, "startAdjust");
+    EXPECT_FALSE(f.named("adjustHazeLimit")->isEnabled());
+    EXPECT_FALSE(f.named("adjustHazeSky")->isEnabled());
+
+    f.panel->setProperty("haze", 50);
+    EXPECT_TRUE(f.named("adjustHazeLimit")->isEnabled());
+    EXPECT_TRUE(f.named("adjustHazeSky")->isEnabled());
+    EXPECT_TRUE(f.named("adjustDetailHeader")->property("inUse").toBool());
+    EXPECT_TRUE(waitUntil([&] { return f.image->colorPreviewUsesHaze(); })) << "the map made on a worker";
+    EXPECT_NEAR(f.image->colorPreviewHaze().x(), iv::kHazeStrength * 0.5, 1e-6);
+    f.click(f.in("adjustDetailHeader", "paneHeaderSwitch"));
+    EXPECT_FALSE(f.image->colorPreviewUsesHaze());
 }

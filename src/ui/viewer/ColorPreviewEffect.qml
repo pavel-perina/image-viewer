@@ -53,6 +53,9 @@ ShaderEffect {
     property real localAmount: view.colorPreviewLocal
     property vector4d baseMap: view.colorPreviewBaseMap
     property var toneBase: baseTexture
+    property real useHaze: view.colorPreviewUsesHaze ? 1 : 0
+    property vector4d haze: view.colorPreviewHaze
+    property vector4d airlight: view.colorPreviewAirlight
 
     ColorLutTexture {
         id: lutTexture

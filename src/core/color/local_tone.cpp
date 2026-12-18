@@ -61,7 +61,7 @@ const Sampled& clarityWeight() {
 
 }  // namespace
 
-void ToneBase::row(int y, std::vector<float>& a, std::vector<float>& b) const {
+void GuidedMap::row(int y, std::vector<float>& a, std::vector<float>& b) const {
     const FloatPlane& ca = coefficients.a;
     const FloatPlane& cb = coefficients.b;
     const int gw = ca.width;
@@ -92,46 +92,70 @@ void ToneBase::row(int y, std::vector<float>& a, std::vector<float>& b) const {
     }
 }
 
-float ToneBase::at(int x, int y, float logLuminance) const {
+float GuidedMap::at(int x, int y, float logLuminance) const {
     const double sx = static_cast<double>(coefficients.a.width) / width;
     const double sy = static_cast<double>(coefficients.a.height) / height;
     return guidedBase(coefficients, (x + 0.5) * sx, (y + 0.5) * sy, logLuminance);
 }
 
-ToneBase toneBaseOf(int width, int height, const std::function<void(int y, float* luminance)>& row) {
-    ToneBase base;
-    base.width = width;
-    base.height = height;
+PictureGrid pictureGrid(int width, int height, const std::function<void(int y, float* rgb, float* luminance)>& row) {
+    PictureGrid grid;
+    grid.width = width;
+    grid.height = height;
     if (width <= 0 || height <= 0) {
-        return base;
+        return grid;
     }
     const int step = std::max(1, (std::max(width, height) + kToneBaseGrid - 1) / kToneBaseGrid);
     const int gw = (width + step - 1) / step;
     const int gh = (height + step - 1) / step;
-    FloatPlane grid(gw, gh);
+    grid.logLuminance = FloatPlane(gw, gh);
+    grid.red = FloatPlane(gw, gh);
+    grid.green = FloatPlane(gw, gh);
+    grid.blue = FloatPlane(gw, gh);
     // A band of the grid's rows to a thread, each reading the picture's rows it covers.
     inBands(gh, width * step, [&](int first, int end) {
+        std::vector<float> rgb(static_cast<std::size_t>(width) * 3);
         std::vector<float> luminance(static_cast<std::size_t>(width));
-        std::vector<float> sums(static_cast<std::size_t>(gw));
+        std::vector<float> sums(static_cast<std::size_t>(gw) * 4);
         for (int gy = first; gy < end; ++gy) {
             std::ranges::fill(sums, 0.0F);
             const int top = gy * step;
             const int bottom = std::min(height, top + step);
             for (int y = top; y < bottom; ++y) {
-                row(y, luminance.data());
+                row(y, rgb.data(), luminance.data());
                 for (int x = 0; x < width; ++x) {
-                    sums[static_cast<std::size_t>(x / step)] += logDomain(luminance[static_cast<std::size_t>(x)], kToneBaseFloor);
+                    float* sum = &sums[static_cast<std::size_t>(x / step) * 4];
+                    const float* p = &rgb[static_cast<std::size_t>(x) * 3];
+                    sum[0] += logDomain(luminance[static_cast<std::size_t>(x)], kToneBaseFloor);
+                    sum[1] += p[0];
+                    sum[2] += p[1];
+                    sum[3] += p[2];
                 }
             }
             for (int gx = 0; gx < gw; ++gx) {
-                const int count = (std::min(width, (gx + 1) * step) - gx * step) * (bottom - top);
-                grid.at(gx, gy) = sums[static_cast<std::size_t>(gx)] / static_cast<float>(count);
+                const auto count = static_cast<float>((std::min(width, (gx + 1) * step) - gx * step) * (bottom - top));
+                const float* sum = &sums[static_cast<std::size_t>(gx) * 4];
+                grid.logLuminance.at(gx, gy) = sum[0] / count;
+                grid.red.at(gx, gy) = sum[1] / count;
+                grid.green.at(gx, gy) = sum[2] / count;
+                grid.blue.at(gx, gy) = sum[3] / count;
             }
         }
     });
-    const int radius = std::max(1, static_cast<int>(std::lround(std::max(gw, gh) * kToneBaseRadius)));
+    return grid;
+}
+
+ToneBase toneBaseOf(const PictureGrid& grid) {
+    ToneBase base;
+    base.width = grid.width;
+    base.height = grid.height;
+    const FloatPlane& plane = grid.logLuminance;
+    if (plane.values.empty()) {
+        return base;
+    }
+    const int radius = std::max(1, static_cast<int>(std::lround(std::max(plane.width, plane.height) * kToneBaseRadius)));
     const double edge = kToneBaseEdgeStops / kStopsPerUnit;
-    base.coefficients = guidedCoefficients(grid, grid, radius, static_cast<float>(edge * edge));
+    base.coefficients = guidedCoefficients(plane, plane, radius, static_cast<float>(edge * edge));
     return base;
 }
 

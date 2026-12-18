@@ -319,12 +319,14 @@ struct ImageView::Impl {
     std::uint64_t toneRequest = 0;
     std::shared_ptr<const StopsHistogram> toneBefore;
     std::shared_ptr<const ToneGraph> toneGraph;
-    // The base Clarity and Local tone read, for the shader: made once for a picture, on a reduced
-    // level in a group of its own, the first time the edit reads it.
+    // What Clarity, Local tone and Haze read, for the shader: made once for a picture, on a
+    // reduced level in a group of its own, the first time the edit reads any of it. The texture
+    // holds the coefficients in red and green: the base's in its upper half, the haze's below.
     WorkQueue::GroupId toneBaseGroup = queue.createGroup();
     std::uint64_t toneBaseRequest = 0;
     bool toneBaseAsked = false;
     QImage toneBaseImage;
+    std::shared_ptr<const HazeMap> hazeMap;
 
     // Comparing: the view that follows this one's zoom and scroll, and back.
     QPointer<ImageView> linked;
@@ -417,6 +419,8 @@ struct ImageView::Impl {
         edit.chroma = value("saturation", 1);
         edit.vibrance = std::clamp(value("vibrance", 0), -1.0, 1.0);
         edit.local = {std::clamp(value("clarity", 0), -1.0, 1.0), std::clamp(value("local", 0), 0.0, 1.0)};
+        edit.haze = {std::clamp(value("haze", 0), -1.0, 1.0), std::clamp(value("hazeLimit", 2), 1.5, 5.0),
+                     std::clamp(value("hazeSky", 0.5), 0.0, 1.0)};
         edit.protectSkin = settings.value(QStringLiteral("protectSkin"), true).toBool();
         edit.gamutMap = settings.value(QStringLiteral("gamutMap"), true).toBool();
         // No cube at all when none of it is taken or the picture is gray, rather than a cube
@@ -454,10 +458,11 @@ struct ImageView::Impl {
             toneBaseAsked = false;
             if (!toneBaseImage.isNull()) {
                 toneBaseImage = {};
+                hazeMap.reset();
                 emit q->colorPreviewChanged();
             }
         }
-        if (!source || !colorPreview || !readsToneBase(*colorPreview) || toneBaseAsked) {
+        if (!source || !colorPreview || !readsPictureGrid(*colorPreview) || toneBaseAsked) {
             return;
         }
         toneBaseAsked = true;
@@ -475,30 +480,39 @@ struct ImageView::Impl {
         queue.submit(toneBaseGroup, kHistogramPriority,
                      [this, source = source, page = page, level, orientation = subimage().orientation, luminance, request](std::stop_token stop) {
             QImage image;
+            std::shared_ptr<const HazeMap> haze;
             try {
                 auto pixels = readLevel(*source, page, level, stop);
                 if (pixels && !stop.stop_requested()) {
-                    const ToneBase base = toneBaseOfPicture(applyOrientation(*pixels, orientation, stop), luminance);
-                    const FloatPlane& a = base.coefficients.a;
-                    image = QImage(a.width, a.height, QImage::Format_RGBA32FPx4);
-                    for (int y = 0; y < a.height; ++y) {
+                    const PictureGrid grid = pictureGridOf(applyOrientation(*pixels, orientation, stop), luminance);
+                    const ToneBase base = toneBaseOf(grid);
+                    haze = std::make_shared<const HazeMap>(hazeMapOf(grid));
+                    const GuidedCoefficients& tone = base.coefficients;
+                    const GuidedCoefficients& dark = haze->darkness.coefficients;
+                    // The base above, the haze below; alpha stays 1, as an upload may
+                    // premultiply by it.
+                    const int h = tone.a.height;
+                    image = QImage(tone.a.width, 2 * h, QImage::Format_RGBA32FPx4);
+                    for (int y = 0; y < 2 * h; ++y) {
+                        const GuidedCoefficients& map = y < h ? tone : dark;
                         auto* line = reinterpret_cast<float*>(image.scanLine(y));
-                        for (int x = 0; x < a.width; ++x) {
-                            line[4 * x] = a.at(x, y);
-                            line[4 * x + 1] = base.coefficients.b.at(x, y);
+                        for (int x = 0; x < tone.a.width; ++x) {
+                            line[4 * x] = map.a.at(x, y % h);
+                            line[4 * x + 1] = map.b.at(x, y % h);
                             line[4 * x + 2] = 0;
                             line[4 * x + 3] = 1;
                         }
                     }
                 }
             } catch (const std::bad_alloc&) {
-                qWarning() << "Not enough memory for the base of Clarity";
+                qWarning() << "Not enough memory for the maps of Clarity and Haze";
             }
-            QMetaObject::invokeMethod(q, [this, request, image = std::move(image)] {
+            QMetaObject::invokeMethod(q, [this, request, image = std::move(image), haze = std::move(haze)] {
                 if (request != toneBaseRequest || image.isNull()) {
                     return;
                 }
                 toneBaseImage = image;
+                hazeMap = haze;
                 emit q->colorPreviewChanged();
             });
         });
@@ -1600,9 +1614,32 @@ QImage ImageView::colorPreviewToneBase() const {
         return m_impl->toneBaseImage;
     }
     // A texture there must be; this one is never read.
-    QImage none(1, 1, QImage::Format_RGBA32FPx4);
+    QImage none(1, 2, QImage::Format_RGBA32FPx4);
     none.fill(Qt::black);
     return none;
+}
+
+bool ImageView::colorPreviewUsesHaze() const {
+    return m_impl->colorPreview && !m_impl->colorPreview->haze.isIdentity() && m_impl->hazeMap;
+}
+
+QVector4D ImageView::colorPreviewHaze() const {
+    if (!colorPreviewUsesHaze()) {
+        return {};
+    }
+    const Haze& haze = m_impl->colorPreview->haze;
+    const Matrix3& space = m_impl->colorPreview->workingSpace;
+    const double gain = hazeGain(haze, *m_impl->hazeMap, {space.m[3], space.m[4], space.m[5]});
+    return {static_cast<float>(kHazeStrength * haze.amount), static_cast<float>(1 / haze.limit), static_cast<float>(haze.sky),
+            static_cast<float>(gain)};
+}
+
+QVector4D ImageView::colorPreviewAirlight() const {
+    if (!m_impl->hazeMap) {
+        return {1, 1, 1, 0};
+    }
+    const auto& a = m_impl->hazeMap->airlight;
+    return {a[0], a[1], a[2], 0};
 }
 
 double ImageView::colorPreviewClarity() const { return m_impl->colorPreview ? m_impl->colorPreview->local.clarity : 0; }

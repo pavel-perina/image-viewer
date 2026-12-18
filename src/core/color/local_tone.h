@@ -33,25 +33,39 @@ inline constexpr double kToneBaseEdgeStops = 0.7;
 // for the pixel's own luminance, so its edges stay where the picture has them.
 inline constexpr int kToneBaseGrid = 1536;
 
-// The base of one picture, as the guided filter's coefficients on the grid.
-struct ToneBase {
+// A map of a picture made on the grid by the guided filter and read for each pixel through its
+// own luminance, so its edges stay where the picture has them: the base of tone, and the haze.
+struct GuidedMap {
     int width = 0;   // the picture's, in pixels
     int height = 0;
     GuidedCoefficients coefficients;
 
     bool empty() const { return coefficients.a.values.empty(); }
-    // In the log domain, at the centre of pixel (x, y), for the pixel's own luminance there, given
-    // in the log domain too.
+    // At the centre of pixel (x, y), for the pixel's own luminance in the log domain.
     float at(int x, int y, float logLuminance) const;
     // The coefficients for every pixel of row y, read between the grid's rows once, so that a
-    // pixel's base is a[x] * logLuminance + b[x].
+    // pixel's value is a[x] * logLuminance + b[x].
     void row(int y, std::vector<float>& a, std::vector<float>& b) const;
 };
+using ToneBase = GuidedMap;
 
-// The base of a picture whose luminance in linear light row gives, one row at a time, into a
-// buffer of width floats. The grid averages blocks of the log domain. Rows are asked for from
-// several threads at once.
-ToneBase toneBaseOf(int width, int height, const std::function<void(int y, float* luminance)>& row);
+// A picture reduced to the grid: blocks averaged in linear light, and their luminance in the log
+// domain, averaged too, which is what the maps are guided by.
+struct PictureGrid {
+    int width = 0;   // the picture's, in pixels
+    int height = 0;
+    FloatPlane logLuminance;
+    FloatPlane red;
+    FloatPlane green;
+    FloatPlane blue;
+};
+
+// Reads a picture whose linear RGB and luminance row gives, one row at a time, into buffers of
+// 3 * width and width floats. Rows are asked for from several threads at once.
+PictureGrid pictureGrid(int width, int height, const std::function<void(int y, float* rgb, float* luminance)>& row);
+
+// The base of the picture's tone.
+ToneBase toneBaseOf(const PictureGrid& grid);
 
 // What a pixel takes from Local tone and Clarity. logLuminance is the pixel's luminance before the
 // edit in the log domain, base the base there, and norm the pixel's tone after white balance and

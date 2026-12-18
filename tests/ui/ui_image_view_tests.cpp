@@ -990,11 +990,11 @@ TEST(ColorPreview, TheShaderShowsWhatApplyingGives) {
              {QStringLiteral("saturation"), 0.3}});
 }
 
-// Needs a GPU, like the test above. Clarity and Local read a base of the picture's tone, which
-// the view makes on a worker from a level and the shader reads between its places; Apply makes
-// its own from the picture. Input: ramps with a fine checker of two levels and a dark square, a
+// Needs a GPU, like the test above. Clarity and Local read a base of the picture's tone, and Haze
+// a map of its haze, which the view makes on a worker from a level and the shader reads between
+// their places; Apply makes its own from the picture. Input: ramps with a fine checker of two levels and a dark square, a
 // small picture, so both bases come from the same pixels. The truth: what applying gives.
-TEST(ColorPreview, TheShaderShowsWhatApplyingGivesWithClarityAndLocal) {
+TEST(ColorPreview, TheShaderShowsWhatApplyingGivesWithClarityLocalAndHaze) {
     QTemporaryDir dir;
     TiffImage image;
     image.width = 300;
@@ -1029,9 +1029,9 @@ TEST(ColorPreview, TheShaderShowsWhatApplyingGivesWithClarityAndLocal) {
     ASSERT_TRUE(waitUntil([&] { return view->status() == ImageView::Status::Ready; }));
     view->actualSize();
     const auto compare = [&](const QVariantMap& settings) {
-        // The base arrives from the worker before the preview is grabbed.
+        // The maps arrive from the worker before the preview is grabbed.
         view->previewColors(settings);
-        EXPECT_TRUE(waitUntil([&] { return view->colorPreviewUsesBase(); }));
+        EXPECT_TRUE(waitUntil([&] { return view->colorPreviewUsesBase() || view->colorPreviewUsesHaze(); }));
         comparePreviewWithApply(view, window, settings, 300, 200, image.pixel, 4);
     };
     compare({{QStringLiteral("clarity"), 0.8}});
@@ -1039,6 +1039,12 @@ TEST(ColorPreview, TheShaderShowsWhatApplyingGivesWithClarityAndLocal) {
     compare({{QStringLiteral("local"), 1.0}, {QStringLiteral("shadows"), 1.5}, {QStringLiteral("contrast"), 0.4}, {QStringLiteral("blacks"), -0.3}});
     compare({{QStringLiteral("local"), 0.5}, {QStringLiteral("highlights"), -1.2}, {QStringLiteral("clarity"), 0.5},
              {QStringLiteral("temperature"), 4000}, {QStringLiteral("saturation"), 1.3}});
+    // Haze, taken first on the light as it came: alone, stretched to its limit without sparing the
+    // sky, added, and with Clarity and Local on the same maps.
+    compare({{QStringLiteral("haze"), 0.8}});
+    compare({{QStringLiteral("haze"), 1.0}, {QStringLiteral("hazeLimit"), 4.0}, {QStringLiteral("hazeSky"), 0.0}});
+    compare({{QStringLiteral("haze"), -0.6}, {QStringLiteral("clarity"), 0.4}, {QStringLiteral("local"), 1.0},
+             {QStringLiteral("shadows"), 1.0}});
 
     // Zoomed out with sharp resampling the shader sees the level's texels, so the base is placed
     // by them: the dark square's edges must fall where applying puts them, else Clarity would
