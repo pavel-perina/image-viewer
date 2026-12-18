@@ -92,7 +92,8 @@ reuse" in `doc/design/decisions.md`.
   new folder, hidden folders), `AppFileChooser` (the chooser on the program's hidden-folder
   switch).
 * **`viewer`:** `image_view` (the tiled view item; also the entry point for edits),
-  `edited_image`, `color_settings` (the display's colour target), `color_lut`, `compare_set`
+  `tile_store` (what the view has of its tiles: what to read, upload and read again, and the
+  tiles' textures in each format), `edited_image`, `color_settings` (the display's colour target), `color_lut`, `compare_set`
   (the pictures being compared: the favourite and the candidates),
   `histogram_view`, `histogram_handle`, `qimage_bridge`; QML `ImageSurface`, `ResampledView`,
   `ImageScrollBars`, `CompareSplitter`, `ColorPreviewEffect`, `InfoPanel`, `PreviewPanel`.

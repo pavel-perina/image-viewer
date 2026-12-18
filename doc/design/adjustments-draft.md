@@ -262,9 +262,15 @@ to linear sRGB without any other adjustment.
    floats. The colour shader and the first resampling pass take an input mode
    that skips their clamp and decode; the colour shader encodes only around
    the curves and the table, and at its output when no resampling follows. The
-   tile cache is keyed by the mode. Start with linear tiles only while the tool
-   is open, as they double the memory of 8-bit pictures. A setting for tests
-   switches the path; no control is added. Check that values past white
+   tile cache is keyed by the mode. Pictures of more than 8 bits are linear
+   from the start: they have half-float tiles anyway, and the linear ones cost
+   no more. 8-bit pictures, whose tiles linear ones would double, get them only
+   while Adjust is open. They are made in the background while the encoded
+   tiles stay, and take over in one frame once they cover the view, so the
+   picture does not flash as it would if the old tiles were drawn in the new
+   mode. Clarity raises light past white inside the shader, so 8-bit pictures
+   need no linear input for it. A setting for tests switches the path; no
+   control is added. Check that values past white
    survive, that lowering exposure brings back highlights only on the linear
    path, and how long a tile and a frame take on each path.
 2. Add Clarity and [Local tone](plans.md#adjust-colours) together. Both read the

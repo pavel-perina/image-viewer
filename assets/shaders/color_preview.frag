@@ -26,6 +26,8 @@ layout(std140, binding = 0) uniform buf {
     float protectSkin;   // 1 to have vibrance act at a third on skin
     float useZones;      // 1 to apply tone in stops
     float brightestNorm; // 1 to read a pixel's tone from its brightest channel, 0 from luminance
+    float linearInput;   // 1 when the source is linear light, unclipped, rather than encoded
+    float linearOutput;  // 1 to hand linear light to a pass that encodes at its end
 };
 layout(binding = 1) uniform sampler2D source;
 layout(binding = 2) uniform sampler2D lut;
@@ -209,9 +211,12 @@ void main() {
         return;
     }
     vec3 c = sampled.rgb / sampled.a;
+    // Linear input is encoded once, where the first stage that works on encoded values needs it.
+    bool encoded = linearInput < 0.5;
     const int n = adjust > 0.5 ? int(cubeSize + 0.5) : 0;
     if (adjust > 0.5 && (useWhite > 0.5 || useZones > 0.5)) {
-        vec3 linear = decode(clamp(c, 0.0, 1.0));
+        // What lies past white in linear input is still there for exposure and tone.
+        vec3 linear = encoded ? decode(clamp(c, 0.0, 1.0)) : c;
         if (useWhite > 0.5) {
             linear = mat3(whiteMatrix) * linear;
         }
@@ -224,6 +229,10 @@ void main() {
             linear = fitByChroma(linear);
         }
         c = encode(clamp(linear, 0.0, 1.0));
+        encoded = true;
+    }
+    if (!encoded) {
+        c = encode(clamp(c, 0.0, 1.0));
     }
     if (adjust > 0.5 && useTone > 0.5) {
         c = vec3(curveAt(n, c.r), curveAt(n, c.g), curveAt(n, c.b));
@@ -244,6 +253,9 @@ void main() {
         c = mix(c, throughCube(c, n), cubeStrength);
     }
     c = clamp(c, 0.0, 1.0);
+    if (linearOutput > 0.5) {
+        c = decode(c);
+    }
     if (ditherStep > 0.0) {
         c += dither(gl_FragCoord.xy) * ditherStep;
     }

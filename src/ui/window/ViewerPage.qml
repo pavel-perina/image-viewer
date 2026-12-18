@@ -364,6 +364,7 @@ Rectangle {
 
     ImageSurface {
         id: surface
+        preparingAdjustments: page.adjusting
         anchors.left: parent.left
         anchors.top: parent.top
         anchors.bottom: parent.bottom

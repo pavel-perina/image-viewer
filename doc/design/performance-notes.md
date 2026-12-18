@@ -199,3 +199,28 @@ from RGBA64 took about 9 ms for a 256 × 256 tile, more than the colour transfor
 so set how soon full resolution appeared while panning a deep picture. Converting a row at a
 time to floats and then with `qFloatToFloat16` takes about 0.15 ms. Measured outside the
 program, on a laptop in power-saving mode.
+
+## Tile textures on the linear preview path (2026-12-18)
+
+Each tile that comes into view is converted by a worker before upload, so its cost sets how
+soon full resolution appears while panning and zooming. `iv_benchmarks --benchmark_filter=^tile`
+measures one 256 × 256 tile on each path, on a laptop in power-saving mode, so only the ratios
+mean much.
+
+| Tile | Wide (16-bit, encoded) | Linear, first version | Linear, tables |
+| --- | --- | --- | --- |
+| 8-bit sRGB | 0.03 µs (no copy) | 11.7 ms | 0.24 ms |
+| 16-bit sRGB | 0.5 ms | 13.0 ms | 0.63 ms |
+| float sRGB | 0.6–1.0 ms | 10.1 ms | 1.6 ms |
+| 8-bit Adobe RGB | 2.0 ms | 63.7 ms | 2.2 ms |
+| 16-bit Adobe RGB | 5.8–7.7 ms | 52.3 ms | 2.8 ms |
+| float Adobe RGB | 6.4–10.9 ms | 53.5 ms | 2.5 ms |
+
+* The first version took a power per sample and Little CMS's float transform, which computes
+  the curves for every sample, where its 8- and 16-bit transforms use tables.
+* The fast path samples each profile's curves at 4097 points and multiplies by one matrix
+  between the primaries; integers without conversion are looked up in a table per range, kept
+  per worker thread. Little CMS's float transform stays as the reference in the tests, which
+  agree within 2·10⁻⁴, and for pictures with both a profile and transparency.
+* After the worker the tile becomes half floats for the texture. Qt's own conversion takes
+  0.47 ms from floats; the wide path converts a row at a time instead (above).

@@ -1507,3 +1507,204 @@ TEST(ImageView, HandsThePictureOverToTheNextView) {
     ASSERT_TRUE(settled(&large));
     EXPECT_EQ(large.imageWidth(), width + 32);
 }
+
+// The linear preview path (adjustments-draft.md, build order 1): tiles in linear light,
+// unclipped, which the shaders encode once at the end. These need a GPU, like the tests above.
+
+namespace {
+
+// The viewer page on a picture, at the size of a small window.
+struct LinearPreviewWindow {
+    BrowseContext context;
+    QQuickView window;
+    ImageView* view = nullptr;
+    bool usable = false;  // false on the software renderer, which has no shaders
+
+    explicit LinearPreviewWindow(const QString& path, bool sharp) {
+        window.engine()->addImageProvider(QLatin1StringView(iv::ThumbnailProvider::kProviderId), new iv::ThumbnailProvider);
+        window.setInitialProperties({{QStringLiteral("context"), QVariant::fromValue(&context)},
+                                     {QStringLiteral("active"), true},
+                                     {QStringLiteral("fullScreen"), true}});
+        window.setResizeMode(QQuickView::SizeRootObjectToView);
+        window.resize(400, 400);
+        window.loadFromModule("ImageViewer", "ViewerPage");
+        window.show();
+        if (!waitUntil([&] { return window.isExposed(); })) {
+            return;
+        }
+        QCoreApplication::processEvents();
+        if (window.rendererInterface()->graphicsApi() == QSGRendererInterface::Software) {
+            return;
+        }
+        view = window.rootObject()->property("view").value<ImageView*>();
+        window.rootObject()->setProperty("sharpResampling", sharp);
+        context.openPath(path);
+        usable = view && waitUntil([&] { return view->status() == ImageView::Status::Ready; });
+    }
+
+    // The window once the tiles of the current path have arrived.
+    QImage grab() {
+        waitUntil([] { return false; }, 500);
+        return grabIfShown(window);
+    }
+};
+
+int largestDifference(const QImage& a, const QImage& b, const QRect& area) {
+    int worst = 0;
+    for (int y = area.top(); y <= area.bottom(); y += 2) {
+        for (int x = area.left(); x <= area.right(); x += 2) {
+            const QColor p = a.pixelColor(x, y);
+            const QColor q = b.pixelColor(x, y);
+            worst = std::max({worst, std::abs(p.red() - q.red()), std::abs(p.green() - q.green()), std::abs(p.blue() - q.blue())});
+        }
+    }
+    return worst;
+}
+
+}  // namespace
+
+// Input: a 16-bit picture of smooth colour ramps, nothing adjusted, shown at 1:1 and reduced by
+// sharp resampling. The truth: the encoded path. The linear one encodes once instead of three
+// times, so the two may differ by a level of rounding and dither, no more.
+TEST(ColorPreview, TheLinearPathShowsWhatTheEncodedPathShows) {
+    QTemporaryDir dir;
+    TiffImage image;
+    image.width = 600;
+    image.height = 500;
+    image.bits = 16;
+    image.wide16 = [](int x, int y, int sample) {
+        return static_cast<std::uint16_t>(sample == 0 ? x * 109 : sample == 1 ? y * 131 : ((x + y) % 97) * 675);
+    };
+    const QString path = dir.filePath(QStringLiteral("ramps.tif"));
+    iv::test::writeTiff(QFileInfo(path).filesystemFilePath(), {image});
+
+    for (const bool sharp : {false, true}) {
+        LinearPreviewWindow shown(path, sharp);
+        if (!shown.usable) {
+            GTEST_SKIP() << "needs a GPU";
+        }
+        shown.view->setLinearPreview(false);  // whatever IV_LINEAR_PREVIEW says
+        if (!sharp) {
+            shown.view->actualSize();
+        }
+        const QImage encoded = shown.grab();
+        shown.view->setLinearPreview(true);
+        ASSERT_TRUE(waitUntil([&] { return shown.view->status() == ImageView::Status::Ready && shown.view->linearTiles(); }));
+        const QImage linear = shown.grab();
+        ASSERT_FALSE(encoded.isNull() || linear.isNull());
+        const qreal ratio = shown.window.devicePixelRatio();
+        const QRect area = QRectF(shown.view->imageToItem({0, 0}) * ratio, shown.view->imageToItem({600, 500}) * ratio)
+                               .toAlignedRect().adjusted(4, 4, -4, -4).intersected(QRect(QPoint(0, 0), encoded.size()).adjusted(4, 4, -4, -4));
+        ASSERT_GT(area.width() * area.height(), 10000);
+        EXPECT_LE(largestDifference(encoded, linear, area), 2) << (sharp ? "resampled" : "at 1:1");
+    }
+}
+
+// Input: a float picture, shown without stretching, whose two stripes lie past white, at 1.5
+// and 2. Lowering exposure by 3 stops brings them back as two grays on the linear path; the
+// encoded path clipped both to white before exposure saw them, so they stay one gray.
+TEST(ColorPreview, LoweringExposureBringsBackWhatLiesPastWhiteOnlyOnTheLinearPath) {
+    QTemporaryDir dir;
+    TiffImage image;
+    image.width = 300;
+    image.height = 200;
+    image.bits = 32;
+    image.sampleFormat = 3;  // SAMPLEFORMAT_IEEEFP
+    image.float32 = [](int x, int, int) { return x < 150 ? 1.5F : 2.0F; };
+    const QString path = dir.filePath(QStringLiteral("bright.tif"));
+    iv::test::writeTiff(QFileInfo(path).filesystemFilePath(), {image});
+
+    LinearPreviewWindow shown(path, false);
+    if (!shown.usable) {
+        GTEST_SKIP() << "needs a GPU";
+    }
+    shown.view->setLinearPreview(false);  // whatever IV_LINEAR_PREVIEW says
+    shown.view->setAutoContrast(false);
+    shown.view->actualSize();
+    const qreal ratio = shown.window.devicePixelRatio();
+    const QPoint left = (shown.view->imageToItem({75, 100}) * ratio).toPoint();
+    const QPoint right = (shown.view->imageToItem({225, 100}) * ratio).toPoint();
+    const auto stripes = [&] {
+        shown.view->previewColors({{QStringLiteral("exposure"), -3.0}});
+        const QImage grabbed = shown.grab();
+        return std::pair{grabbed.pixelColor(left).green(), grabbed.pixelColor(right).green()};
+    };
+    const auto [encodedLeft, encodedRight] = stripes();
+    EXPECT_LE(std::abs(encodedLeft - encodedRight), 2) << "both clipped to white first";
+    shown.view->setLinearPreview(true);
+    ASSERT_TRUE(waitUntil([&] { return shown.view->status() == ImageView::Status::Ready && shown.view->linearTiles(); }));
+    const auto [linearLeft, linearRight] = stripes();
+    EXPECT_GT(linearRight - linearLeft, 20) << "two grays, the brighter on the right";
+    EXPECT_LT(linearRight, 250) << "below white";
+}
+
+// Input: an 8-bit picture of colour ramps, shown 1:1, with the linear path allowed. 8-bit
+// pictures keep encoded tiles until Adjust opens; then linear ones are prepared while the
+// encoded ones stay, and take over in one frame. The truth: the picture before. No frame of
+// the change, grabbed as often as the window draws, differs from it by more than rounding.
+TEST(ColorPreview, OpeningAdjustChangesTheTilesWithoutAFlash) {
+    QTemporaryDir dir;
+    TiffImage image;
+    image.width = 600;
+    image.height = 500;
+    image.pixel = [](int x, int y) {
+        return Rgb{static_cast<std::uint8_t>(x * 255 / 600), static_cast<std::uint8_t>(y * 255 / 500), static_cast<std::uint8_t>((x + y) % 256)};
+    };
+    const QString path = dir.filePath(QStringLiteral("ramps8.tif"));
+    iv::test::writeTiff(QFileInfo(path).filesystemFilePath(), {image});
+
+    LinearPreviewWindow shown(path, false);
+    if (!shown.usable) {
+        GTEST_SKIP() << "needs a GPU";
+    }
+    shown.view->setLinearPreview(true);
+    shown.view->actualSize();
+    const QImage before = shown.grab();
+    EXPECT_FALSE(shown.view->linearTiles()) << "an 8-bit picture keeps encoded tiles";
+    const qreal ratio = shown.window.devicePixelRatio();
+    const QRect area = QRectF(shown.view->imageToItem({0, 0}) * ratio, shown.view->imageToItem({600, 500}) * ratio)
+                           .toAlignedRect().adjusted(4, 4, -4, -4).intersected(QRect(QPoint(0, 0), before.size()).adjusted(4, 4, -4, -4));
+    ASSERT_GT(area.width() * area.height(), 10000);
+
+    shown.view->setPreparingAdjustments(true);
+    int frames = 0;
+    int worst = 0;
+    QElapsedTimer timer;
+    timer.start();
+    while (!shown.view->linearTiles() && timer.elapsed() < 5000) {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
+        const QImage frame = grabIfShown(shown.window);
+        ASSERT_FALSE(frame.isNull());
+        worst = std::max(worst, largestDifference(before, frame, area));
+        ++frames;
+    }
+    ASSERT_TRUE(shown.view->linearTiles()) << "linear tiles took over";
+    worst = std::max(worst, largestDifference(before, shown.grab(), area));
+    EXPECT_GT(frames, 0);
+    EXPECT_LE(worst, 2) << "over " << frames << " frames";
+
+    // Closing Adjust goes back the same way.
+    shown.view->setPreparingAdjustments(false);
+    ASSERT_TRUE(waitUntil([&] { return !shown.view->linearTiles(); }));
+    EXPECT_LE(largestDifference(before, shown.grab(), area), 2);
+}
+
+// A picture of more than 8 bits has half-float tiles anyway, so it is linear from the start,
+// with no change when Adjust opens.
+TEST(ColorPreview, DeepPicturesAreLinearFromTheStart) {
+    QTemporaryDir dir;
+    TiffImage image;
+    image.bits = 16;
+    const QString path = dir.filePath(QStringLiteral("deep.tif"));
+    iv::test::writeTiff(QFileInfo(path).filesystemFilePath(), {image});
+
+    LinearPreviewWindow shown(path, false);
+    if (!shown.usable) {
+        GTEST_SKIP() << "needs a GPU";
+    }
+    shown.view->setLinearPreview(true);
+    ASSERT_TRUE(waitUntil([&] { return shown.view->status() == ImageView::Status::Ready; }));
+    EXPECT_TRUE(shown.view->linearTiles());
+    shown.view->setPreparingAdjustments(true);
+    EXPECT_TRUE(shown.view->linearTiles());
+}

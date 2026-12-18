@@ -30,6 +30,8 @@ struct TiffImage {
     std::function<std::uint8_t(int x, int y)> alpha{};  // the last sample, with extraSample
     // For 16-bit unsigned files, each sample at full precision instead of pixel.
     std::function<std::uint16_t(int x, int y, int sample)> wide16{};
+    // For 32-bit float files, each sample as is, past 1 too, instead of pixel.
+    std::function<float(int x, int y, int sample)> float32{};
     std::vector<TiffImage> subIfds{};  // written as SubIFDs of this image
 };
 
