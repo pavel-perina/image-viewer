@@ -32,6 +32,7 @@ Remove a line when it is done.
 
 - [ ] Previews of camera RAW files
 - [ ] Batch processing: resize, convert, rename
+- [ ] Copy Adjustments, Paste Adjustments to the selected pictures (plans.md, Batch processing)
 - [ ] Animation in GIF, WebP, AVIF and JPEG XL
 - [ ] A neutral gray surround for editing, and the final appearance
 - [ ] Sorting by the date taken; folders in the thumbnail grid

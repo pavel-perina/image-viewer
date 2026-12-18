@@ -39,6 +39,17 @@ here.
   format, with names made of a prefix, a suffix, a counter or the date. Perhaps kept as recipes.
 * It offers the processing the program has. Edits are values without a reference to a picture, so they
   can be repeated; for turns of JPEGs it could choose the lossless tools.
+* **First step: Copy Adjustments and Paste Adjustments.** Copy takes the adjustments of the picture
+  shown; Paste applies them to the selected thumbnails and saves each by a rule chosen once:
+  overwrite, or a suffix, or another folder. A series shot together then looks alike.
+* **A batch carries resolved values only.** Whatever is measured from a picture is measured once and
+  kept, never measured again per picture, or pictures of one series would drift apart: the display
+  range of Auto contrast, a white balance from Pick gray, the radius found by Sharpen's Auto, the
+  airlight of Haze. Per-pixel adjustments then give the same output for the same input in every
+  picture.
+* Local filters (Clarity, Local tone, Haze's transmission) still depend on each picture's content,
+  so where two pictures overlap they differ slightly even with the same values. Paste says so when
+  the copied adjustments include them.
 
 ## Adjust Colours
 
