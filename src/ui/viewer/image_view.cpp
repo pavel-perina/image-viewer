@@ -1,6 +1,7 @@
 #include "ui/viewer/image_view.h"
 
 #include <QDateTime>
+#include <QFloat16>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -79,6 +80,22 @@ bool fromTouchpad(const QWheelEvent& event) {
            || !event.pixelDelta().isNull();
 }
 
+// Rgba16 as half floats, a row at a time: QImage's own conversion from RGBA64 takes about 9 ms
+// for a 256 x 256 tile, this about 0.15 ms (performance-notes.md).
+QImage halfFloatImage(const ImageBuffer& pixels) {
+    QImage result(pixels.width(), pixels.height(), QImage::Format_RGBA16FPx4);
+    const auto samples = static_cast<std::size_t>(pixels.width()) * 4;
+    std::vector<float> row(samples);
+    for (int y = 0; y < pixels.height(); ++y) {
+        const auto* in = reinterpret_cast<const std::uint16_t*>(pixels.row(y));
+        for (std::size_t i = 0; i < samples; ++i) {
+            row[i] = static_cast<float>(in[i]) * (1.0F / 65535.0F);
+        }
+        qFloatToFloat16(reinterpret_cast<qfloat16*>(result.scanLine(y)), row.data(), static_cast<qsizetype>(samples));
+    }
+    return result;
+}
+
 // The pixels of a tile's texture. Half floats where the image has more than 8 bits, so that the
 // colour preview and sharp resampling work on all of them; 8 bits for the software renderer,
 // which shows no more, and for 8-bit images.
@@ -90,9 +107,7 @@ QImage tileImage(const ImageBuffer& tile, DisplayRange range, const ColorTransfo
     if (shown.format() != PixelFormat::Rgba16) {
         return toQImage(shown);
     }
-    const QImage pixels(reinterpret_cast<const uchar*>(shown.data()), shown.width(), shown.height(),
-                        static_cast<qsizetype>(shown.stride()), QImage::Format_RGBA64);
-    return pixels.convertToFormat(QImage::Format_RGBA16FPx4);  // a copy, so shown may go
+    return halfFloatImage(shown);
 }
 
 constexpr int kOpenPriority = 1000;

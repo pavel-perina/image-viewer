@@ -191,3 +191,11 @@ JPEG above) so that something shows early. Replacing both with the full decode t
 long in total but shows nothing until it is done; keeping the preview and then decoding fully
 costs about +110 ms before the sharp image at fit. libjpeg decodes on one thread, which is now
 most of the time.
+
+## Half floats for deep tiles (2026-12-18)
+
+Tiles of pictures with more than 8 bits become half floats for the texture. QImage's conversion
+from RGBA64 took about 9 ms for a 256 × 256 tile, more than the colour transform before it, and
+so set how soon full resolution appeared while panning a deep picture. Converting a row at a
+time to floats and then with `qFloatToFloat16` takes about 0.15 ms. Measured outside the
+program, on a laptop in power-saving mode.
