@@ -118,8 +118,11 @@ picture is I = J t + A (1 - t): the scene seen through haze of the airlight's co
 share 1 - t is added with distance. The darkest channel of a patch of a clear scene is near black,
 so what lifts it is haze. It is read on the same grid as the base of Local tone: the airlight is the
 mean colour of the haziest 0.1 %, the dark channel of I / A over patches of 1/48 of the long edge
-is smoothed by the guided filter along the picture's edges, and read back for each pixel through its
-own luminance. J = (I - A) / t + A brings the scene back, first in the linear stage, on the light as
+is smoothed by the guided filter along the picture's edges, and read back for each pixel through the
+base of Local tone, held between 0 and 1. Read through the pixel's own luminance, or let past 0 in
+deep shadow, it took lit leaves for hazier than their shadows and lifted foliage to a flat middle
+green, as a photo of distant trees showed; the base has the big edges, as trees against the sky, and
+no texture. J = (I - A) / t + A brings the scene back, first in the linear stage, on the light as
 it came.
 
 * **Haze,** -100 to 100: at 100 t = 1 - 0.95 d, as He leaves a little; below 0 t passes 1 and haze

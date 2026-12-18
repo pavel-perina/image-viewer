@@ -31,8 +31,10 @@ struct Haze {
 inline constexpr double kHazeStrength = 0.95;
 
 // What Haze reads of a picture: how hazy each place is, the dark channel of I / A smoothed and read
-// through the pixel's luminance, the airlight, and a few samples of the picture to keep its
-// brightness by.
+// through the base of the picture's tone, the airlight, and a few samples of the picture to keep
+// its brightness by. Through the base rather than the pixel's own luminance: within foliage the
+// filter learnt that lighter means hazier, so lit leaves were darkened down to their shadows and
+// the texture went flat. The base has big edges, as trees against the sky, but no texture.
 struct HazeMap {
     GuidedMap darkness;
     std::array<float, 3> airlight{1, 1, 1};
@@ -40,7 +42,7 @@ struct HazeMap {
 
     bool empty() const { return darkness.empty(); }
 };
-HazeMap hazeMapOf(const PictureGrid& grid);
+HazeMap hazeMapOf(const PictureGrid& grid, const ToneBase& base);
 
 // A pixel's linear RGB with the haze taken away or added, given its darkness from the map; then
 // times gain, which keeps the picture's brightness.

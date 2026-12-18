@@ -486,7 +486,7 @@ struct ImageView::Impl {
                 if (pixels && !stop.stop_requested()) {
                     const PictureGrid grid = pictureGridOf(applyOrientation(*pixels, orientation, stop), luminance);
                     const ToneBase base = toneBaseOf(grid);
-                    haze = std::make_shared<const HazeMap>(hazeMapOf(grid));
+                    haze = std::make_shared<const HazeMap>(hazeMapOf(grid, base));
                     const GuidedCoefficients& tone = base.coefficients;
                     const GuidedCoefficients& dark = haze->darkness.coefficients;
                     // The base above, the haze below; alpha stays 1, as an upload may

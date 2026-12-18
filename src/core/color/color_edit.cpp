@@ -280,7 +280,9 @@ struct MapRows {
 // read by the base's tone, then the black point and lift by the pixel's own, so that black stays
 // where it is set. Together the two tables make the one Tone uses alone.
 struct LocalStage {
+    // The base, read for Haze too; toned when Clarity or Local are set.
     MapRows base;
+    bool toned = false;
     LocalTone tone;
     ToneGains zones;
     ToneGains blacks;
@@ -291,7 +293,7 @@ struct LocalStage {
     int width = 0;
     int firstRow = 0;
 
-    bool active() const { return base.map || hazeMap; }
+    bool active() const { return base.map != nullptr; }
     int x(int pixel) const { return pixel % width; }
     int y(int pixel) const { return firstRow + pixel / width; }
 };
@@ -319,14 +321,14 @@ void throughLinear(std::vector<float>& samples, const std::optional<Matrix3>& ma
             const auto pixel = static_cast<int>(i / 3);
             const auto y = static_cast<float>(luminance[0] * rgb[0] + luminance[1] * rgb[1] + luminance[2] * rgb[2]);
             const float logY = logDomain(y, kToneBaseFloor);
+            const float base = local.base.at(local.x(pixel), local.y(pixel), logY);
             if (local.hazeMap) {
-                rgb = dehazed(local.haze, *local.hazeMap, rgb, local.darkness.at(local.x(pixel), local.y(pixel), logY), local.hazeGain);
+                rgb = dehazed(local.haze, *local.hazeMap, rgb, local.darkness.at(local.x(pixel), local.y(pixel), base), local.hazeGain);
             }
             if (matrix) {
                 rgb = *matrix * rgb;
             }
-            if (local.base.map) {
-                const float base = local.base.at(local.x(pixel), local.y(pixel), logY);
+            if (local.toned) {
                 const LocalToneGain gain = localToneGain(local.tone, logY, base, normOf(rgb));
                 if (!local.zones.isIdentity()) {
                     const double g = local.zones(normOf(rgb) * gain.normScale);
@@ -383,13 +385,13 @@ void throughLinearGray(std::vector<float>& samples, double gain, const ToneGains
         if (local.active()) {
             const auto pixel = static_cast<int>(i);
             const float logY = logDomain(static_cast<float>(linear), kToneBaseFloor);
+            const float base = local.base.at(local.x(pixel), local.y(pixel), logY);
             if (local.hazeMap) {
-                const float d = local.darkness.at(local.x(pixel), local.y(pixel), logY);
+                const float d = local.darkness.at(local.x(pixel), local.y(pixel), base);
                 linear = dehazed(local.haze, *local.hazeMap, {linear, linear, linear}, d, local.hazeGain)[0];
             }
             linear *= gain;
-            if (local.base.map) {
-                const float base = local.base.at(local.x(pixel), local.y(pixel), logY);
+            if (local.toned) {
                 const LocalToneGain g = localToneGain(local.tone, logY, base, linear);
                 if (!local.zones.isIdentity()) {
                     linear *= local.zones(linear * g.normScale);
@@ -1013,17 +1015,18 @@ ImageBuffer applyColor(const ImageBuffer& source, const ColorEdit& edit, const s
         if (stop.stop_requested()) {
             return {};
         }
-        if (local) {
-            base = toneBaseOf(grid);
-        }
+        base = toneBaseOf(grid);
         if (hazy) {
-            hazeMap = hazeMapOf(grid);
+            hazeMap = hazeMapOf(grid, base);
         }
     }
     LocalStage localStage;
     localStage.width = width;
-    if (local) {
+    if (local || hazy) {
         localStage.base.map = &base;
+    }
+    if (local) {
+        localStage.toned = true;
         localStage.tone = edit.local;
         localStage.zones = toneGains(withoutBlacks(edit.zones));
         localStage.blacks = toneGains(ToneZones{.blacks = edit.zones.blacks});

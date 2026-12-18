@@ -51,7 +51,7 @@ FloatPlane minimumFilter(const FloatPlane& plane, int radius) {
 
 }  // namespace
 
-HazeMap hazeMapOf(const PictureGrid& grid) {
+HazeMap hazeMapOf(const PictureGrid& grid, const ToneBase& base) {
     HazeMap map;
     map.darkness.width = grid.width;
     map.darkness.height = grid.height;
@@ -94,13 +94,20 @@ HazeMap hazeMapOf(const PictureGrid& grid) {
                                       grid.blue.values[i] / map.airlight[2]});
     }
     const FloatPlane raw = minimumFilter(darkest, patch);
-    map.darkness.coefficients = guidedCoefficients(grid.logLuminance, raw, static_cast<int>(kHazeSmoothing * patch), kHazeEps);
+    // Guided by the base on the grid, as it is read through the base at each pixel.
+    FloatPlane smooth(w, h);
+    for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < w; ++x) {
+            smooth.at(x, y) = base.coefficients.a.at(x, y) * grid.logLuminance.at(x, y) + base.coefficients.b.at(x, y);
+        }
+    }
+    map.darkness.coefficients = guidedCoefficients(smooth, raw, static_cast<int>(kHazeSmoothing * patch), kHazeEps);
 
     // Samples evenly across the grid, for the gain that keeps the brightness.
     const int stride = std::max(1, static_cast<int>(std::sqrt(static_cast<double>(n) / kGainSamples)));
     for (int y = stride / 2; y < h; y += stride) {
         for (int x = stride / 2; x < w; x += stride) {
-            const float d = map.darkness.coefficients.a.at(x, y) * grid.logLuminance.at(x, y) + map.darkness.coefficients.b.at(x, y);
+            const float d = map.darkness.coefficients.a.at(x, y) * smooth.at(x, y) + map.darkness.coefficients.b.at(x, y);
             map.samples.push_back({grid.red.at(x, y), grid.green.at(x, y), grid.blue.at(x, y), d});
         }
     }
@@ -110,7 +117,11 @@ HazeMap hazeMapOf(const PictureGrid& grid) {
 std::array<double, 3> dehazed(const Haze& haze, const HazeMap& map, const std::array<double, 3>& rgb, float darkness, double gain) {
     const double strength = kHazeStrength * std::clamp(haze.amount, -1.0, 1.0);
     const double floor = 1 / std::clamp(haze.limit, 1.5, 5.0);
-    double t = std::clamp(1 - strength * darkness, floor, 1 / floor);
+    // The smoothed map runs past the dark channel's range in deep shadow, read through a base darker
+    // than the grid's; below 0 it would add haze where it is taken away, lifting the shadows of
+    // foliage to a flat middle, and the other way round.
+    const double d = std::clamp(static_cast<double>(darkness), 0.0, 1.0);
+    double t = std::clamp(1 - strength * d, floor, 1 / floor);
     if (strength > 0 && haze.sky > 0) {
         // Colours near the airlight's are mostly sky, which the dark channel takes for thick haze:
         // they keep more of it the nearer they are.

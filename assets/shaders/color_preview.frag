@@ -207,7 +207,7 @@ vec4 mapsAt(vec2 uv) {
 // As dehazed in core/haze.cpp, before the gain.
 const float kSkyTolerance = 0.4;
 vec3 dehazed(vec3 c, float darkness) {
-    float t = clamp(1.0 - haze.x * darkness, haze.y, 1.0 / haze.y);
+    float t = clamp(1.0 - haze.x * clamp(darkness, 0.0, 1.0), haze.y, 1.0 / haze.y);
     if (haze.x > 0.0 && haze.z > 0.0) {
         const vec3 d = c - airlight.rgb;
         t += (1.0 - t) * min(haze.z, 1.0) * exp(-dot(d, d) / (2.0 * kSkyTolerance * kSkyTolerance));
@@ -276,7 +276,7 @@ void main() {
         const float base = maps.x * logY + maps.y;
         // Haze first, on the light as it came.
         if (hazy) {
-            linear = dehazed(linear, maps.z * logY + maps.w);
+            linear = dehazed(linear, maps.z * base + maps.w);  // through the base, as in core
         }
         if (useWhite > 0.5) {
             linear = mat3(whiteMatrix) * linear;

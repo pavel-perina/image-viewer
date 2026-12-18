@@ -86,7 +86,7 @@ TEST(Haze, TakingHazeAwayBringsBackColourWhereItWasHazy) {
     edit.haze.sky = 0;
     const ImageBuffer out = applyColor(image, edit);
 
-    const HazeMap map = hazeMapOf(pictureGridOf(image, {0.2126, 0.7152, 0.0722}));
+    const HazeMap map = hazeMapOf(pictureGridOf(image, {0.2126, 0.7152, 0.0722}), toneBaseOf(pictureGridOf(image, {0.2126, 0.7152, 0.0722})));
     for (std::size_t c = 0; c < 3; ++c) {
         EXPECT_NEAR(map.airlight[c], kAir[c], 0.05) << "channel " << c;
     }
@@ -178,4 +178,76 @@ TEST(Haze, ZeroIsTheIdentity) {
     EXPECT_TRUE(edit.isIdentity());
     edit.haze.amount = 0.1;
     EXPECT_FALSE(edit.isIdentity());
+}
+
+// Why: distant trees went to a flat middle gray with Haze, and gained texture below 0. The haze
+// map must be smooth at the scale of foliage: if it followed the texture, lighter leaves, nearer
+// the airlight's colour, were taken for hazier and darkened more than the dark ones, most where
+// the filter learnt from the edge against the sky that light means haze. Input: a textured dark
+// green behind half its light of haze, just under a blue sky and a horizon of pure haze. The truth:
+// the texture keeps its order and gains depth in stops, as the haze that flattened it goes.
+TEST(Haze, TextureBehindHazeGainsDepthAndKeepsItsOrder) {
+    const int w = 200;
+    const int h = 120;
+    const ImageBuffer image = ImageBuffer::create({w, h}, PixelFormat::Rgba32F);
+    const auto leaf = [](int x, int y) { return ((x / 2 + y / 2) % 2) ? 1.6 : 0.6; };
+    for (int y = 0; y < h; ++y) {
+        auto* row = reinterpret_cast<float*>(image.row(y));
+        for (int x = 0; x < w; ++x) {
+            // Sky down to the treeline at row 50, as distant trees stand against it.
+            std::array<double, 3> c = y < kHorizon ? kAir : std::array<double, 3>{0.55, 0.68, 0.9};
+            if (y >= 50) {
+                const double l = leaf(x, y);
+                const std::array<double, 3> j{0.04 * l, 0.09 * l, 0.03 * l};
+                for (std::size_t k = 0; k < 3; ++k) {
+                    c[k] = j[k] * 0.5 + kAir[k] * 0.5;
+                }
+            }
+            for (int k = 0; k < 3; ++k) {
+                row[4 * x + k] = static_cast<float>(srgbEncode(c[static_cast<std::size_t>(k)]));
+            }
+            row[4 * x + 3] = 1;
+        }
+    }
+    const auto depth = [&](const ImageBuffer& picture) {
+        double light = 0;
+        double dark = 0;
+        int n = 0;
+        for (int y = 52; y < 64; ++y) {
+            for (int x = 90; x < 110; ++x) {
+                const auto c = linearAt(picture, x, y);
+                const double stops = std::log2(std::max(0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2], 1e-6));
+                (leaf(x, y) > 1 ? light : dark) += stops;
+                ++n;
+            }
+        }
+        return (light - dark) / (n / 2);
+    };
+    const double before = depth(image);
+    for (const double amount : {0.5, 1.0}) {
+        ColorEdit edit;
+        edit.haze.amount = amount;
+        EXPECT_GT(depth(applyColor(image, edit)), before * 1.2) << "at " << amount;
+    }
+    ColorEdit added;
+    added.haze.amount = -1;
+    const double flattened = depth(applyColor(image, added));
+    EXPECT_GT(flattened, 0) << "the order kept";
+    EXPECT_LT(flattened, before) << "adding haze takes depth away";
+}
+
+// Why: on a photo of distant trees, Haze lifted the shadows of foliage to a flat middle green and
+// below 0 deepened them: the smoothed map ran below 0 in deep shadow, where t then passed 1 and
+// added haze instead of taking it away. The truth: a place the map reads as clearer than clear is
+// left as it is, either way.
+TEST(Haze, AMapBelowZeroLeavesThePixelAlone) {
+    HazeMap map;
+    map.airlight = {0.45F, 0.55F, 0.6F};
+    const std::array<double, 3> shadow{0.01, 0.03, 0.005};
+    for (const double amount : {1.0, -1.0}) {
+        const auto out = dehazed(Haze{.amount = amount, .limit = 2, .sky = 0}, map, shadow, -0.4F, 1);
+        for (std::size_t c = 0; c < 3; ++c) {
+            EXPECT_NEAR(out[c], shadow[c], 1e-12) << "amount " << amount << ", channel " << c;
+        }
+    }
 }
