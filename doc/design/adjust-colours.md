@@ -128,8 +128,10 @@ it came.
 * **Haze,** -100 to 100: at 100 t = 1 - 0.95 d, as He leaves a little; below 0 t passes 1 and haze
   is added. The prototype took 0.9 with t down to 0.25, which stretched the haziest places four
   times and darkened sky and distance hard.
-* **Haze limit,** 1.5 to 5 times, 2 at first: the most the haziest places are stretched, t held to
-  at least its inverse. It is what keeps the effect from being too strong.
+* **Haze limit,** 1.2 to 2.5 times, 2 at first: the most the haziest places are stretched, t held to
+  at least its inverse. It is what keeps the effect from being too strong. The range is
+  where it does something: at 1.2 it holds back haze over 18 % thick, at 2.5 only over 63 %, which a
+  photo of distant hills had nowhere. Thicker haze leaves too little of the scene to bring back.
 * **Spare sky,** 0 to 100 %, 50 at first: a blue sky has no dark channel either and is taken for
   thick haze. Colours near the airlight's, by a bell 0.4 wide in linear light, keep more of their
   haze, raised towards t = 1 after the limit.

@@ -481,8 +481,8 @@ ToolPanel {
             enabled: panel.haze !== 0
             value: panel.hazeLimit
             defaultValue: 2
-            from: 1.5
-            to: 5
+            from: 1.2
+            to: 2.5
             stepSize: 0.1
             decimals: 1
             onModified: (value) => panel.hazeLimit = value

@@ -15,8 +15,8 @@ namespace iv {
 struct Haze {
     // -1 to 1: how much haze is taken away; below 0 it is added.
     double amount = 0;
-    // The most the contrast of the haziest places is raised, from 1.5 to 5 times: what keeps the
-    // effect from being too strong.
+    // The most the contrast of the haziest places is raised, from kHazeLimitLeast to
+    // kHazeLimitMost times: what keeps the effect from being too strong.
     double limit = 2;
     // 0 to 1: how much colours near the airlight's, mostly sky, are spared.
     double sky = 0.5;
@@ -29,6 +29,10 @@ struct Haze {
 // He, Sun and Tang leave a little. The prototype stretched the haziest places up to 4 times and
 // darkened sky and distance heavily; the limit holds them to 2 times unless set higher.
 inline constexpr double kHazeStrength = 0.95;
+// The range of the limit, where it does something: at 1.2 it holds back haze over 18 % thick, at 2.5
+// only over 63 %, so a higher one would look the same.
+inline constexpr double kHazeLimitLeast = 1.2;
+inline constexpr double kHazeLimitMost = 2.5;
 
 // What Haze reads of a picture: how hazy each place is, the dark channel of I / A smoothed and read
 // through the base of the picture's tone, the airlight, and a few samples of the picture to keep

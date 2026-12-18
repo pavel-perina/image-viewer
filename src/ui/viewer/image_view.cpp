@@ -419,7 +419,7 @@ struct ImageView::Impl {
         edit.chroma = value("saturation", 1);
         edit.vibrance = std::clamp(value("vibrance", 0), -1.0, 1.0);
         edit.local = {std::clamp(value("clarity", 0), -1.0, 1.0), std::clamp(value("local", 0), 0.0, 1.0)};
-        edit.haze = {std::clamp(value("haze", 0), -1.0, 1.0), std::clamp(value("hazeLimit", 2), 1.5, 5.0),
+        edit.haze = {std::clamp(value("haze", 0), -1.0, 1.0), std::clamp(value("hazeLimit", 2), kHazeLimitLeast, kHazeLimitMost),
                      std::clamp(value("hazeSky", 0.5), 0.0, 1.0)};
         edit.protectSkin = settings.value(QStringLiteral("protectSkin"), true).toBool();
         edit.gamutMap = settings.value(QStringLiteral("gamutMap"), true).toBool();

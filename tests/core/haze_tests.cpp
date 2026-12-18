@@ -71,7 +71,7 @@ TEST(Haze, TheModelIsInvertedExactly) {
     for (std::size_t c = 0; c < 3; ++c) {
         hazy[c] = scene[c] * t + map.airlight[c] * (1 - t);
     }
-    const auto out = dehazed(Haze{.amount = 1, .limit = 5, .sky = 0}, map, hazy, static_cast<float>(darkness), 1);
+    const auto out = dehazed(Haze{.amount = 1, .limit = 2.5, .sky = 0}, map, hazy, static_cast<float>(darkness), 1);
     for (std::size_t c = 0; c < 3; ++c) {
         EXPECT_NEAR(out[c], scene[c], 1e-9);
     }
@@ -123,10 +123,15 @@ TEST(Haze, NegativeAmountsAddHaze) {
 TEST(Haze, TheLimitHoldsBackTheHaziestPlaces) {
     const ImageBuffer image = hazyPicture(240, 120);
     ColorEdit strong;
-    strong.haze = {.amount = 1, .limit = 5, .sky = 0};
+    strong.haze = {.amount = 1, .limit = 2.5, .sky = 0};
     ColorEdit held = strong;
-    held.haze.limit = 1.5;
+    held.haze.limit = 1.2;
     EXPECT_GT(chromaAt(applyColor(image, strong), 230, 55), chromaAt(applyColor(image, held), 230, 55) * 1.2);
+    // Past the range it is the most the range has, as the panel offers no more.
+    HazeMap map;
+    map.airlight = {0.8F, 0.85F, 0.9F};
+    const std::array<double, 3> hazy{0.7, 0.75, 0.8};
+    EXPECT_EQ(dehazed({.amount = 1, .limit = 5, .sky = 0}, map, hazy, 1, 1), dehazed({.amount = 1, .limit = 2.5, .sky = 0}, map, hazy, 1, 1));
 }
 
 // Above the horizon, a blue sky darker than the airlight has no dark channel either and is taken
@@ -173,7 +178,7 @@ TEST(Haze, TheSkyIsSpared) {
 // Haze 0 is no edit.
 TEST(Haze, ZeroIsTheIdentity) {
     ColorEdit edit;
-    edit.haze.limit = 4;
+    edit.haze.limit = 2.5;
     edit.haze.sky = 1;
     EXPECT_TRUE(edit.isIdentity());
     edit.haze.amount = 0.1;

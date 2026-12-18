@@ -116,7 +116,7 @@ HazeMap hazeMapOf(const PictureGrid& grid, const ToneBase& base) {
 
 std::array<double, 3> dehazed(const Haze& haze, const HazeMap& map, const std::array<double, 3>& rgb, float darkness, double gain) {
     const double strength = kHazeStrength * std::clamp(haze.amount, -1.0, 1.0);
-    const double floor = 1 / std::clamp(haze.limit, 1.5, 5.0);
+    const double floor = 1 / std::clamp(haze.limit, kHazeLimitLeast, kHazeLimitMost);
     // The smoothed map runs past the dark channel's range in deep shadow, read through a base darker
     // than the grid's; below 0 it would add haze where it is taken away, lifting the shadows of
     // foliage to a flat middle, and the other way round.

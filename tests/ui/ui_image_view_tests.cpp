@@ -1042,7 +1042,7 @@ TEST(ColorPreview, TheShaderShowsWhatApplyingGivesWithClarityLocalAndHaze) {
     // Haze, taken first on the light as it came: alone, stretched to its limit without sparing the
     // sky, added, and with Clarity and Local on the same maps.
     compare({{QStringLiteral("haze"), 0.8}});
-    compare({{QStringLiteral("haze"), 1.0}, {QStringLiteral("hazeLimit"), 4.0}, {QStringLiteral("hazeSky"), 0.0}});
+    compare({{QStringLiteral("haze"), 1.0}, {QStringLiteral("hazeLimit"), 2.5}, {QStringLiteral("hazeSky"), 0.0}});
     compare({{QStringLiteral("haze"), -0.6}, {QStringLiteral("clarity"), 0.4}, {QStringLiteral("local"), 1.0},
              {QStringLiteral("shadows"), 1.0}});
 
