@@ -10,6 +10,12 @@ inline double srgbDecode(double c) {
     return std::copysign(a <= 0.04045 ? a / 12.92 : std::pow((a + 0.055) / 1.055, 2.4), c);
 }
 
+// The sRGB curve past white by its formula and below black by its straight part, as Little CMS
+// continues it and the preview shader encodes: for linear light that may leave the range.
+inline double srgbDecodeExtended(double c) {
+    return c < 0 ? c / 12.92 : srgbDecode(c);
+}
+
 inline double srgbEncode(double c) {
     const double a = std::abs(c);
     return std::copysign(a <= 0.0031308 ? a * 12.92 : 1.055 * std::pow(a, 1 / 2.4) - 0.055, c);

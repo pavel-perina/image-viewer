@@ -11,6 +11,7 @@
 #include <new>
 #include <tuple>
 
+#include "core/color/oklab.h"
 #include "core/model/image_source.h"
 
 namespace iv {
@@ -119,6 +120,134 @@ bool isIdentity(cmsHTRANSFORM transform, bool gray) {
     return true;
 }
 
+// The profile's RGB to XYZ, referred to D65, as profileRgbToXyz says.
+std::optional<Matrix3> openProfileRgbToXyz(cmsHPROFILE profile) {
+    if (cmsGetColorSpace(profile) != cmsSigRgbData || !cmsIsMatrixShaper(profile)) {
+        return std::nullopt;
+    }
+    const auto* r = static_cast<const cmsCIEXYZ*>(cmsReadTag(profile, cmsSigRedColorantTag));
+    const auto* g = static_cast<const cmsCIEXYZ*>(cmsReadTag(profile, cmsSigGreenColorantTag));
+    const auto* b = static_cast<const cmsCIEXYZ*>(cmsReadTag(profile, cmsSigBlueColorantTag));
+    if (!r || !g || !b) {
+        return std::nullopt;
+    }
+    const Matrix3 d50{{r->X, g->X, b->X, r->Y, g->Y, b->Y, r->Z, g->Z, b->Z}};
+    // The profile's adaptation from its own white to D50, undone; else Bradford to D65.
+    Matrix3 back = bradfordAdaptation({0.9642, 1.0, 0.8249}, {0.95047, 1.0, 1.08883});
+    // Read as nine numbers, row by row.
+    if (const auto* chad = static_cast<const cmsFloat64Number*>(cmsReadTag(profile, cmsSigChromaticAdaptationTag))) {
+        Matrix3 toD50;
+        std::copy_n(chad, 9, toD50.m.begin());
+        if (std::isfinite(toD50.inverse().m[0])) {
+            back = toD50.inverse();
+        }
+    }
+    const Matrix3 m = back * d50;
+    const auto white = m * std::array<double, 3>{1, 1, 1};
+    if (!(white[1] > 0) || !std::isfinite(m.inverse().m[0])) {
+        return std::nullopt;
+    }
+    return m;
+}
+
+
+}  // namespace
+
+// The source's curves and the display's, sampled, and the matrix between their primaries.
+struct LinearPath {
+    static constexpr int kSteps = 4096;
+
+    std::array<cmsToneCurve*, 3> source{};   // encoded to linear, the subimage's profile
+    std::array<cmsToneCurve*, 3> display{};  // linear to encoded, the display's, reversed
+    std::array<std::vector<float>, 3> sourceTable;
+    std::array<std::vector<float>, 3> displayTable;  // to the display's encoding, then decoded as sRGB
+    bool displayIsSrgb = false;  // displayTable is the identity
+    std::array<float, 9> matrix{};
+
+    LinearPath() = default;
+    LinearPath(const LinearPath&) = delete;
+    LinearPath& operator=(const LinearPath&) = delete;
+    ~LinearPath() {
+        for (cmsToneCurve* curve : source) {
+            if (curve) {
+                cmsFreeToneCurve(curve);
+            }
+        }
+        for (cmsToneCurve* curve : display) {
+            if (curve) {
+                cmsFreeToneCurve(curve);
+            }
+        }
+    }
+
+    static float lookup(const std::vector<float>& table, float x) {
+        const float place = x * kSteps;
+        const int i = std::min(static_cast<int>(place), kSteps - 1);
+        const float f = place - static_cast<float>(i);
+        return table[static_cast<std::size_t>(i)] + (table[static_cast<std::size_t>(i) + 1] - table[static_cast<std::size_t>(i)]) * f;
+    }
+
+    // Past the ends, rare outside floats, by the curves themselves, which Little CMS continues.
+    float toLinear(int c, float x) const {
+        return x >= 0 && x <= 1 ? lookup(sourceTable[static_cast<std::size_t>(c)], x)
+                                : cmsEvalToneCurveFloat(source[static_cast<std::size_t>(c)], x);
+    }
+
+    float toPreview(int c, float x) const {
+        if (displayIsSrgb) {
+            return x;
+        }
+        return x >= 0 && x <= 1 ? lookup(displayTable[static_cast<std::size_t>(c)], x)
+                                : static_cast<float>(srgbDecodeExtended(cmsEvalToneCurveFloat(display[static_cast<std::size_t>(c)], x)));
+    }
+};
+
+namespace {
+
+// Null unless both are RGB matrix-shaper profiles with curves that can be read and reversed.
+std::shared_ptr<const LinearPath> makeLinearPath(cmsHPROFILE source, cmsHPROFILE display) {
+    const std::optional<Matrix3> sourceMatrix = openProfileRgbToXyz(source);
+    const std::optional<Matrix3> displayMatrix = openProfileRgbToXyz(display);
+    if (!sourceMatrix || !displayMatrix) {
+        return nullptr;
+    }
+    auto path = std::make_shared<LinearPath>();
+    constexpr std::array<cmsTagSignature, 3> kCurves{cmsSigRedTRCTag, cmsSigGreenTRCTag, cmsSigBlueTRCTag};
+    for (std::size_t c = 0; c < 3; ++c) {
+        const auto* from = static_cast<const cmsToneCurve*>(cmsReadTag(source, kCurves[c]));
+        const auto* to = static_cast<const cmsToneCurve*>(cmsReadTag(display, kCurves[c]));
+        if (!from || !to) {
+            return nullptr;
+        }
+        path->source[c] = cmsDupToneCurve(from);
+        path->display[c] = cmsReverseToneCurve(to);
+        if (!path->source[c] || !path->display[c]) {
+            return nullptr;
+        }
+        path->sourceTable[c].resize(LinearPath::kSteps + 1);
+        path->displayTable[c].resize(LinearPath::kSteps + 1);
+        for (int i = 0; i <= LinearPath::kSteps; ++i) {
+            const float x = static_cast<float>(i) / LinearPath::kSteps;
+            path->sourceTable[c][static_cast<std::size_t>(i)] = cmsEvalToneCurveFloat(path->source[c], x);
+            path->displayTable[c][static_cast<std::size_t>(i)] =
+                static_cast<float>(srgbDecodeExtended(cmsEvalToneCurveFloat(path->display[c], x)));
+        }
+    }
+    path->displayIsSrgb = true;
+    for (const auto& table : path->displayTable) {
+        for (int i = 0; i <= LinearPath::kSteps; ++i) {
+            if (std::abs(table[static_cast<std::size_t>(i)] - static_cast<float>(i) / LinearPath::kSteps) > 1e-5F) {
+                path->displayIsSrgb = false;
+            }
+        }
+    }
+    const Matrix3 m = displayMatrix->inverse() * *sourceMatrix;
+    for (std::size_t i = 0; i < 9; ++i) {
+        path->matrix[i] = static_cast<float>(m.m[i]);
+    }
+    return path;
+}
+
 std::shared_ptr<const ColorTransform> buildTransform(const IccBytes& sourceBytes, bool grayPixels, PixelFormat format,
                                                      const IccBytes* displayBytes) {
     Profile source = openProfile(sourceBytes);
@@ -166,10 +295,12 @@ std::shared_ptr<const ColorTransform> buildTransform(const IccBytes& sourceBytes
     }
     // Little CMS leaves floats unbounded between matrix-shaper profiles, and only there.
     void* floating = nullptr;
+    std::shared_ptr<const LinearPath> linear;
     if (!gray && cmsIsMatrixShaper(source.get()) && cmsIsMatrixShaper(display.get())) {
-        floating = makeTransform(source.get(), TYPE_RGBA_FLT, display.get(), TYPE_RGBA_FLT);
+        linear = makeLinearPath(source.get(), display.get());
+        floating = linear ? makeTransform(source.get(), TYPE_RGBA_FLT, display.get(), TYPE_RGBA_FLT) : nullptr;
     }
-    return std::make_shared<const ColorTransform>(eightBit, direct, wide, floating, format);
+    return std::make_shared<const ColorTransform>(eightBit, direct, wide, floating, floating ? std::move(linear) : nullptr, format);
 }
 
 struct CacheEntry {
@@ -201,33 +332,9 @@ Matrix3 rgbToXyz(const RgbPrimaries& p) {
 
 std::optional<Matrix3> profileRgbToXyz(std::span<const std::uint8_t> bytes) {
     const Profile profile = openProfile(bytes);
-    if (!profile || cmsGetColorSpace(profile.get()) != cmsSigRgbData || !cmsIsMatrixShaper(profile.get())) {
-        return std::nullopt;
-    }
-    const auto* r = static_cast<const cmsCIEXYZ*>(cmsReadTag(profile.get(), cmsSigRedColorantTag));
-    const auto* g = static_cast<const cmsCIEXYZ*>(cmsReadTag(profile.get(), cmsSigGreenColorantTag));
-    const auto* b = static_cast<const cmsCIEXYZ*>(cmsReadTag(profile.get(), cmsSigBlueColorantTag));
-    if (!r || !g || !b) {
-        return std::nullopt;
-    }
-    const Matrix3 d50{{r->X, g->X, b->X, r->Y, g->Y, b->Y, r->Z, g->Z, b->Z}};
-    // The profile's adaptation from its own white to D50, undone; else Bradford to D65.
-    Matrix3 back = bradfordAdaptation({0.9642, 1.0, 0.8249}, {0.95047, 1.0, 1.08883});
-    // Read as nine numbers, row by row.
-    if (const auto* chad = static_cast<const cmsFloat64Number*>(cmsReadTag(profile.get(), cmsSigChromaticAdaptationTag))) {
-        Matrix3 toD50;
-        std::copy_n(chad, 9, toD50.m.begin());
-        if (std::isfinite(toD50.inverse().m[0])) {
-            back = toD50.inverse();
-        }
-    }
-    const Matrix3 m = back * d50;
-    const auto white = m * std::array<double, 3>{1, 1, 1};
-    if (!(white[1] > 0) || !std::isfinite(m.inverse().m[0])) {
-        return std::nullopt;
-    }
-    return m;
+    return profile ? openProfileRgbToXyz(profile.get()) : std::nullopt;
 }
+
 
 Matrix3 bradfordAdaptation(const std::array<double, 3>& fromWhite, const std::array<double, 3>& toWhite) {
     constexpr Matrix3 kBradford{{0.8951, 0.2664, -0.1614, -0.7502, 1.7135, 0.0367, 0.0389, -0.0685, 1.0296}};
@@ -374,8 +481,9 @@ std::string displayProfileProblem(std::span<const std::uint8_t> bytes) {
     return {};
 }
 
-ColorTransform::ColorTransform(void* eightBit, void* direct, void* wide, void* floating, PixelFormat format)
-    : m_eightBit(eightBit), m_direct(direct), m_wide(wide), m_floating(floating), m_format(format) {}
+ColorTransform::ColorTransform(void* eightBit, void* direct, void* wide, void* floating, std::shared_ptr<const LinearPath> linear,
+                               PixelFormat format)
+    : m_eightBit(eightBit), m_direct(direct), m_wide(wide), m_floating(floating), m_linear(std::move(linear)), m_format(format) {}
 
 ColorTransform::~ColorTransform() {
     if (m_eightBit) {
@@ -430,6 +538,22 @@ ImageBuffer ColorTransform::applyFloat(const ImageBuffer& source) const {
         cmsDoTransform(m_floating, source.row(y), target.row(y), static_cast<cmsUInt32Number>(width));
     }
     return target;
+}
+
+void ColorTransform::linearizeRow(float* rgba, int width) const {
+    if (!m_linear) {
+        return;
+    }
+    const LinearPath& path = *m_linear;
+    const auto& m = path.matrix;
+    for (int x = 0; x < width; ++x, rgba += 4) {
+        const float r = path.toLinear(0, rgba[0]);
+        const float g = path.toLinear(1, rgba[1]);
+        const float b = path.toLinear(2, rgba[2]);
+        rgba[0] = path.toPreview(0, m[0] * r + m[1] * g + m[2] * b);
+        rgba[1] = path.toPreview(1, m[3] * r + m[4] * g + m[5] * b);
+        rgba[2] = path.toPreview(2, m[6] * r + m[7] * g + m[8] * b);
+    }
 }
 
 std::shared_ptr<const ColorTransform> displayTransform(const SubimageInfo& subimage, const ColorTarget& target) {

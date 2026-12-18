@@ -66,10 +66,13 @@ struct ColorTarget {
     std::shared_ptr<const IccBytes> displayProfile;  // null for sRGB
 };
 
+struct LinearPath;
+
 // Converts the pixels of a subimage for a display. Safe to use from several threads.
 class ColorTransform {
 public:
-    ColorTransform(void* eightBit, void* direct, void* wide, void* floating, PixelFormat format);
+    ColorTransform(void* eightBit, void* direct, void* wide, void* floating, std::shared_ptr<const LinearPath> linear,
+                   PixelFormat format);
     ~ColorTransform();
     ColorTransform(const ColorTransform&) = delete;
     ColorTransform& operator=(const ColorTransform&) = delete;
@@ -86,12 +89,17 @@ public:
     // Takes Rgba32F with the colours in the subimage's encoding, 0 to 1 and beyond, and returns
     // Rgba32F for the display without clipping. The same buffer back when it cannot.
     ImageBuffer applyFloat(const ImageBuffer& source) const;
+    // What applyFloat and decoding by the sRGB curve give together, in place on a row of Rgba32F,
+    // by the profiles' curves as tables and their matrices as one: many times faster, for the
+    // preview's tiles. Leaves the row alone where appliesToFloats is false.
+    void linearizeRow(float* rgba, int width) const;
 
 private:
     void* m_eightBit;
     void* m_direct;
     void* m_wide;
     void* m_floating;
+    std::shared_ptr<const LinearPath> m_linear;
     PixelFormat m_format;
 };
 

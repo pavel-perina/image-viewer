@@ -561,3 +561,36 @@ TEST(Color, TheLinearPreviewFallsBackToTheWidePathForOtherProfiles) {
         EXPECT_NEAR(shown[c], srgbDecodeExtended(expected[c] / 255.0), 1e-6);
     }
 }
+
+// The fast path of the linear preview reads the profiles' curves from tables and multiplies by
+// one matrix; Little CMS's own float transform, decoded by the sRGB curve, is the truth. Input:
+// colours across the range and past both ends, from Adobe RGB to sRGB and from sRGB to an Adobe
+// RGB display, whose curve is not sRGB's.
+TEST(Color, TheFastLinearPathAgreesWithLittleCms) {
+    ColorTarget adobeDisplay;
+    adobeDisplay.displayProfile = std::make_shared<const IccBytes>(adobeRgbProfile());
+    const std::vector<std::pair<SubimageInfo, ColorTarget>> cases{{rgbImage(adobeRgbProfile(), PixelFormat::Rgba32F), {}},
+                                                                  {rgbImage({}, PixelFormat::Rgba32F), adobeDisplay}};
+    std::mt19937 random(3);
+    std::uniform_real_distribution<float> value(-0.2F, 1.6F);
+    for (const auto& [info, target] : cases) {
+        const auto transform = displayTransform(info, target);
+        ASSERT_NE(transform, nullptr);
+        ASSERT_TRUE(transform->appliesToFloats());
+        const ImageBuffer colours = ImageBuffer::create({500, 1}, PixelFormat::Rgba32F);
+        auto* in = reinterpret_cast<float*>(colours.row(0));
+        for (int i = 0; i < 500 * 4; ++i) {
+            in[i] = i % 4 == 3 ? 1.0F : value(random);
+        }
+        const ImageBuffer exact = transform->applyFloat(colours);
+        std::vector<float> fast(in, in + 500 * 4);
+        transform->linearizeRow(fast.data(), 500);
+        const auto* reference = reinterpret_cast<const float*>(exact.row(0));
+        for (int i = 0; i < 500 * 4; ++i) {
+            if (i % 4 != 3) {
+                const double truth = srgbDecodeExtended(reference[i]);
+                EXPECT_NEAR(fast[static_cast<std::size_t>(i)], truth, 2e-4 * std::max(1.0, std::abs(truth))) << "sample " << i;
+            }
+        }
+    }
+}

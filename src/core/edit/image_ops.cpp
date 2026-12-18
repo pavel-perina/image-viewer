@@ -1209,92 +1209,187 @@ ImageBuffer toDisplayWide(const ImageBuffer& source, DisplayRange range, const C
 
 namespace {
 
-// A sample of any format as a fraction of the display range, unclipped. NaN is black.
-float stretched(double value, double low, double scale) {
-    const double mapped = (value - low) * scale;
-    return std::isnan(mapped) ? 0.0f : static_cast<float>(mapped);
+// The sRGB curve, continued as srgbDecodeExtended continues it, from a table between 0 and 1:
+// a power for every sample would make the linear path many times slower than the others.
+class SrgbTable {
+public:
+    static constexpr int kSteps = 4096;
+
+    SrgbTable() {
+        for (int i = 0; i <= kSteps; ++i) {
+            m_values[static_cast<std::size_t>(i)] = static_cast<float>(srgbDecode(static_cast<double>(i) / kSteps));
+        }
+    }
+
+    float operator()(float c) const {
+        if (!(c >= 0 && c <= 1)) {
+            return c < 0 || c > 1 ? static_cast<float>(srgbDecodeExtended(c)) : 0.0F;  // NaN is black
+        }
+        const float place = c * kSteps;
+        const int i = std::min(static_cast<int>(place), kSteps - 1);
+        const auto at = static_cast<std::size_t>(i);
+        return m_values[at] + (m_values[at + 1] - m_values[at]) * (place - static_cast<float>(i));
+    }
+
+private:
+    std::array<float, kSteps + 1> m_values{};
+};
+
+const SrgbTable& srgbTable() {
+    static const SrgbTable table;
+    return table;
 }
 
-// The sRGB curve continued past white by its own formula and past black by its straight
-// part, as Little CMS continues it when it encodes and the preview shader when it encodes
-// again, so that nothing outside the range is lost and a neutral preview is unchanged.
-float decodeExtended(float c) {
-    return static_cast<float>(c < 0 ? c / 12.92 : srgbDecode(c));
-}
-
-// The colours of an opaque picture in its own encoding, stretched by the range, as Rgba32F.
+// The colours of an opaque picture in its own encoding, stretched by the range and unclipped,
+// as Rgba32F. NaN is black.
 ImageBuffer encodedFloats(const ImageBuffer& source, DisplayRange range) {
     const PixelFormat format = source.format();
     const ImageBuffer target = ImageBuffer::create(source.size(), PixelFormat::Rgba32F);
-    const double scale = 1.0 / std::max(range.high - range.low, 1e-30);
+    const auto low = static_cast<float>(range.low);
+    const auto scale = static_cast<float>(1.0 / std::max(range.high - range.low, 1e-30));
+    const int width = source.width();
+    const auto stretch = [&](float v) {
+        const float mapped = (v - low) * scale;
+        return mapped == mapped ? mapped : 0.0F;
+    };
+    const auto put = [&](float* out, float r, float g, float b) {
+        out[0] = stretch(r);
+        out[1] = stretch(g);
+        out[2] = stretch(b);
+        out[3] = 1;
+    };
+    for (int y = 0; y < source.height(); ++y) {
+        const std::byte* row = source.row(y);
+        auto* out = reinterpret_cast<float*>(target.row(y));
+        switch (format) {
+        case PixelFormat::Bgrx8: {
+            const auto* p = reinterpret_cast<const std::uint8_t*>(row);
+            for (int x = 0; x < width; ++x, p += 4, out += 4) {
+                put(out, p[2], p[1], p[0]);
+            }
+            break;
+        }
+        case PixelFormat::Gray8: {
+            const auto* p = reinterpret_cast<const std::uint8_t*>(row);
+            for (int x = 0; x < width; ++x, out += 4) {
+                put(out, p[x], p[x], p[x]);
+            }
+            break;
+        }
+        case PixelFormat::Gray16: {
+            const auto* p = reinterpret_cast<const std::uint16_t*>(row);
+            for (int x = 0; x < width; ++x, out += 4) {
+                put(out, p[x], p[x], p[x]);
+            }
+            break;
+        }
+        case PixelFormat::Gray32F: {
+            const auto* p = reinterpret_cast<const float*>(row);
+            for (int x = 0; x < width; ++x, out += 4) {
+                put(out, p[x], p[x], p[x]);
+            }
+            break;
+        }
+        case PixelFormat::Rgba16: {
+            const auto* p = reinterpret_cast<const std::uint16_t*>(row);
+            for (int x = 0; x < width; ++x, p += 4, out += 4) {
+                put(out, p[0], p[1], p[2]);
+            }
+            break;
+        }
+        case PixelFormat::Rgba32F: {
+            const auto* p = reinterpret_cast<const float*>(row);
+            for (int x = 0; x < width; ++x, p += 4, out += 4) {
+                put(out, p[0], p[1], p[2]);
+            }
+            break;
+        }
+        }
+    }
+    return target;
+}
+
+// Linear light for every value of an integer format under a range, by the sRGB curve: one look
+// per sample instead of a stretch and an interpolation. Kept per worker thread, as a picture's
+// tiles come one after another with the same range.
+const std::vector<float>& integerToLinear(PixelFormat format, DisplayRange range) {
+    struct Cached {
+        PixelFormat format = PixelFormat::Bgrx8;
+        DisplayRange range{-1, -1};
+        std::vector<float> values;
+    };
+    thread_local Cached cached;
+    if (cached.values.empty() || cached.format != format || cached.range != range) {
+        const bool eight = format == PixelFormat::Bgrx8 || format == PixelFormat::Gray8;
+        const std::size_t count = eight ? 256 : 65536;
+        const auto low = static_cast<float>(range.low);
+        const auto scale = static_cast<float>(1.0 / std::max(range.high - range.low, 1e-30));
+        cached.values.resize(count);
+        for (std::size_t v = 0; v < count; ++v) {
+            cached.values[v] = srgbTable()((static_cast<float>(v) - low) * scale);
+        }
+        cached.format = format;
+        cached.range = range;
+    }
+    return cached.values;
+}
+
+// An opaque integer picture straight to linear Rgba32F, without colour conversion.
+ImageBuffer integerLinearFloats(const ImageBuffer& source, DisplayRange range) {
+    const PixelFormat format = source.format();
+    const std::vector<float>& lut = integerToLinear(format, range);
+    const ImageBuffer target = ImageBuffer::create(source.size(), PixelFormat::Rgba32F);
     const int width = source.width();
     for (int y = 0; y < source.height(); ++y) {
         const std::byte* row = source.row(y);
         auto* out = reinterpret_cast<float*>(target.row(y));
-        for (int x = 0; x < width; ++x, out += 4) {
-            std::array<double, 3> rgb{};
-            switch (format) {
-            case PixelFormat::Bgrx8: {
-                const auto* p = reinterpret_cast<const std::uint8_t*>(row) + 4 * x;
-                rgb = {double(p[2]), double(p[1]), double(p[0])};
-                break;
+        const auto put = [&](float* o, std::size_t r, std::size_t g, std::size_t b) {
+            o[0] = lut[r];
+            o[1] = lut[g];
+            o[2] = lut[b];
+            o[3] = 1;
+        };
+        if (format == PixelFormat::Bgrx8) {
+            const auto* p = reinterpret_cast<const std::uint8_t*>(row);
+            for (int x = 0; x < width; ++x, p += 4, out += 4) {
+                put(out, p[2], p[1], p[0]);
             }
-            case PixelFormat::Gray8:   rgb.fill(double(reinterpret_cast<const std::uint8_t*>(row)[x])); break;
-            case PixelFormat::Gray16:  rgb.fill(double(reinterpret_cast<const std::uint16_t*>(row)[x])); break;
-            case PixelFormat::Gray32F: rgb.fill(double(reinterpret_cast<const float*>(row)[x])); break;
-            case PixelFormat::Rgba16: {
-                const auto* p = reinterpret_cast<const std::uint16_t*>(row) + 4 * x;
-                rgb = {double(p[0]), double(p[1]), double(p[2])};
-                break;
+        } else if (format == PixelFormat::Rgba16) {
+            const auto* p = reinterpret_cast<const std::uint16_t*>(row);
+            for (int x = 0; x < width; ++x, p += 4, out += 4) {
+                put(out, p[0], p[1], p[2]);
             }
-            case PixelFormat::Rgba32F: {
-                const auto* p = reinterpret_cast<const float*>(row) + 4 * x;
-                rgb = {double(p[0]), double(p[1]), double(p[2])};
-                break;
+        } else if (format == PixelFormat::Gray8) {
+            const auto* p = reinterpret_cast<const std::uint8_t*>(row);
+            for (int x = 0; x < width; ++x, out += 4) {
+                put(out, p[x], p[x], p[x]);
             }
+        } else {
+            const auto* p = reinterpret_cast<const std::uint16_t*>(row);
+            for (int x = 0; x < width; ++x, out += 4) {
+                put(out, p[x], p[x], p[x]);
             }
-            for (std::size_t c = 0; c < 3; ++c) {
-                out[c] = stretched(rgb[c], range.low, scale);
-            }
-            out[3] = 1;
         }
     }
     return target;
 }
 
-// Rgba32F, Rgba16 or Bgrx8 in display encoding to linear Rgba32F, in place for floats.
+// Rgba32F in display encoding to linear light, in place, by the sRGB curve.
+void decodeRows(const ImageBuffer& floats) {
+    const SrgbTable& decode = srgbTable();
+    for (int y = 0; y < floats.height(); ++y) {
+        auto* p = reinterpret_cast<float*>(floats.row(y));
+        for (int x = 0; x < floats.width(); ++x, p += 4) {
+            p[0] = decode(p[0]);
+            p[1] = decode(p[1]);
+            p[2] = decode(p[2]);
+        }
+    }
+}
+
+// Rgba16 or Bgrx8 in display encoding to linear Rgba32F.
 ImageBuffer decodedFloats(const ImageBuffer& display) {
-    if (display.format() == PixelFormat::Rgba32F) {
-        for (int y = 0; y < display.height(); ++y) {
-            auto* p = reinterpret_cast<float*>(display.row(y));
-            for (int x = 0; x < display.width(); ++x, p += 4) {
-                for (int c = 0; c < 3; ++c) {
-                    p[c] = decodeExtended(p[c]);
-                }
-            }
-        }
-        return display;
-    }
-    const bool wide = display.format() == PixelFormat::Rgba16;
-    const ImageBuffer target = ImageBuffer::create(display.size(), PixelFormat::Rgba32F);
-    for (int y = 0; y < display.height(); ++y) {
-        auto* out = reinterpret_cast<float*>(target.row(y));
-        for (int x = 0; x < display.width(); ++x, out += 4) {
-            if (wide) {
-                const auto* p = reinterpret_cast<const std::uint16_t*>(display.row(y)) + 4 * x;
-                for (int c = 0; c < 3; ++c) {
-                    out[c] = decodeExtended(p[c] / 65535.0f);
-                }
-            } else {
-                const auto* p = reinterpret_cast<const std::uint8_t*>(display.row(y)) + 4 * x;
-                out[0] = decodeExtended(p[2] / 255.0f);
-                out[1] = decodeExtended(p[1] / 255.0f);
-                out[2] = decodeExtended(p[0] / 255.0f);
-            }
-            out[3] = 1;
-        }
-    }
-    return target;
+    return integerLinearFloats(display, fullRange(display.format()));
 }
 
 }  // namespace
@@ -1307,14 +1402,29 @@ ImageBuffer toPreviewLinear(const ImageBuffer& source, DisplayRange range, const
         // A profile of tables: today's conversion, clipped, only decoded.
         return decodedFloats(toDisplayWide(source, range, used, backdrop));
     }
+    const bool integer = format != PixelFormat::Gray32F && format != PixelFormat::Rgba32F;
+    if (!used && !source.hasAlpha() && integer) {
+        return integerLinearFloats(source, range);
+    }
     ImageBuffer shown = encodedFloats(source, range);
-    if (used) {
-        shown = used->applyFloat(shown);
+    if (used && source.hasAlpha()) {
+        // The backdrop goes under the display's encoding, between the two halves of the fast
+        // path, so pictures with both take Little CMS's slower one.
+        shown = onBackdrop(used->applyFloat(shown), source, backdrop);
+        decodeRows(shown);
+        return shown;
     }
     if (source.hasAlpha()) {
         shown = onBackdrop(shown, source, backdrop);
     }
-    return decodedFloats(shown);
+    if (used) {
+        for (int y = 0; y < shown.height(); ++y) {
+            used->linearizeRow(reinterpret_cast<float*>(shown.row(y)), shown.width());
+        }
+    } else {
+        decodeRows(shown);
+    }
+    return shown;
 }
 
 ImageBuffer applyOrientation(const ImageBuffer& source, Orientation orientation, const std::stop_token& stop) {
