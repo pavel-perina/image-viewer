@@ -28,6 +28,8 @@ add_library(iv_core STATIC
     util/color_choice.cpp
     util/color_choice.h
     color/color_edit.cpp
+    color/local_tone.cpp
+    color/local_tone.h
     color/white_balance.cpp
     color/color_edit.h
     edit/crop.cpp

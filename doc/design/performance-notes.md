@@ -245,3 +245,19 @@ its long edge, on the laptop in power-saving mode.
   with a long edge of about 1500; the coefficients are read back for the full size.
 * Not needed so far: hand-written SIMD, as the vertical pass vectorises as written, and compute
   shaders, which would need code of their own for each graphics API.
+
+### Clarity and Local tone in Apply
+
+`--benchmark_filter=applyLocal` applies Shadows to a 24 MP 8-bit picture of noise, without and
+with Clarity. The laptop was busy, so the times wander; the ratio is what holds.
+
+| Version | Without | With Clarity |
+| --- | --- | --- |
+| First, the base read on one thread, the base and its log per pixel in doubles | 2.4 s | 10.2 s |
+| The base read on threads, the log once per pixel | 2.0 s | 4.9 s |
+| Coefficients read once a row, stops and Clarity's bell from tables, floats | 1.8 s | 3.9 s |
+
+* Per pixel, on one thread, reading the base by bilinear interpolation took 45 ns and the gain
+  170 ns, mostly logarithms and powers in doubles. Reading the base now costs a multiply and an add.
+* What remains is the base itself, about 0.8 s, mostly decoding sRGB for luminance, and a few
+  logarithms per pixel. The preview reads the base from a texture and pays none of this.

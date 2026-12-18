@@ -254,25 +254,86 @@ void throughOklab(std::vector<float>& samples, int channels, bool clip, OklabPla
     }
 }
 
+// The parts of the edit that read a pixel's surroundings, for the rows of a chunk: the base, and
+// Tone split in two, the zones and Contrast read by the base's tone, then the black point and
+// lift by the pixel's own, so that black stays where it is set. Together the two tables make
+// the one Tone uses alone.
+struct LocalStage {
+    const ToneBase* base = nullptr;
+    // The base's coefficients along the row last read.
+    int row = -1;
+    std::vector<float> a;
+    std::vector<float> b;
+    LocalTone tone;
+    ToneGains zones;
+    ToneGains blacks;
+    int width = 0;
+    int firstRow = 0;
+
+    // The base at a pixel of the chunk, by its index there.
+    float baseAt(int pixel, float logLuminance) {
+        const int y = firstRow + pixel / width;
+        if (y != row) {
+            base->row(y, a, b);
+            row = y;
+        }
+        const auto x = static_cast<std::size_t>(pixel % width);
+        return a[x] * logLuminance + b[x];
+    }
+};
+
+ToneZones withoutBlacks(ToneZones zones) {
+    zones.blacks = 0;
+    return zones;
+}
+
 // White balance, exposure and tone in stops on R, G, B samples as stored: decoded, through the
 // matrix, scaled by the tone curve's gain for the pixel's norm, and encoded again. Nothing is
 // clipped before the tone curve has used it. Integer formats then have what leaves the range
 // fitted by chroma when gamutMap is on, and clipped in linear light otherwise, as the preview
 // does; floats keep it.
 void throughLinear(std::vector<float>& samples, const std::optional<Matrix3>& matrix, const ToneGains& gains, ToneNorm norm,
-                   const std::array<double, 3>& luminance, bool clip, bool gamutMap) {
+                   const std::array<double, 3>& luminance, bool clip, bool gamutMap, LocalStage& local) {
+    const auto normOf = [&](const std::array<double, 3>& rgb) {
+        return norm == ToneNorm::Luminance ? luminance[0] * rgb[0] + luminance[1] * rgb[1] + luminance[2] * rgb[2]
+                                           : std::max({rgb[0], rgb[1], rgb[2]});
+    };
     for (std::size_t i = 0; i < samples.size(); i += 3) {
         float* p = &samples[i];
         std::array<double, 3> rgb{srgbDecode(p[0]), srgbDecode(p[1]), srgbDecode(p[2])};
-        if (matrix) {
-            rgb = *matrix * rgb;
-        }
-        if (!gains.isIdentity()) {
-            const double n = norm == ToneNorm::Luminance ? luminance[0] * rgb[0] + luminance[1] * rgb[1] + luminance[2] * rgb[2]
-                                                         : std::max({rgb[0], rgb[1], rgb[2]});
-            const double gain = gains(n);
+        if (local.base) {
+            const auto pixel = static_cast<int>(i / 3);
+            const auto y = static_cast<float>(luminance[0] * rgb[0] + luminance[1] * rgb[1] + luminance[2] * rgb[2]);
+            const float logY = logDomain(y, kToneBaseFloor);
+            const float base = local.baseAt(pixel, logY);
+            if (matrix) {
+                rgb = *matrix * rgb;
+            }
+            const LocalToneGain gain = localToneGain(local.tone, logY, base, normOf(rgb));
+            if (!local.zones.isIdentity()) {
+                const double g = local.zones(normOf(rgb) * gain.normScale);
+                for (double& c : rgb) {
+                    c *= g;
+                }
+            }
+            if (!local.blacks.isIdentity()) {
+                const double g = local.blacks(normOf(rgb));
+                for (double& c : rgb) {
+                    c *= g;
+                }
+            }
             for (double& c : rgb) {
-                c *= gain;
+                c *= gain.clarity;
+            }
+        } else {
+            if (matrix) {
+                rgb = *matrix * rgb;
+            }
+            if (!gains.isIdentity()) {
+                const double gain = gains(normOf(rgb));
+                for (double& c : rgb) {
+                    c *= gain;
+                }
             }
         }
         if (clip && gamutMap) {
@@ -291,11 +352,29 @@ void throughLinear(std::vector<float>& samples, const std::optional<Matrix3>& ma
 
 // The same on gray samples: the matrix is a gain alone there, as a gray picture takes no white
 // balance, and the sample is its own norm.
-void throughLinearGray(std::vector<float>& samples, double gain, const ToneGains& gains, bool clip) {
-    for (float& sample : samples) {
-        double linear = srgbDecode(sample) * gain;
-        if (!gains.isIdentity()) {
-            linear *= gains(linear);
+void throughLinearGray(std::vector<float>& samples, double gain, const ToneGains& gains, bool clip, LocalStage& local) {
+    for (std::size_t i = 0; i < samples.size(); ++i) {
+        float& sample = samples[i];
+        double linear = srgbDecode(sample);
+        if (local.base) {
+            const auto pixel = static_cast<int>(i);
+            const auto before = static_cast<float>(linear);
+            const float logY = logDomain(before, kToneBaseFloor);
+            const float base = local.baseAt(pixel, logY);
+            linear *= gain;
+            const LocalToneGain g = localToneGain(local.tone, logY, base, linear);
+            if (!local.zones.isIdentity()) {
+                linear *= local.zones(linear * g.normScale);
+            }
+            if (!local.blacks.isIdentity()) {
+                linear *= local.blacks(linear);
+            }
+            linear *= g.clarity;
+        } else {
+            linear *= gain;
+            if (!gains.isIdentity()) {
+                linear *= gains(linear);
+            }
         }
         sample = static_cast<float>(srgbEncode(clip ? std::clamp(linear, 0.0, 1.0) : linear));
     }
@@ -576,7 +655,7 @@ double vibrantChroma(double lightness, double chroma, double hue, double vibranc
 
 bool ColorEdit::operator==(const ColorEdit& other) const {
     const bool sameCube = cube == other.cube || (cube && other.cube && *cube == *other.cube);
-    return sameCube && cubeStrength == other.cubeStrength && whiteBalance == other.whiteBalance && exposure == other.exposure && zones == other.zones &&
+    return sameCube && cubeStrength == other.cubeStrength && local == other.local && whiteBalance == other.whiteBalance && exposure == other.exposure && zones == other.zones &&
            toneNorm == other.toneNorm && workingSpace == other.workingSpace && tone == other.tone && lightness == other.lightness && chroma == other.chroma &&
            vibrance == other.vibrance && protectSkin == other.protectSkin && gamutMap == other.gamutMap;
 }
@@ -852,7 +931,10 @@ ImageBuffer applyColor(const ImageBuffer& source, const ColorEdit& edit, const s
     const bool gray = isGray(format);
     const std::optional<Matrix3> linear = linearStage(edit, gray);
     const ToneGains gains = toneGains(edit.zones);
-    const bool firstStage = linear || !gains.isIdentity();
+    // The surroundings count only where they change something: Local alone reads the zones
+    // differently, so without zones it changes nothing.
+    const bool local = edit.local.clarity != 0 || (edit.local.local != 0 && !edit.zones.isIdentity());
+    const bool firstStage = linear || !gains.isIdentity() || local;
     if (edit.isIdentity() || (gray && !firstStage && edit.tone.isIdentity() && edit.lightness.isIdentity())) {
         return source;
     }
@@ -864,8 +946,33 @@ ImageBuffer applyColor(const ImageBuffer& source, const ColorEdit& edit, const s
     const ImageBuffer target = ImageBuffer::create(source.size(), format).withAlpha(source.hasAlpha());  // alpha is copied as it is
     const std::array<double, 3> luminance{edit.workingSpace.m[3], edit.workingSpace.m[4], edit.workingSpace.m[5]};
     const int width = source.width();
+    ToneBase base;
+    if (local) {
+        base = toneBaseOf(width, source.height(), [&](int y, float* out) {
+            thread_local std::vector<float> samples;
+            samples.resize(static_cast<std::size_t>(width) * static_cast<std::size_t>(channels));
+            readRow(source, y, samples.data());
+            for (int x = 0; x < width; ++x) {
+                const float* p = samples.data() + static_cast<std::size_t>(x) * static_cast<std::size_t>(channels);
+                out[x] = gray ? static_cast<float>(srgbDecode(p[0]))
+                              : static_cast<float>(luminance[0] * srgbDecode(p[0]) + luminance[1] * srgbDecode(p[1]) + luminance[2] * srgbDecode(p[2]));
+            }
+        });
+        if (stop.stop_requested()) {
+            return {};
+        }
+    }
+    LocalStage localStage;
+    if (local) {
+        localStage.base = &base;
+        localStage.tone = edit.local;
+        localStage.zones = toneGains(withoutBlacks(edit.zones));
+        localStage.blacks = toneGains(ToneZones{.blacks = edit.zones.blacks});
+        localStage.width = width;
+    }
     std::atomic<bool> stopped = false;
     inBands(source.height(), width, [&](int firstRow, int endRow) {
+        LocalStage chunk = localStage;
         std::vector<float> samples;
         OklabPlanes planes;
         for (int y = firstRow; y < endRow; y += kRowsPerChunk) {
@@ -879,10 +986,11 @@ ImageBuffer applyColor(const ImageBuffer& source, const ColorEdit& edit, const s
             for (int r = 0; r < rows; ++r) {
                 readRow(source, y + r, samples.data() + rowSamples * static_cast<std::size_t>(r));
             }
+            chunk.firstRow = y;
             if (firstStage && gray) {
-                throughLinearGray(samples, linear ? linear->m[0] : 1.0, gains, clip);
+                throughLinearGray(samples, linear ? linear->m[0] : 1.0, gains, clip, chunk);
             } else if (firstStage) {
-                throughLinear(samples, linear, gains, edit.toneNorm, luminance, clip, edit.gamutMap);
+                throughLinear(samples, linear, gains, edit.toneNorm, luminance, clip, edit.gamutMap, chunk);
             }
             if (!edit.tone.isIdentity()) {
                 for (float& sample : samples) {

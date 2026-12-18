@@ -39,7 +39,8 @@ reuse" in `doc/design/decisions.md`.
   `gps_track` (a recorded track, where a photo's moment falls on it, and a local plane to
   draw it on, for geotagging).
 * **`color`:** `color` (ICC, display transform), `color_edit` (levels, curves, cube tables),
-  `white_balance` (temperature and tint, the locus, channel gains), `oklab.h`, `histogram`,
+  `local_tone` (Clarity and Local tone: the base of a picture's tone and what a pixel takes from
+  it), `white_balance` (temperature and tint, the locus, channel gains), `oklab.h`, `histogram`,
   `pixel_probe` (one pixel, and a patch's mean for Pick gray), `rgba.h`.
 * **`edit`:** `document` (the edit list, undo), `crop`, `perspective` (straighten),
   `image_ops` (resize, grayscale), `guided_filter` (the edge-keeping filter of Clarity and Local

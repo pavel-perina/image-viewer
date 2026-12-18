@@ -78,6 +78,31 @@ picture is taken as having and correct that to neutral (`core/color/white_balanc
   counts drew a comb in the shadows. While a zone's slider is pointed at or held, the graph shades
   how much of it acts on each tone.
 
+## Local tone and Clarity
+
+The two parts of the edit that read a pixel's surroundings (`core/color/local_tone.h`). Both read
+one base: an edge-keeping guided filter (He, Sun and Tang, 2010) of luminance before the edit, in
+the domain ln(1 + 100 Y) / ln 101, a logarithm that runs straight below about 6.6 stops under
+white, so noise in deep shadows is not stretched. The base is computed on a grid of at most 1536
+pixels a side, with a radius of 1/40 of the long edge and edges kept from about 0.7 stops, and read
+back for each pixel's own luminance, so its edges stay where the picture has them (`guided_filter.h`).
+These settings are not shown.
+
+* **Local,** 0 to 100 %, makes the zones and Contrast read the base's tone rather than the pixel's,
+  scaled by the pixel's own white balance and exposure: a lifted shadow is lifted as a whole and
+  keeps its texture, which the global curve flattens. Blacks still read the pixel, so the black
+  point stays where it is set. Tone is split for this into two tables whose product is the one
+  used alone, and on a flat area Local gives what the global curve gives. Alone, with no zone
+  moved, it changes nothing.
+* **Clarity,** -100 to 100, multiplies the detail, the pixel's log against the base, by 2 to its
+  value: 100 doubles the stops of detail, -100 takes them away. It acts most at middle gray after
+  exposure, a bell 2 stops wide, so blacks and whites keep their place; detail under 0.02 stops,
+  mostly grain, is shrunk rather than raised; no pixel moves more than 2 stops. An edge of 5 stops
+  moves by at most a quarter of a stop beside it, from the filter's averaging, where an unsharp
+  mask of the same radius would leave a halo.
+* In Apply the base is computed from the picture itself. On a 24 MP 8-bit picture Clarity adds
+  about as much again as the edit without it; see performance-notes.md.
+
 ## Saturation and vibrance
 
 * Both act on Oklab chroma, which assumes sRGB. Saturation is an even gain.

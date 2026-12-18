@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "core/color/color.h"
+#include "core/color/local_tone.h"
 #include "core/model/image_buffer.h"
 #include "core/model/image_source.h"
 #include "core/color/white_balance.h"
@@ -137,6 +138,9 @@ struct ColorEdit {
     double exposure = 0;
     ToneZones zones;
     ToneNorm toneNorm = ToneNorm::BrightestChannel;
+    // Clarity, and how much the zones read the base of a pixel's surroundings rather than the
+    // pixel: the parts of the edit that look at neighbours, computed by Apply from the picture.
+    LocalTone local;
     // The picture's RGB to XYZ, which white balance works in: from its profile, else sRGB. A
     // value, not a reference to the picture, so the edit can be repeated on another.
     Matrix3 workingSpace = rgbToXyz(kSrgbPrimaries);
@@ -159,7 +163,7 @@ struct ColorEdit {
 
     // The cube, unless there is none or none of it is taken.
     const ColorCube* usedCube() const { return cubeStrength > 0 ? cube.get() : nullptr; }
-    bool isIdentity() const { return whiteBalance.isIdentity() && exposure == 0 && zones.isIdentity() && tone.isIdentity() && lightness.isIdentity() && chroma == 1 && vibrance == 0 && !usedCube(); }
+    bool isIdentity() const { return whiteBalance.isIdentity() && exposure == 0 && zones.isIdentity() && local.clarity == 0 && tone.isIdentity() && lightness.isIdentity() && chroma == 1 && vibrance == 0 && !usedCube(); }
     bool usesOklab() const { return !lightness.isIdentity() || chroma != 1 || vibrance != 0; }
     bool operator==(const ColorEdit& other) const;
 };

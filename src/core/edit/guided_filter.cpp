@@ -8,7 +8,7 @@
 namespace iv {
 
 float logDomain(float linear, float k) {
-    return static_cast<float>(std::log1p(static_cast<double>(k) * std::max(linear, 0.0F)) / std::log1p(static_cast<double>(k)));
+    return std::log1p(k * std::max(linear, 0.0F)) / std::log1p(k);
 }
 
 namespace {
