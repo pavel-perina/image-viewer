@@ -17,8 +17,9 @@ dithering of deep images, to compare (see `doc/manual-checks.md`).
 
 `IV_LINEAR_PREVIEW=1` draws through the linear preview path, still being built
 ([adjustments-draft.md](design/adjustments-draft.md), build order 1): tiles in linear light,
-unclipped, which the colour preview and sharp resampling encode once at the end. Only the
-viewer's surface encodes them, so tests that draw a bare `ImageView` look dark with it on.
+unclipped, which the colour preview and sharp resampling encode once at the end: for pictures
+of more than 8 bits always, for 8-bit ones while Adjust is open. Only the viewer's surface
+encodes them, so tests that draw a bare `ImageView` of a deep picture look dark with it on.
 
 Logging to stderr also matters when output is redirected, since Qt may otherwise send messages,
 including QML errors, to the system journal.
