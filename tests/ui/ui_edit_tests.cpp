@@ -2432,7 +2432,7 @@ TEST(Adjust, ALooksStrengthTonesItDown) {
     EXPECT_EQ(f.image->colorPreviewCubeSize(), 2);
     f.panel->setProperty("cubeStrength", 0);
     EXPECT_EQ(f.image->colorPreviewCubeSize(), 0) << "none of the table taken";
-    EXPECT_EQ(f.image->colorPreviewLut().height(), 3) << "the curves and tone alone, where the shader looks for them";
+    EXPECT_EQ(f.image->colorPreviewLut().height(), 5) << "the curves and tone, whole and split for Local, alone, where the shader looks for them";
     EXPECT_FALSE(f.named("adjustLookHeader")->property("inUse").toBool());
 
     f.panel->setProperty("cubeStrength", 40);

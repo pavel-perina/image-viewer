@@ -28,9 +28,14 @@ layout(std140, binding = 0) uniform buf {
     float brightestNorm; // 1 to read a pixel's tone from its brightest channel, 0 from luminance
     float linearInput;   // 1 when the source is linear light, unclipped, rather than encoded
     float linearOutput;  // 1 to hand linear light to a pass that encodes at its end
+    float useBase;       // 1 when Clarity or Local read the base, and it is there
+    float clarity;       // -1 to 1, as LocalTone in core/local_tone.h
+    float localAmount;   // 0 to 1
+    vec4 baseMap;        // from qt_TexCoord0 to the image, 0 to 1: scale x, y, then offset x, y
 };
 layout(binding = 1) uniform sampler2D source;
 layout(binding = 2) uniform sampler2D lut;
+layout(binding = 3) uniform sampler2D toneBase;  // a and b of the guided filter on its grid
 
 const int kCurveSamples = 256;
 
@@ -170,6 +175,35 @@ float toneGain(int row, float norm) {
     return mix(texelFetch(lut, ivec2(i, row), 0).r, texelFetch(lut, ivec2(i + 1, row), 0).r, position - float(i));
 }
 
+// As core/local_tone.cpp: the log domain with its floor, the base read between the grid's places
+// for the pixel's own value, and what the pixel takes from Local and Clarity.
+const float kToneBaseFloor = 100.0;
+const float kStopsPerUnit = 6.658211;  // log2(1 + kToneBaseFloor)
+float logDomain(float y) {
+    return log2(1.0 + kToneBaseFloor * max(y, 0.0)) / kStopsPerUnit;
+}
+float stopsOfLogDomain(float v) {
+    return log2(max((exp2(v * kStopsPerUnit) - 1.0) / kToneBaseFloor, 1e-6));
+}
+float baseAt(vec2 uv, float logY) {
+    const ivec2 size = textureSize(toneBase, 0);
+    const vec2 f = clamp(uv * vec2(size) - 0.5, vec2(0.0), vec2(size - 1));
+    const ivec2 i0 = min(ivec2(f), max(size - 2, ivec2(0)));
+    const ivec2 i1 = min(i0 + 1, size - 1);
+    const vec2 t = f - vec2(i0);
+    const vec2 top = mix(texelFetch(toneBase, i0, 0).rg, texelFetch(toneBase, ivec2(i1.x, i0.y), 0).rg, t.x);
+    const vec2 bottom = mix(texelFetch(toneBase, ivec2(i0.x, i1.y), 0).rg, texelFetch(toneBase, i1, 0).rg, t.x);
+    const vec2 ab = mix(top, bottom, t.y);
+    return ab.x * logY + ab.y;
+}
+float clarityChange(float logY, float base, float baseStops) {
+    const float d = (logY - base) * kStopsPerUnit;
+    const float detail = d * d * d / (d * d + 0.0004);  // kClarityNoiseStops squared
+    const float m = baseStops + 2.5;                     // kClarityMiddleStops
+    const float weight = exp(-m * m / 8.0);              // kClarityWidthStops 2
+    return clamp(clarity * weight * detail, -2.0, 2.0);  // kClarityMostStops
+}
+
 vec3 cubeAt(ivec3 p, int n) {
     return texelFetch(lut, ivec2(p.r + p.b * n, p.g), 0).rgb;
 }
@@ -214,15 +248,29 @@ void main() {
     // Linear input is encoded once, where the first stage that works on encoded values needs it.
     bool encoded = linearInput < 0.5;
     const int n = adjust > 0.5 ? int(cubeSize + 0.5) : 0;
-    if (adjust > 0.5 && (useWhite > 0.5 || useZones > 0.5)) {
+    const bool local = useBase > 0.5;
+    if (adjust > 0.5 && (useWhite > 0.5 || useZones > 0.5 || local)) {
         // What lies past white in linear input is still there for exposure and tone.
         vec3 linear = encoded ? decode(clamp(c, 0.0, 1.0)) : c;
+        const float logY = logDomain(dot(luminance.rgb, linear));
+        const float base = local ? baseAt(qt_TexCoord0 * baseMap.xy + baseMap.zw, logY) : 0.0;
         if (useWhite > 0.5) {
             linear = mat3(whiteMatrix) * linear;
         }
         // Nothing is clipped before tone has used it.
-        if (useZones > 0.5) {
-            const float norm = brightestNorm > 0.5 ? max(linear.r, max(linear.g, linear.b)) : dot(luminance.rgb, linear);
+        const float norm = brightestNorm > 0.5 ? max(linear.r, max(linear.g, linear.b)) : dot(luminance.rgb, linear);
+        if (local) {
+            // The zones and Contrast by the base's tone, Blacks by the pixel's, then Clarity.
+            const float ratio = stopsOfLogDomain(base) - stopsOfLogDomain(logY);
+            if (useZones > 0.5) {
+                linear *= toneGain(n + 3, norm * exp2(localAmount * ratio));
+                const float toned = brightestNorm > 0.5 ? max(linear.r, max(linear.g, linear.b)) : dot(luminance.rgb, linear);
+                linear *= toneGain(n + 4, toned);
+            }
+            if (clarity != 0.0) {
+                linear *= exp2(clarityChange(logY, base, log2(max(norm, 1e-9)) + ratio));
+            }
+        } else if (useZones > 0.5) {
             linear *= toneGain(n + 2, norm);
         }
         if (gamutMap > 0.5) {

@@ -209,6 +209,13 @@ struct ToneGraph {
 };
 ToneGraph toneGraph(const StopsHistogram& before, const ColorEdit& edit, int curvePoints = 241);
 
+// The base Clarity and Local tone read, of a picture as stored, by its luminance in linear light
+// of the working space whose luminance weights are given; a gray picture's value is its own.
+ToneBase toneBaseOfPicture(const ImageBuffer& picture, const std::array<double, 3>& luminance);
+
+// Whether an edit reads the base at all: Clarity does, Local only when there are zones to read.
+bool readsToneBase(const ColorEdit& edit);
+
 // The picture with the edit applied, in the same format, with alpha as it was. Colours that leave the range of an
 // integer format are fitted as gamutMap says, then clipped in linear light. A stop request gives up between rows and returns an empty buffer.
 ImageBuffer applyColor(const ImageBuffer& source, const ColorEdit& edit, const std::stop_token& stop = {});

@@ -1,5 +1,7 @@
 #include "ui/viewer/image_view.h"
 
+#include "core/color/local_tone.h"
+
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -317,6 +319,12 @@ struct ImageView::Impl {
     std::uint64_t toneRequest = 0;
     std::shared_ptr<const StopsHistogram> toneBefore;
     std::shared_ptr<const ToneGraph> toneGraph;
+    // The base Clarity and Local tone read, for the shader: made once for a picture, on a reduced
+    // level in a group of its own, the first time the edit reads it.
+    WorkQueue::GroupId toneBaseGroup = queue.createGroup();
+    std::uint64_t toneBaseRequest = 0;
+    bool toneBaseAsked = false;
+    QImage toneBaseImage;
 
     // Comparing: the view that follows this one's zoom and scroll, and back.
     QPointer<ImageView> linked;
@@ -408,6 +416,7 @@ struct ImageView::Impl {
         edit.tone = levelsCurve(value("black", 0), value("white", 1), value("gamma", 1), value("outBlack", 0), value("outWhite", 1));
         edit.chroma = value("saturation", 1);
         edit.vibrance = std::clamp(value("vibrance", 0), -1.0, 1.0);
+        edit.local = {std::clamp(value("clarity", 0), -1.0, 1.0), std::clamp(value("local", 0), 0.0, 1.0)};
         edit.protectSkin = settings.value(QStringLiteral("protectSkin"), true).toBool();
         edit.gamutMap = settings.value(QStringLiteral("gamutMap"), true).toBool();
         // No cube at all when none of it is taken or the picture is gray, rather than a cube
@@ -433,6 +442,66 @@ struct ImageView::Impl {
         }
         emit q->colorPreviewChanged();
         updateToneGraph();
+        updateToneBase();
+    }
+
+    // Starts making the base when the edit first reads it; with pictureChanged, forgets the one
+    // made for the picture before.
+    void updateToneBase(bool pictureChanged = false) {
+        if (pictureChanged) {
+            queue.cancelGroup(toneBaseGroup);
+            ++toneBaseRequest;
+            toneBaseAsked = false;
+            if (!toneBaseImage.isNull()) {
+                toneBaseImage = {};
+                emit q->colorPreviewChanged();
+            }
+        }
+        if (!source || !colorPreview || !readsToneBase(*colorPreview) || toneBaseAsked) {
+            return;
+        }
+        toneBaseAsked = true;
+        // The smallest level that still fills the base's grid.
+        int level = 0;
+        const auto all = levels();
+        for (int i = 0; i < static_cast<int>(all.size()); ++i) {
+            if (std::max(all[static_cast<std::size_t>(i)].size.width, all[static_cast<std::size_t>(i)].size.height) >= kToneBaseGrid) {
+                level = i;
+            }
+        }
+        const Matrix3 space = workingSpace();
+        const std::array<double, 3> luminance{space.m[3], space.m[4], space.m[5]};
+        const std::uint64_t request = toneBaseRequest;
+        queue.submit(toneBaseGroup, kHistogramPriority,
+                     [this, source = source, page = page, level, orientation = subimage().orientation, luminance, request](std::stop_token stop) {
+            QImage image;
+            try {
+                auto pixels = readLevel(*source, page, level, stop);
+                if (pixels && !stop.stop_requested()) {
+                    const ToneBase base = toneBaseOfPicture(applyOrientation(*pixels, orientation, stop), luminance);
+                    const FloatPlane& a = base.coefficients.a;
+                    image = QImage(a.width, a.height, QImage::Format_RGBA32FPx4);
+                    for (int y = 0; y < a.height; ++y) {
+                        auto* line = reinterpret_cast<float*>(image.scanLine(y));
+                        for (int x = 0; x < a.width; ++x) {
+                            line[4 * x] = a.at(x, y);
+                            line[4 * x + 1] = base.coefficients.b.at(x, y);
+                            line[4 * x + 2] = 0;
+                            line[4 * x + 3] = 1;
+                        }
+                    }
+                }
+            } catch (const std::bad_alloc&) {
+                qWarning() << "Not enough memory for the base of Clarity";
+            }
+            QMetaObject::invokeMethod(q, [this, request, image = std::move(image)] {
+                if (request != toneBaseRequest || image.isNull()) {
+                    return;
+                }
+                toneBaseImage = image;
+                emit q->colorPreviewChanged();
+            });
+        });
     }
 
     // The edit the graph shows: the preview's, or none.
@@ -879,6 +948,7 @@ struct ImageView::Impl {
         }
         updateDetails();
         updateToneGraph(true);
+        updateToneBase(true);
         histogramValid = false;
         if (histogramEnabled) {
             requestHistogram();  // the old one stays up until this arrives, without a flicker
@@ -1519,6 +1589,43 @@ QMatrix4x4 ImageView::colorPreviewWhiteMatrix() const {
 QVector4D ImageView::colorPreviewLuminance() const {
     const Matrix3 space = m_impl->previewSpace();
     return {static_cast<float>(space.m[3]), static_cast<float>(space.m[4]), static_cast<float>(space.m[5]), 0};
+}
+
+bool ImageView::colorPreviewUsesBase() const {
+    return m_impl->colorPreview && readsToneBase(*m_impl->colorPreview) && !m_impl->toneBaseImage.isNull();
+}
+
+QImage ImageView::colorPreviewToneBase() const {
+    if (!m_impl->toneBaseImage.isNull()) {
+        return m_impl->toneBaseImage;
+    }
+    // A texture there must be; this one is never read.
+    QImage none(1, 1, QImage::Format_RGBA32FPx4);
+    none.fill(Qt::black);
+    return none;
+}
+
+double ImageView::colorPreviewClarity() const { return m_impl->colorPreview ? m_impl->colorPreview->local.clarity : 0; }
+
+double ImageView::colorPreviewLocal() const { return m_impl->colorPreview ? m_impl->colorPreview->local.local : 0; }
+
+QVector4D ImageView::colorPreviewBaseMap() const {
+    const auto& d = *m_impl;
+    const auto& vp = d.viewport;
+    if (!d.source || vp.viewWidth() <= 0 || vp.viewHeight() <= 0) {
+        return {1, 1, 0, 0};
+    }
+    if (d.resample.active) {
+        // The level's texels, which the kernel's texture holds the image in.
+        const RectD& r = d.resample.imageTexels;
+        return {static_cast<float>(d.resample.textureWidth / r.width), static_cast<float>(d.resample.textureHeight / r.height),
+                static_cast<float>(-r.x / r.width), static_cast<float>(-r.y / r.height)};
+    }
+    const Size image = displaySize(d.fullSize, d.subimage().orientation);
+    const double w = image.width * vp.zoom() / vp.viewWidth();
+    const double h = image.height * vp.zoom() / vp.viewHeight();
+    return {static_cast<float>(1 / w), static_cast<float>(1 / h), static_cast<float>(-vp.offsetX() / vp.viewWidth() / w),
+            static_cast<float>(-vp.offsetY() / vp.viewHeight() / h)};
 }
 
 QString ImageView::colorCubeName() const { return m_impl->colorCubeName; }

@@ -926,14 +926,33 @@ ToneGraph toneGraph(const StopsHistogram& before, const ColorEdit& edit, int cur
     return graph;
 }
 
+bool readsToneBase(const ColorEdit& edit) {
+    // Local alone reads the zones differently, so without zones it changes nothing.
+    return edit.local.clarity != 0 || (edit.local.local != 0 && !edit.zones.isIdentity());
+}
+
+ToneBase toneBaseOfPicture(const ImageBuffer& picture, const std::array<double, 3>& luminance) {
+    const int width = picture.width();
+    const bool gray = isGray(picture.format());
+    const int channels = channelsOf(picture.format());
+    return toneBaseOf(width, picture.height(), [&](int y, float* out) {
+        thread_local std::vector<float> samples;
+        samples.resize(static_cast<std::size_t>(width) * static_cast<std::size_t>(channels));
+        readRow(picture, y, samples.data());
+        for (int x = 0; x < width; ++x) {
+            const float* p = samples.data() + static_cast<std::size_t>(x) * static_cast<std::size_t>(channels);
+            out[x] = gray ? static_cast<float>(srgbDecode(p[0]))
+                          : static_cast<float>(luminance[0] * srgbDecode(p[0]) + luminance[1] * srgbDecode(p[1]) + luminance[2] * srgbDecode(p[2]));
+        }
+    });
+}
+
 ImageBuffer applyColor(const ImageBuffer& source, const ColorEdit& edit, const std::stop_token& stop) {
     const PixelFormat format = source.format();
     const bool gray = isGray(format);
     const std::optional<Matrix3> linear = linearStage(edit, gray);
     const ToneGains gains = toneGains(edit.zones);
-    // The surroundings count only where they change something: Local alone reads the zones
-    // differently, so without zones it changes nothing.
-    const bool local = edit.local.clarity != 0 || (edit.local.local != 0 && !edit.zones.isIdentity());
+    const bool local = readsToneBase(edit);
     const bool firstStage = linear || !gains.isIdentity() || local;
     if (edit.isIdentity() || (gray && !firstStage && edit.tone.isIdentity() && edit.lightness.isIdentity())) {
         return source;
@@ -948,16 +967,7 @@ ImageBuffer applyColor(const ImageBuffer& source, const ColorEdit& edit, const s
     const int width = source.width();
     ToneBase base;
     if (local) {
-        base = toneBaseOf(width, source.height(), [&](int y, float* out) {
-            thread_local std::vector<float> samples;
-            samples.resize(static_cast<std::size_t>(width) * static_cast<std::size_t>(channels));
-            readRow(source, y, samples.data());
-            for (int x = 0; x < width; ++x) {
-                const float* p = samples.data() + static_cast<std::size_t>(x) * static_cast<std::size_t>(channels);
-                out[x] = gray ? static_cast<float>(srgbDecode(p[0]))
-                              : static_cast<float>(luminance[0] * srgbDecode(p[0]) + luminance[1] * srgbDecode(p[1]) + luminance[2] * srgbDecode(p[2]));
-            }
-        });
+        base = toneBaseOfPicture(source, luminance);
         if (stop.stop_requested()) {
             return {};
         }

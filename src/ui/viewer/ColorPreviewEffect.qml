@@ -47,8 +47,20 @@ ShaderEffect {
     property bool linearOut: false
     property real linearOutput: linearOut && view.linearTiles ? 1 : 0
 
+    // Clarity and Local tone, reading the base of the picture's tone.
+    property real useBase: view.colorPreviewUsesBase ? 1 : 0
+    property real clarity: view.colorPreviewClarity
+    property real localAmount: view.colorPreviewLocal
+    property vector4d baseMap: view.colorPreviewBaseMap
+    property var toneBase: baseTexture
+
     ColorLutTexture {
         id: lutTexture
         image: effect.view.colorPreviewLut
+    }
+
+    ColorLutTexture {
+        id: baseTexture
+        image: effect.view.colorPreviewToneBase
     }
 }
