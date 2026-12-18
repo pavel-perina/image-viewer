@@ -13,7 +13,6 @@ layout(std140, binding = 0) uniform buf {
     float chroma;        // gain on Oklab a and b
     float useTone;       // 1 to apply the tone curve
     float useLightness;  // 1 to apply the lightness curve
-    float gamutMap;      // 1 to fit colours by chroma rather than clipping them
     vec4 domainMin;      // of the cube, R, G, B
     vec4 domainMax;
     float adjust;        // 0 passes the colours through, to be dithered
@@ -35,6 +34,7 @@ layout(std140, binding = 0) uniform buf {
     float useHaze;       // 1 when Haze is set and its map is there
     vec4 haze;           // as core/haze.cpp: strength, the floor of t, sparing of the sky, the gain
     vec4 airlight;       // the haze's colour in linear light
+    float shoulderWhite; // what the shoulder brings back to white, 1 for none
 };
 layout(binding = 1) uniform sampler2D source;
 layout(binding = 2) uniform sampler2D lut;
@@ -159,6 +159,22 @@ vec3 fitByChroma(vec3 c) {
         }
     }
     return gray + (c - gray) * max(keep, 0.0);
+}
+
+// As shouldered in core/shoulder.cpp.
+const float kShoulderKnee = 0.5;
+const float kShoulderMix = 0.15;
+vec3 shouldered(vec3 c) {
+    if (shoulderWhite <= 1.0 || max(c.r, max(c.g, c.b)) <= kShoulderKnee) {
+        return c;
+    }
+    const float room = 1.0 - kShoulderKnee;
+    const float end = (shoulderWhite - kShoulderKnee) / room;
+    const vec3 mixed = mix(c, vec3(dot(c, luminance.rgb)), kShoulderMix);
+    const vec3 t = max(mixed - kShoulderKnee, 0.0) / room;
+    const vec3 pressed = kShoulderKnee + room * t * (1.0 + t / (end * end)) / (1.0 + t);
+    const vec3 shaped = mix(mixed, pressed, step(kShoulderKnee, mixed));
+    return (shaped - kShoulderMix * dot(shaped, luminance.rgb)) / (1.0 - kShoulderMix);
 }
 
 float curveAt(int row, float x) {
@@ -297,10 +313,7 @@ void main() {
         } else if (useZones > 0.5) {
             linear *= toneGain(n + 2, norm);
         }
-        if (gamutMap > 0.5) {
-            linear = fitByChroma(linear);
-        }
-        c = encode(clamp(linear, 0.0, 1.0));
+        c = encode(clamp(fitByChroma(shouldered(linear)), 0.0, 1.0));
         encoded = true;
     }
     if (!encoded) {
@@ -319,7 +332,7 @@ void main() {
         if (vibrance != 0.0 && c0 > 1e-7) {
             lab.yz *= vibrantChroma(lab.x, c0, atan(lab.z, lab.y)) / c0;
         }
-        c = encode(clamp(gamutMap > 0.5 ? intoGamut(lab) : fromOklab(lab), 0.0, 1.0));
+        c = encode(clamp(intoGamut(lab), 0.0, 1.0));
     }
     if (n >= 2) {
         c = mix(c, throughCube(c, n), cubeStrength);

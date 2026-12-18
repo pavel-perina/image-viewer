@@ -11,6 +11,7 @@
 #include "core/model/bands.h"
 #include "core/color/haze.h"
 #include "core/color/oklab.h"
+#include "core/color/shoulder.h"
 
 namespace iv {
 
@@ -246,7 +247,7 @@ void throughOklab(std::vector<float>& samples, int channels, bool clip, OklabPla
             samples[i] = encode(L * L * L);
         } else {
             const Oklab lab{planes.L[i], planes.a[i], planes.b[i]};
-            const LinearRgb rgb = clip && edit.gamutMap ? intoGamut(lab) : oklabToLinear(lab);
+            const LinearRgb rgb = clip ? intoGamut(lab) : oklabToLinear(lab);
             float* p = &samples[i * 3];
             p[0] = encode(rgb.r);
             p[1] = encode(rgb.g);
@@ -305,11 +306,11 @@ ToneZones withoutBlacks(ToneZones zones) {
 
 // White balance, exposure and tone in stops on R, G, B samples as stored: decoded, through the
 // matrix, scaled by the tone curve's gain for the pixel's norm, and encoded again. Nothing is
-// clipped before the tone curve has used it. Integer formats then have what leaves the range
-// fitted by chroma when gamutMap is on, and clipped in linear light otherwise, as the preview
-// does; floats keep it.
+// clipped before the tone curve has used it. Integer formats then have what was raised past white
+// brought under it by the shoulder, for a `white` above 1, and what still leaves the range fitted
+// by chroma, as the preview does; floats keep it.
 void throughLinear(std::vector<float>& samples, const std::optional<Matrix3>& matrix, const ToneGains& gains, ToneNorm norm,
-                   const std::array<double, 3>& luminance, bool clip, bool gamutMap, LocalStage& local) {
+                   const std::array<double, 3>& luminance, bool clip, double white, LocalStage& local) {
     const auto normOf = [&](const std::array<double, 3>& rgb) {
         return norm == ToneNorm::Luminance ? luminance[0] * rgb[0] + luminance[1] * rgb[1] + luminance[2] * rgb[2]
                                            : std::max({rgb[0], rgb[1], rgb[2]});
@@ -362,10 +363,8 @@ void throughLinear(std::vector<float>& samples, const std::optional<Matrix3>& ma
                 }
             }
         }
-        if (clip && gamutMap) {
-            rgb = fitByChroma(rgb, luminance);
-        }
         if (clip) {
+            rgb = fitByChroma(shouldered(rgb, luminance, white), luminance);
             for (double& c : rgb) {
                 c = std::clamp(c, 0.0, 1.0);
             }
@@ -378,7 +377,7 @@ void throughLinear(std::vector<float>& samples, const std::optional<Matrix3>& ma
 
 // The same on gray samples: the matrix is a gain alone there, as a gray picture takes no white
 // balance, and the sample is its own norm.
-void throughLinearGray(std::vector<float>& samples, double gain, const ToneGains& gains, bool clip, LocalStage& local) {
+void throughLinearGray(std::vector<float>& samples, double gain, const ToneGains& gains, bool clip, double white, LocalStage& local) {
     for (std::size_t i = 0; i < samples.size(); ++i) {
         float& sample = samples[i];
         double linear = srgbDecode(sample);
@@ -409,7 +408,7 @@ void throughLinearGray(std::vector<float>& samples, double gain, const ToneGains
                 linear *= gains(linear);
             }
         }
-        sample = static_cast<float>(srgbEncode(clip ? std::clamp(linear, 0.0, 1.0) : linear));
+        sample = static_cast<float>(srgbEncode(clip ? std::clamp(shoulder(linear, white), 0.0, 1.0) : linear));
     }
 }
 
@@ -690,7 +689,7 @@ bool ColorEdit::operator==(const ColorEdit& other) const {
     const bool sameCube = cube == other.cube || (cube && other.cube && *cube == *other.cube);
     return sameCube && cubeStrength == other.cubeStrength && local == other.local && haze == other.haze && whiteBalance == other.whiteBalance && exposure == other.exposure && zones == other.zones &&
            toneNorm == other.toneNorm && workingSpace == other.workingSpace && tone == other.tone && lightness == other.lightness && chroma == other.chroma &&
-           vibrance == other.vibrance && protectSkin == other.protectSkin && gamutMap == other.gamutMap;
+           vibrance == other.vibrance && protectSkin == other.protectSkin && shoulder == other.shoulder;
 }
 
 std::optional<Matrix3> linearStage(const ColorEdit& edit, bool gray) {
@@ -940,22 +939,40 @@ StopsHistogram remapped(const StopsHistogram& histogram, const std::function<dou
     return result;
 }
 
-double tonedStops(const ColorEdit& edit, const ToneGains& gains, double stops) {
-    const double exposed = stops + edit.exposure;
-    return exposed + std::log2(std::max(gains(std::exp2(exposed)), 1e-30F));
+double shoulderWhite(const ColorEdit& edit, const ToneGains& gains) {
+    if (!edit.shoulder) {
+        return 1;
+    }
+    double white = std::exp2(edit.exposure) * gains(std::exp2(edit.exposure));
+    // Highlights raised while Whites are lowered may leave the brightest tone below white.
+    constexpr double kReach = 4;
+    constexpr int kSteps = 256;
+    for (int i = 1; i <= kSteps; ++i) {
+        const double tone = std::exp2(edit.exposure - kReach * i / kSteps);
+        white = std::max(white, tone * gains(tone));
+    }
+    // Contrast bends at white, which the table, read between its samples, misses by a little: less
+    // than a quarter of an 8-bit level is not a tone raised past white.
+    return white > 1.002 ? white : 1;
+}
+
+double tonedStops(const ColorEdit& edit, const ToneGains& gains, double white, double stops) {
+    const double exposed = std::exp2(stops + edit.exposure);
+    return std::log2(std::max(shoulder(exposed * std::max(gains(exposed), 1e-30F), white), 1e-300));
 }
 
 ToneGraph toneGraph(const StopsHistogram& before, const ColorEdit& edit, int curvePoints) {
     ToneGraph graph;
     const ToneGains gains = toneGains(edit.zones);
+    const double white = shoulderWhite(edit, gains);
     graph.curve.resize(static_cast<std::size_t>(std::max(curvePoints, 2)));
     for (std::size_t i = 0; i < graph.curve.size(); ++i) {
         const double stops = ToneGraph::kGraphLowStops +
                              (ToneGraph::kGraphHighStops - ToneGraph::kGraphLowStops) * static_cast<double>(i) / static_cast<double>(graph.curve.size() - 1);
-        graph.curve[i] = tonedStops(edit, gains, stops);
+        graph.curve[i] = tonedStops(edit, gains, white, stops);
     }
     graph.before = before;
-    graph.after = edit.exposure == 0 && gains.isIdentity() ? before : remapped(before, [&](double s) { return tonedStops(edit, gains, s); });
+    graph.after = edit.exposure == 0 && gains.isIdentity() ? before : remapped(before, [&](double s) { return tonedStops(edit, gains, white, s); });
     return graph;
 }
 
@@ -994,6 +1011,7 @@ ImageBuffer applyColor(const ImageBuffer& source, const ColorEdit& edit, const s
     const bool gray = isGray(format);
     const std::optional<Matrix3> linear = linearStage(edit, gray);
     const ToneGains gains = toneGains(edit.zones);
+    const double white = shoulderWhite(edit, gains);
     const bool local = readsToneBase(edit);
     const bool hazy = !edit.haze.isIdentity();
     const bool firstStage = linear || !gains.isIdentity() || local || hazy;
@@ -1055,9 +1073,9 @@ ImageBuffer applyColor(const ImageBuffer& source, const ColorEdit& edit, const s
             }
             chunk.firstRow = y;
             if (firstStage && gray) {
-                throughLinearGray(samples, linear ? linear->m[0] : 1.0, gains, clip, chunk);
+                throughLinearGray(samples, linear ? linear->m[0] : 1.0, gains, clip, white, chunk);
             } else if (firstStage) {
-                throughLinear(samples, linear, gains, edit.toneNorm, luminance, clip, edit.gamutMap, chunk);
+                throughLinear(samples, linear, gains, edit.toneNorm, luminance, clip, white, chunk);
             }
             if (!edit.tone.isIdentity()) {
                 for (float& sample : samples) {

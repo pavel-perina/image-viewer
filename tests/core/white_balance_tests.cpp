@@ -290,8 +290,8 @@ TEST(Exposure, IsFoldedIntoTheWhiteBalanceMatrix) {
 
 // Why: integer pictures cannot hold light past white. Input: an 8-bit pixel of black, a gray and
 // a light gray at +2 EV. The truth: black stays 0, the gray is four times the light, and the light
-// gray, past white, is clipped to 255.
-TEST(Exposure, EightBitKeepsBlackAndClipsWhatPassesWhite) {
+// gray, past white, is pressed under it by the shoulder, or clipped to 255 without one.
+TEST(Exposure, EightBitKeepsBlackAndBringsWhatPassesWhiteUnderIt) {
     const ImageBuffer image = ImageBuffer::create({3, 1}, PixelFormat::Bgrx8);
     auto* p = reinterpret_cast<std::uint8_t*>(image.row(0));
     const std::uint8_t levels[] = {0, 60, 200};
@@ -305,9 +305,11 @@ TEST(Exposure, EightBitKeepsBlackAndClipsWhatPassesWhite) {
     EXPECT_EQ(q[0], 0);
     const double expected = srgbEncode(srgbDecode(60 / 255.0) * 4) * 255;
     EXPECT_NEAR(q[4], expected, 1);
-    EXPECT_EQ(q[8], 255);
-    EXPECT_EQ(q[9], 255);
-    EXPECT_EQ(q[10], 255);
+    EXPECT_GT(q[8], 200);
+    EXPECT_LT(q[8], 255);
+    edit.shoulder = false;
+    const ImageBuffer cut = applyColor(image, edit);
+    EXPECT_EQ(reinterpret_cast<const std::uint8_t*>(cut.row(0))[8], 255);
 }
 
 // Why: a gray picture has no white to correct, but can be exposed. Input: an 8-bit gray pixel,

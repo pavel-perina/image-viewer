@@ -30,6 +30,8 @@ add_library(iv_core STATIC
     color/color_edit.cpp
     color/haze.cpp
     color/haze.h
+    color/shoulder.cpp
+    color/shoulder.h
     color/local_tone.cpp
     color/local_tone.h
     color/white_balance.cpp

@@ -32,7 +32,6 @@ ShaderEffect {
     property real protectSkin: view.colorPreviewProtectSkin ? 1 : 0
     property real useTone: view.colorPreviewTone ? 1 : 0
     property real useLightness: view.colorPreviewLightness ? 1 : 0
-    property real gamutMap: view.colorPreviewGamutMap ? 1 : 0
     property vector4d domainMin: view.colorPreviewDomainMin
     property vector4d domainMax: view.colorPreviewDomainMax
     property matrix4x4 whiteMatrix: view.colorPreviewWhiteMatrix
@@ -56,6 +55,7 @@ ShaderEffect {
     property real useHaze: view.colorPreviewUsesHaze ? 1 : 0
     property vector4d haze: view.colorPreviewHaze
     property vector4d airlight: view.colorPreviewAirlight
+    property real shoulderWhite: view.colorPreviewShoulder
 
     ColorLutTexture {
         id: lutTexture

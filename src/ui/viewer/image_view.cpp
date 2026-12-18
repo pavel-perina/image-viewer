@@ -422,7 +422,7 @@ struct ImageView::Impl {
         edit.haze = {std::clamp(value("haze", 0), -1.0, 1.0), std::clamp(value("hazeLimit", 2), kHazeLimitLeast, kHazeLimitMost),
                      std::clamp(value("hazeSky", 0.5), 0.0, 1.0)};
         edit.protectSkin = settings.value(QStringLiteral("protectSkin"), true).toBool();
-        edit.gamutMap = settings.value(QStringLiteral("gamutMap"), true).toBool();
+        edit.shoulder = !source || (subimage().format != PixelFormat::Rgba32F && subimage().format != PixelFormat::Gray32F);
         // No cube at all when none of it is taken or the picture is gray, rather than a cube
         // marked unused: the preview's lookup image holds the curves after the cube's slices,
         // and the shader finds them by the cube's size, so the two must agree.
@@ -1557,10 +1557,6 @@ bool ImageView::colorPreviewLightness() const {
     return m_impl->colorPreview && !m_impl->colorPreview->lightness.isIdentity();
 }
 
-bool ImageView::colorPreviewGamutMap() const {
-    return !m_impl->colorPreview || m_impl->colorPreview->gamutMap;
-}
-
 QVector4D ImageView::colorPreviewDomainMin() const {
     const auto& preview = m_impl->colorPreview;
     if (!preview || !preview->cube) {
@@ -1632,6 +1628,11 @@ QVector4D ImageView::colorPreviewHaze() const {
     const double gain = hazeGain(haze, *m_impl->hazeMap, {space.m[3], space.m[4], space.m[5]});
     return {static_cast<float>(kHazeStrength * haze.amount), static_cast<float>(1 / haze.limit), static_cast<float>(haze.sky),
             static_cast<float>(gain)};
+}
+
+double ImageView::colorPreviewShoulder() const {
+    const auto& edit = m_impl->colorPreview;
+    return edit ? shoulderWhite(*edit, toneGains(edit->zones, kLutToneSamples)) : 1;
 }
 
 QVector4D ImageView::colorPreviewAirlight() const {

@@ -151,10 +151,10 @@ TEST(Tone, FloatValuesBeyondTheTableKeepTheirOrder) {
 }
 
 // Why: tone scales a pixel's channels together, so tones change and hue does not; what is still
-// past white is then fitted by chroma or clipped as the option says. Input: a float red lifted
-// by Midtones; an 8-bit red raised past white by Whites, with fitting on and off. The truth: the
-// float red keeps its ratios; the 8-bit red has red at 255 either way, and fitted, its other
-// channels raised towards its gray, more than clipping leaves them.
+// past white is then fitted by chroma. Input: a float red lifted by Midtones; an 8-bit red raised
+// past white by Whites, and the same red as floats, which are not fitted. The truth: the float
+// red keeps its ratios; the 8-bit red has red at 255, and its other channels raised towards its
+// gray, above what the floats have there, where clipping would leave them.
 TEST(Tone, KeepsTheRatioOfTheChannelsThenFitsWhatPassesWhite) {
     const Rgb red{0.3, 0.04, 0.02};
     const Rgb out = linearOf(applyColor(floatPixel(red), toneEdit({.midtones = 1})));
@@ -168,14 +168,13 @@ TEST(Tone, KeepsTheRatioOfTheChannelsThenFitsWhatPassesWhite) {
     p[1] = 30;
     p[2] = 220;
     ColorEdit edit = toneEdit({.whites = 2});
+    edit.shoulder = false;  // which would bring it under white first
     const ImageBuffer fitted = applyColor(image, edit);
-    edit.gamutMap = false;
-    const ImageBuffer clipped = applyColor(image, edit);
+    const Rgb unfitted = linearOf(applyColor(floatPixel({srgbDecode(220 / 255.0), srgbDecode(30 / 255.0), srgbDecode(20 / 255.0)}), edit));
     const auto* f = reinterpret_cast<const std::uint8_t*>(fitted.row(0));
-    const auto* c = reinterpret_cast<const std::uint8_t*>(clipped.row(0));
     EXPECT_EQ(f[2], 255);
-    EXPECT_EQ(c[2], 255);
-    EXPECT_GT(f[1], c[1] + 5);
+    EXPECT_GT(unfitted[0], 1);
+    EXPECT_GT(f[1], srgbEncode(unfitted[1]) * 255 + 5);
 }
 
 // Why: contrast is an S-curve about middle gray that keeps both ends of its range. Input:

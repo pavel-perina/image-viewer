@@ -17,6 +17,7 @@ add_executable(iv_core_tests
     core/gray_tests.cpp
     core/guided_filter_tests.cpp
     core/haze_tests.cpp
+    core/shoulder_tests.cpp
     core/local_tone_tests.cpp
     core/color_edit_tests.cpp
     core/white_balance_tests.cpp
