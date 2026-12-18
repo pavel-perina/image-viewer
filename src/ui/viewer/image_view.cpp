@@ -1,7 +1,6 @@
 #include "ui/viewer/image_view.h"
 
 #include <QDateTime>
-#include <QFloat16>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -57,6 +56,7 @@
 #include "ui/viewer/edited_image.h"
 #include "ui/viewer/histogram_handle.h"
 #include "ui/viewer/qimage_bridge.h"
+#include "ui/viewer/tile_store.h"
 #include "ui/tools/annotate/shape_painter.h"
 
 namespace iv {
@@ -78,48 +78,6 @@ bool fromTouchpad(const QWheelEvent& event) {
     const QPointingDevice* device = event.pointingDevice();
     return (device && device->type() == QInputDevice::DeviceType::TouchPad) || event.phase() != Qt::NoScrollPhase
            || !event.pixelDelta().isNull();
-}
-
-// Rgba16 as half floats, a row at a time: QImage's own conversion from RGBA64 takes about 9 ms
-// for a 256 x 256 tile, this about 0.15 ms (performance-notes.md).
-QImage halfFloatImage(const ImageBuffer& pixels) {
-    QImage result(pixels.width(), pixels.height(), QImage::Format_RGBA16FPx4);
-    const auto samples = static_cast<std::size_t>(pixels.width()) * 4;
-    std::vector<float> row(samples);
-    for (int y = 0; y < pixels.height(); ++y) {
-        const auto* in = reinterpret_cast<const std::uint16_t*>(pixels.row(y));
-        for (std::size_t i = 0; i < samples; ++i) {
-            row[i] = static_cast<float>(in[i]) * (1.0F / 65535.0F);
-        }
-        qFloatToFloat16(reinterpret_cast<qfloat16*>(result.scanLine(y)), row.data(), static_cast<qsizetype>(samples));
-    }
-    return result;
-}
-
-// How tiles are kept on the graphics card.
-enum class TileFormat {
-    Eight,   // 8 bits in display encoding, for the software renderer, which shows no more
-    Wide,    // half floats in display encoding where the image has more than 8 bits, 8 bits otherwise
-    Linear,  // half floats in linear light, unclipped, for shaders that encode at the end
-};
-
-// The pixels of a tile's texture, in the format asked for: Wide so that the colour preview and
-// sharp resampling work on all of the bits, Linear so that they also see past white.
-QImage tileImage(const ImageBuffer& tile, DisplayRange range, const ColorTransform* color, TileFormat format, const Backdrop& backdrop) {
-    if (format == TileFormat::Eight) {
-        return toQImage(toDisplay(tile, range, color, backdrop));
-    }
-    if (format == TileFormat::Linear) {
-        const ImageBuffer linear = toPreviewLinear(tile, range, color, backdrop);
-        const QImage pixels(reinterpret_cast<const uchar*>(linear.data()), linear.width(), linear.height(),
-                            static_cast<qsizetype>(linear.stride()), QImage::Format_RGBA32FPx4);
-        return pixels.convertToFormat(QImage::Format_RGBA16FPx4);  // a copy, so linear may go
-    }
-    const ImageBuffer shown = toDisplayWide(tile, range, color, backdrop);
-    if (shown.format() != PixelFormat::Rgba16) {
-        return toQImage(shown);
-    }
-    return halfFloatImage(shown);
 }
 
 constexpr int kOpenPriority = 1000;
@@ -146,13 +104,6 @@ constexpr qint64 kUploadBytesPerFrame = 64ll * 1024 * 1024;
 constexpr double kNearestFilterZoom = 2.0;
 // How far Magic Kernel Sharp 2013 reaches, in its own units.
 constexpr double kResampleSupport = 2.5;
-
-struct TileKey {
-    int level = 0;
-    int col = 0;
-    int row = 0;
-    auto operator<=>(const TileKey&) const = default;
-};
 
 QVariantMap detailRow(const QString& section, const QString& label, const QString& value) {
     return {{QStringLiteral("section"), section}, {QStringLiteral("label"), label}, {QStringLiteral("value"), value}};
@@ -327,11 +278,7 @@ struct ImageView::Impl {
     std::uint64_t histogramRequest = 0;
     std::shared_ptr<const Histogram> histogram;
 
-    std::map<TileKey, WorkQueue::TaskId> inFlight;
-    std::map<TileKey, QImage> pendingUpload;
-    std::set<TileKey> uploaded;
-    std::set<TileKey> failed;
-    std::set<TileKey> rough;  // shown, but still to be read
+    TileStore tiles;
     std::uint64_t probeRequest = 0;
     // A reduced copy of the image as shown, ready to display, for straightening.
     ImageBuffer straightenBase;
@@ -678,13 +625,8 @@ struct ImageView::Impl {
         const std::vector<TileKey> wanted = visibleTiles(level, visibleStoredRect());
 
         // Drop queued requests that scrolled out of view or belong to another zoom.
-        for (auto it = inFlight.begin(); it != inFlight.end();) {
-            if (std::ranges::find(wanted, it->first) == wanted.end()) {
-                queue.cancel(it->second);
-                it = inFlight.erase(it);
-            } else {
-                ++it;
-            }
+        for (const WorkQueue::TaskId task : tiles.dropRequests(wanted)) {
+            queue.cancel(task);
         }
         // From the centre outwards, so what the user is looking at appears first.
         const auto distance = [&](const TileKey& key) {
@@ -695,11 +637,8 @@ struct ImageView::Impl {
         };
         std::vector<TileKey> ordered = wanted;
         std::ranges::sort(ordered, {}, distance);
-        for (const TileKey& key : ordered) {
-            const bool missing = rough.contains(key) || (!uploaded.contains(key) && !pendingUpload.contains(key));
-            if (missing && !inFlight.contains(key) && !failed.contains(key)) {
-                requestTile(key);
-            }
+        for (const TileKey& key : tiles.toRequest(ordered)) {
+            requestTile(key);
         }
     }
 
@@ -721,21 +660,21 @@ struct ImageView::Impl {
                 onTileRead(key, doc, tile);
             });
         });
-        inFlight.emplace(key, id);
+        tiles.requested(key, id);
     }
 
     void onTileRead(const TileKey& key, std::uint64_t doc, const Result<QImage>& tile) {
         if (doc != document) {
             return;
         }
-        inFlight.erase(key);
         if (tile) {
-            rough.erase(key);
-            pendingUpload.insert_or_assign(key, *tile);
+            tiles.arrived(key, *tile);
             q->update();
         } else if (tile.error() != "cancelled") {
             qWarning() << "Cannot read tile of" << path << ":" << QString::fromStdString(tile.error());
-            failed.insert(key);
+            tiles.failed(key);
+        } else {
+            tiles.cancelled(key);
         }
     }
 
@@ -794,7 +733,7 @@ struct ImageView::Impl {
         clearShift(false);
         setColorPreview(std::nullopt);
         queue.cancelGroup(group);
-        inFlight.clear();
+        tiles.forgetRequests();
 
         if (newPath.isEmpty()) {
             want(nullptr);
@@ -845,7 +784,7 @@ struct ImageView::Impl {
     void load(std::shared_ptr<ImageSource> from, int newPage, Loaded::Kind kind) {
         const std::uint64_t request = ++latestRequest;
         queue.cancelGroup(group);
-        inFlight.clear();
+        tiles.forgetRequests();
         histogramPending = false;
         setStatus(Status::Loading);
         queue.submit(group, kOpenPriority, [this, from = std::move(from), newPage, kind, request](std::stop_token stop) {
@@ -1004,17 +943,11 @@ struct ImageView::Impl {
         wideTiles = !window || window->rendererInterface()->graphicsApi() != QSGRendererInterface::Software;
         // A profile of tables would clip, so its pictures keep the encoded path (adjustments-draft.md).
         linearTiles = wideTiles && linearPreview && (!colorTransform || colorTransform->appliesToFloats());
-        inFlight.clear();
-        uploaded.clear();
-        failed.clear();
-        pendingUpload.clear();
-        rough.clear();
+        std::vector<std::pair<TileKey, QImage>> made;
         for (const auto& [key, tile] : preview) {
-            pendingUpload.emplace(key, tileImage(tile, displayRange, colorTransform.get(), tileFormat(), backdropFor(key)));
-            if (previewIsRough) {
-                rough.insert(key);
-            }
+            made.emplace_back(key, tileImage(tile, displayRange, colorTransform.get(), tileFormat(), backdropFor(key)));
         }
+        tiles.start(tileFormat(), std::move(made), previewIsRough);
     }
 
     void setAutoContrast(bool enabled) {
@@ -1057,11 +990,7 @@ struct ImageView::Impl {
         autoContrast = false;
         preview.clear();
         previewIsRough = false;
-        rough.clear();
-        inFlight.clear();
-        uploaded.clear();
-        failed.clear();
-        pendingUpload.clear();
+        tiles.start(TileFormat::Eight, {}, false);
         viewport.setImageSize({});
         fileDetails.clear();
         details.clear();
@@ -1091,25 +1020,23 @@ struct ImageView::Impl {
     // may touch this object, as Qt documents for updatePaintNode().
 
     void uploadPending(ImageRootNode& root) {
-        qint64 budget = kUploadBytesPerFrame;
-        for (auto it = pendingUpload.begin(); it != pendingUpload.end() && budget > 0;) {
-            const qint64 bytes = it->second.sizeInBytes();
-            budget -= bytes;
-            std::unique_ptr<QSGTexture> texture(q->window()->createTextureFromImage(it->second));
-            if (const auto old = root.textures.find(it->first); old != root.textures.end()) {
+        bool more = false;
+        for (TileStore::Upload& upload : tiles.takeUploads(kUploadBytesPerFrame, more)) {
+            const qint64 bytes = upload.image.sizeInBytes();
+            std::unique_ptr<QSGTexture> texture(q->window()->createTextureFromImage(upload.image));
+            if (const auto old = root.textures.find(upload.key); old != root.textures.end()) {
                 // A rough tile replaced by the real one: no node may keep the old texture.
-                if (std::ranges::find(root.drawn, it->first) != root.drawn.end()) {
+                if (std::ranges::find(root.drawn, upload.key) != root.drawn.end()) {
                     root.removeTileNodes();
                     root.drawn.clear();
                 }
                 root.textureBytes -= old->second.bytes;
             }
-            root.textures.insert_or_assign(it->first, TextureEntry{std::move(texture), bytes, root.frame});
+            root.textures.insert_or_assign(upload.key, TextureEntry{std::move(texture), bytes, root.frame});
             root.textureBytes += bytes;
-            uploaded.insert(it->first);
-            it = pendingUpload.erase(it);
+            tiles.uploaded(upload.key);
         }
-        if (!pendingUpload.empty()) {
+        if (more) {
             q->update();
         }
     }
@@ -1173,7 +1100,7 @@ struct ImageView::Impl {
                 return;
             }
             root.textureBytes -= oldest->second.bytes;
-            uploaded.erase(oldest->first);
+            tiles.evicted(oldest->first);
             root.textures.erase(oldest);
         }
     }
@@ -2187,8 +2114,7 @@ QSGNode* ImageView::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*) {
     if (!root) {
         root = new ImageRootNode;
         // A new node means no textures, for instance after the scene graph was invalidated.
-        if (!d.uploaded.empty()) {
-            d.uploaded.clear();
+        if (d.tiles.texturesLost()) {
             QMetaObject::invokeMethod(this, [this] { m_impl->requestVisibleTiles(); }, Qt::QueuedConnection);
         }
     }

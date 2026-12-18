@@ -83,6 +83,7 @@ add_executable(iv_ui_tests
     ui/ui_browse_tests.cpp
     ui/ui_browser_page_tests.cpp
     ui/ui_image_view_tests.cpp
+    ui/ui_tile_store_tests.cpp
     ui/ui_annotate_tests.cpp
     ui/ui_search_combo_tests.cpp
     ui/ui_controls_tests.cpp
