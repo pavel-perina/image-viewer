@@ -79,6 +79,11 @@ Each can be built alone, in about this order. What exists is in [adjust-colours.
   linear light, in one pass. Geometric masks are signed distances (a line, an ellipse) with a feather,
   in numbers relative to the picture's size, so a gradient filter and a vignette need no tools of
   their own. Later masks: by luminance or colour, refined along edges, painted.
+* **Control points,** a kind of mask that needs no drawing: a point with a radius and a feather acts on
+  the pixels around it that resemble, in Oklab, the colour and light under it, so sky around a tree is
+  changed and the tree is not. The mask is refined along edges by the guided filter of Clarity, made on
+  the grid in Restore, and each point carries its own exposure, contrast, Clarity and saturation,
+  mixed in linear light by its weight. Behaviour taken from black-and-white plugins; ours throughout.
 
 ## Editing
 
