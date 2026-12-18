@@ -224,3 +224,40 @@ mean much.
   agree within 2·10⁻⁴, and for pictures with both a profile and transparency.
 * After the worker the tile becomes half floats for the texture. Qt's own conversion takes
   0.47 ms from floats; the wide path converts a row at a time instead (above).
+
+## The guided filter of Clarity and Local tone (2026-12-18)
+
+`iv_benchmarks --benchmark_filter='guided|box'` filters a plane of noise with a radius of 1/40 of
+its long edge, on the laptop in power-saving mode.
+
+| Plane | Box mean | Guided filter, first version | Planes reused |
+| --- | --- | --- | --- |
+| 1500 × 1125 | 7.5 ms | 258 ms | 70 ms |
+| 3000 × 2250 | 109 ms | 1085 ms | 320 ms |
+
+* Running sums make the cost the same for any radius. Both passes are split over threads, the
+  vertical one by bands of columns, so each thread sums whole rows of its band at once.
+* Fresh memory cost more than the sums: two new planes of 1500 × 1125 took 13–24 ms of page faults,
+  and the first version made sixteen. The filter now computes its means in place through one
+  scratch plane, and a plane guided by itself, as Clarity and Local tone are, skips two of the
+  four means.
+* It runs once for each input to the edit, in Restore, on the background, on a reduced level
+  with a long edge of about 1500; the coefficients are read back for the full size.
+* Not needed so far: hand-written SIMD, as the vertical pass vectorises as written, and compute
+  shaders, which would need code of their own for each graphics API.
+
+### Clarity and Local tone in Apply
+
+`--benchmark_filter=applyLocal` applies Shadows to a 24 MP 8-bit picture of noise, without and
+with Clarity. The laptop was busy, so the times wander; the ratio is what holds.
+
+| Version | Without | With Clarity |
+| --- | --- | --- |
+| First, the base read on one thread, the base and its log per pixel in doubles | 2.4 s | 10.2 s |
+| The base read on threads, the log once per pixel | 2.0 s | 4.9 s |
+| Coefficients read once a row, stops and Clarity's bell from tables, floats | 1.8 s | 3.9 s |
+
+* Per pixel, on one thread, reading the base by bilinear interpolation took 45 ns and the gain
+  170 ns, mostly logarithms and powers in doubles. Reading the base now costs a multiply and an add.
+* What remains is the base itself, about 0.8 s, mostly decoding sRGB for luminance, and a few
+  logarithms per pixel. The preview reads the base from a texture and pays none of this.

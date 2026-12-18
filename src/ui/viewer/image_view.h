@@ -122,6 +122,19 @@ class ImageView : public QQuickItem {
     Q_PROPERTY(bool colorPreviewWhite READ colorPreviewWhite NOTIFY colorPreviewChanged)
     Q_PROPERTY(QMatrix4x4 colorPreviewWhiteMatrix READ colorPreviewWhiteMatrix NOTIFY colorPreviewChanged)
     Q_PROPERTY(QVector4D colorPreviewLuminance READ colorPreviewLuminance NOTIFY colorPreviewChanged)
+    // Clarity and Local tone: whether the base is ready and read, the base's coefficients as a
+    // texture of a and b, and the map from the shader's coordinates to the image's, 0 to 1, as
+    // scale x, y and offset x, y.
+    Q_PROPERTY(bool colorPreviewUsesBase READ colorPreviewUsesBase NOTIFY colorPreviewChanged)
+    Q_PROPERTY(QImage colorPreviewToneBase READ colorPreviewToneBase NOTIFY colorPreviewChanged)
+    Q_PROPERTY(double colorPreviewClarity READ colorPreviewClarity NOTIFY colorPreviewChanged)
+    Q_PROPERTY(double colorPreviewLocal READ colorPreviewLocal NOTIFY colorPreviewChanged)
+    Q_PROPERTY(QVector4D colorPreviewBaseMap READ colorPreviewBaseMap NOTIFY zoomChanged)
+    // Haze: whether its map is ready and read; its strength, the floor of t, the sparing of the sky
+    // and the gain that keeps the brightness; and the airlight.
+    Q_PROPERTY(bool colorPreviewUsesHaze READ colorPreviewUsesHaze NOTIFY colorPreviewChanged)
+    Q_PROPERTY(QVector4D colorPreviewHaze READ colorPreviewHaze NOTIFY colorPreviewChanged)
+    Q_PROPERTY(QVector4D colorPreviewAirlight READ colorPreviewAirlight NOTIFY colorPreviewChanged)
     // The name of the loaded .cube file, empty without one.
     Q_PROPERTY(QString colorCubeName READ colorCubeName NOTIFY colorPreviewChanged)
     // Another view that zooms and scrolls with this one while both show pictures of the same size,
@@ -210,6 +223,14 @@ public:
     bool colorPreviewWhite() const;
     QMatrix4x4 colorPreviewWhiteMatrix() const;
     QVector4D colorPreviewLuminance() const;
+    bool colorPreviewUsesBase() const;
+    QImage colorPreviewToneBase() const;
+    double colorPreviewClarity() const;
+    double colorPreviewLocal() const;
+    QVector4D colorPreviewBaseMap() const;
+    bool colorPreviewUsesHaze() const;
+    QVector4D colorPreviewHaze() const;
+    QVector4D colorPreviewAirlight() const;
     QString colorCubeName() const;
     ImageView* linkedView() const;
     void setLinkedView(ImageView* view);

@@ -1,0 +1,184 @@
+#include "core/color/local_tone.h"
+
+#include <algorithm>
+#include <cmath>
+#include <numbers>
+#include <vector>
+
+#include "core/model/bands.h"
+
+namespace iv {
+
+namespace {
+
+// Clarity acts most at middle gray after exposure, less towards black and white.
+constexpr double kClarityMiddleStops = -2.5;
+constexpr double kClarityWidthStops = 2;
+// Detail weaker than this, mostly noise and grain, is shrunk rather than raised.
+constexpr double kClarityNoiseStops = 0.02;
+// Clarity never changes a pixel by more than this.
+constexpr double kClarityMostStops = 2;
+
+const double kStopsPerUnit = std::log1p(static_cast<double>(kToneBaseFloor)) / std::numbers::ln2;
+
+double fromLogDomain(double value) { return std::expm1(value * kStopsPerUnit * std::numbers::ln2) / kToneBaseFloor; }
+
+// A smooth function of one value, sampled evenly and read between the samples, held at the ends.
+struct Sampled {
+    float low = 0;
+    float scale = 0;
+    std::vector<float> values;
+
+    Sampled(double from, double to, int count, const auto& f) : low(static_cast<float>(from)), scale(static_cast<float>((count - 1) / (to - from))) {
+        values.resize(static_cast<std::size_t>(count));
+        for (int i = 0; i < count; ++i) {
+            values[static_cast<std::size_t>(i)] = static_cast<float>(f(from + (to - from) * i / (count - 1)));
+        }
+    }
+    float operator()(float x) const {
+        const float position = std::clamp((x - low) * scale, 0.0F, static_cast<float>(values.size() - 1));
+        const auto i = std::min(static_cast<std::size_t>(position), values.size() - 2);
+        const float t = position - static_cast<float>(i);
+        return values[i] + (values[i + 1] - values[i]) * t;
+    }
+};
+
+// Log2 of the light of a value of the log domain, from black to 8 stops past white; black reads
+// as a millionth of white.
+const Sampled& stopsOfLogDomain() {
+    static const Sampled table(0.0, 1 + 8 / kStopsPerUnit, 8193, [](double v) { return std::log2(std::max(fromLogDomain(v), 1e-6)); });
+    return table;
+}
+
+// How much Clarity acts at a tone in stops below white.
+const Sampled& clarityWeight() {
+    static const Sampled table(-20.0, 10.0, 1201, [](double stops) {
+        const double d = stops - kClarityMiddleStops;
+        return std::exp(-d * d / (2 * kClarityWidthStops * kClarityWidthStops));
+    });
+    return table;
+}
+
+}  // namespace
+
+void GuidedMap::row(int y, std::vector<float>& a, std::vector<float>& b) const {
+    const FloatPlane& ca = coefficients.a;
+    const FloatPlane& cb = coefficients.b;
+    const int gw = ca.width;
+    const int gh = ca.height;
+    a.resize(static_cast<std::size_t>(width));
+    b.resize(static_cast<std::size_t>(width));
+    const double fy = std::clamp((y + 0.5) * gh / height - 0.5, 0.0, static_cast<double>(gh - 1));
+    const int y0 = std::min(static_cast<int>(fy), std::max(gh - 2, 0));
+    const int y1 = std::min(y0 + 1, gh - 1);
+    const auto ty = static_cast<float>(fy - y0);
+    // The grid's row here, then along it for each pixel.
+    thread_local std::vector<float> rowA;
+    thread_local std::vector<float> rowB;
+    rowA.resize(static_cast<std::size_t>(gw));
+    rowB.resize(static_cast<std::size_t>(gw));
+    for (int gx = 0; gx < gw; ++gx) {
+        rowA[static_cast<std::size_t>(gx)] = ca.at(gx, y0) + (ca.at(gx, y1) - ca.at(gx, y0)) * ty;
+        rowB[static_cast<std::size_t>(gx)] = cb.at(gx, y0) + (cb.at(gx, y1) - cb.at(gx, y0)) * ty;
+    }
+    const double scale = static_cast<double>(gw) / width;
+    for (int x = 0; x < width; ++x) {
+        const double fx = std::clamp((x + 0.5) * scale - 0.5, 0.0, static_cast<double>(gw - 1));
+        const int x0 = std::min(static_cast<int>(fx), std::max(gw - 2, 0));
+        const int x1 = std::min(x0 + 1, gw - 1);
+        const auto tx = static_cast<float>(fx - x0);
+        a[static_cast<std::size_t>(x)] = rowA[static_cast<std::size_t>(x0)] + (rowA[static_cast<std::size_t>(x1)] - rowA[static_cast<std::size_t>(x0)]) * tx;
+        b[static_cast<std::size_t>(x)] = rowB[static_cast<std::size_t>(x0)] + (rowB[static_cast<std::size_t>(x1)] - rowB[static_cast<std::size_t>(x0)]) * tx;
+    }
+}
+
+float GuidedMap::at(int x, int y, float logLuminance) const {
+    const double sx = static_cast<double>(coefficients.a.width) / width;
+    const double sy = static_cast<double>(coefficients.a.height) / height;
+    return guidedBase(coefficients, (x + 0.5) * sx, (y + 0.5) * sy, logLuminance);
+}
+
+PictureGrid pictureGrid(int width, int height, const std::function<void(int y, float* rgb, float* luminance)>& row) {
+    PictureGrid grid;
+    grid.width = width;
+    grid.height = height;
+    if (width <= 0 || height <= 0) {
+        return grid;
+    }
+    const int step = std::max(1, (std::max(width, height) + kToneBaseGrid - 1) / kToneBaseGrid);
+    const int gw = (width + step - 1) / step;
+    const int gh = (height + step - 1) / step;
+    grid.logLuminance = FloatPlane(gw, gh);
+    grid.red = FloatPlane(gw, gh);
+    grid.green = FloatPlane(gw, gh);
+    grid.blue = FloatPlane(gw, gh);
+    // A band of the grid's rows to a thread, each reading the picture's rows it covers.
+    inBands(gh, width * step, [&](int first, int end) {
+        std::vector<float> rgb(static_cast<std::size_t>(width) * 3);
+        std::vector<float> luminance(static_cast<std::size_t>(width));
+        std::vector<float> sums(static_cast<std::size_t>(gw) * 4);
+        for (int gy = first; gy < end; ++gy) {
+            std::ranges::fill(sums, 0.0F);
+            const int top = gy * step;
+            const int bottom = std::min(height, top + step);
+            for (int y = top; y < bottom; ++y) {
+                row(y, rgb.data(), luminance.data());
+                for (int x = 0; x < width; ++x) {
+                    float* sum = &sums[static_cast<std::size_t>(x / step) * 4];
+                    const float* p = &rgb[static_cast<std::size_t>(x) * 3];
+                    sum[0] += logDomain(luminance[static_cast<std::size_t>(x)], kToneBaseFloor);
+                    sum[1] += p[0];
+                    sum[2] += p[1];
+                    sum[3] += p[2];
+                }
+            }
+            for (int gx = 0; gx < gw; ++gx) {
+                const auto count = static_cast<float>((std::min(width, (gx + 1) * step) - gx * step) * (bottom - top));
+                const float* sum = &sums[static_cast<std::size_t>(gx) * 4];
+                grid.logLuminance.at(gx, gy) = sum[0] / count;
+                grid.red.at(gx, gy) = sum[1] / count;
+                grid.green.at(gx, gy) = sum[2] / count;
+                grid.blue.at(gx, gy) = sum[3] / count;
+            }
+        }
+    });
+    return grid;
+}
+
+ToneBase toneBaseOf(const PictureGrid& grid) {
+    ToneBase base;
+    base.width = grid.width;
+    base.height = grid.height;
+    const FloatPlane& plane = grid.logLuminance;
+    if (plane.values.empty()) {
+        return base;
+    }
+    const int radius = std::max(1, static_cast<int>(std::lround(std::max(plane.width, plane.height) * kToneBaseRadius)));
+    const double edge = kToneBaseEdgeStops / kStopsPerUnit;
+    base.coefficients = guidedCoefficients(plane, plane, radius, static_cast<float>(edge * edge));
+    return base;
+}
+
+double clarityDetailStops(float logLuminance, float base) {
+    const double detail = (logLuminance - base) * kStopsPerUnit;
+    return detail * detail * detail / (detail * detail + kClarityNoiseStops * kClarityNoiseStops);
+}
+
+LocalToneGain localToneGain(const LocalTone& tone, float logLuminance, float base, double norm) {
+    const Sampled& stops = stopsOfLogDomain();
+    // Stops from the pixel to the base; through the same table both ways, so a pixel that is its
+    // own base gets exactly 0.
+    const float ratio = stops(base) - stops(logLuminance);
+    LocalToneGain gain;
+    if (tone.local != 0) {
+        gain.normScale = std::exp2(static_cast<float>(tone.local) * ratio);
+    }
+    if (tone.clarity != 0) {
+        const float baseStops = std::log2(std::max(static_cast<float>(norm), 1e-9F)) + ratio;
+        const double change = std::clamp(tone.clarity * clarityWeight()(baseStops) * clarityDetailStops(logLuminance, base), -kClarityMostStops, kClarityMostStops);
+        gain.clarity = std::exp2(static_cast<float>(change));
+    }
+    return gain;
+}
+
+}  // namespace iv

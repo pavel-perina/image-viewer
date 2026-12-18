@@ -28,6 +28,10 @@ add_library(iv_core STATIC
     util/color_choice.cpp
     util/color_choice.h
     color/color_edit.cpp
+    color/haze.cpp
+    color/haze.h
+    color/local_tone.cpp
+    color/local_tone.h
     color/white_balance.cpp
     color/color_edit.h
     edit/crop.cpp
@@ -66,6 +70,8 @@ add_library(iv_core STATIC
     edit/coverage.cpp
     edit/image_layer.cpp
     edit/image_layer.h
+    edit/guided_filter.cpp
+    edit/guided_filter.h
     edit/image_ops.cpp
     edit/image_ops.h
     model/image_source.cpp

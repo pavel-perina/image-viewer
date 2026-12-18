@@ -55,7 +55,7 @@ void writeGains(QImage& image, int row, const ToneGains& gains) {
 QImage colorLutImage(const ColorEdit& edit) {
     const int n = edit.cube ? edit.cube->size : 0;
     const int width = std::max(n * n, kLutToneSamples);
-    QImage image(width, n + 3, QImage::Format_RGBA16FPx4);
+    QImage image(width, n + 5, QImage::Format_RGBA16FPx4);
     image.fill(Qt::black);
     for (int g = 0; g < n; ++g) {
         auto* line = reinterpret_cast<QRgbaFloat16*>(image.scanLine(g));
@@ -71,6 +71,11 @@ QImage colorLutImage(const ColorEdit& edit) {
     writeCurve(image, n, edit.tone);
     writeCurve(image, n + 1, edit.lightness);
     writeGains(image, n + 2, toneGains(edit.zones, kLutToneSamples));
+    // Tone in two, for Local: the zones and Contrast read by the base, Blacks by the pixel.
+    ToneZones zones = edit.zones;
+    zones.blacks = 0;
+    writeGains(image, n + 3, toneGains(zones, kLutToneSamples));
+    writeGains(image, n + 4, toneGains(ToneZones{.blacks = edit.zones.blacks}, kLutToneSamples));
     return image;
 }
 

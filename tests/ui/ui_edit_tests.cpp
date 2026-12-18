@@ -1,5 +1,6 @@
 #include "ui_test_support.h"
 
+#include "core/color/haze.h"
 #include "core/color/oklab.h"
 #include "core/edit/image_ops.h"
 #include "core/color/white_balance.h"
@@ -2432,7 +2433,7 @@ TEST(Adjust, ALooksStrengthTonesItDown) {
     EXPECT_EQ(f.image->colorPreviewCubeSize(), 2);
     f.panel->setProperty("cubeStrength", 0);
     EXPECT_EQ(f.image->colorPreviewCubeSize(), 0) << "none of the table taken";
-    EXPECT_EQ(f.image->colorPreviewLut().height(), 3) << "the curves and tone alone, where the shader looks for them";
+    EXPECT_EQ(f.image->colorPreviewLut().height(), 5) << "the curves and tone, whole and split for Local, alone, where the shader looks for them";
     EXPECT_FALSE(f.named("adjustLookHeader")->property("inUse").toBool());
 
     f.panel->setProperty("cubeStrength", 40);
@@ -2470,4 +2471,75 @@ TEST(Adjust, VibranceHasABoxForSkinAndResetsWithItsSection) {
     EXPECT_DOUBLE_EQ(f.panel->property("vibrance").toDouble(), 0);
     EXPECT_TRUE(f.panel->property("protectSkin").toBool());
     EXPECT_TRUE(box->property("checked").toBool()) << "the box follows the panel";
+}
+
+// Why: Clarity and Local reach the preview and Apply from the panel, and the section of local
+// contrast switched off leaves Clarity out. Input: a TIFF of a checker of 100 and 140 on gray,
+// Clarity 80. The truth: the preview reads the base, with the clarity the slider gives; nothing
+// of it while off; applied, the checker's two levels further apart than before. Local alone, with
+// no zone moved, changes nothing, so the tone section is in use but nothing is to be applied.
+TEST(Adjust, ClarityAndLocalArePreviewedAndApplied) {
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("checker.tif"));
+    iv::test::writeTiff(QFileInfo(path).filesystemFilePath(),
+                        {{.width = 80, .height = 60, .pixel = [](int x, int y) {
+                              const std::uint8_t v = ((x / 2 + y / 2) % 2) ? 140 : 100;
+                              return Rgb{v, v, v};
+                          }}});
+    AdjustFixture f(path);
+    ASSERT_TRUE(settled(f.image));
+    QMetaObject::invokeMethod(f.page, "startAdjust");
+
+    f.panel->setProperty("local", 100);
+    EXPECT_TRUE(f.named("adjustToneHeader")->property("inUse").toBool());
+    EXPECT_FALSE(f.panel->property("changes").toBool() && f.image->colorPreviewUsesBase()) << "Local alone reads nothing";
+    f.panel->setProperty("local", 0);
+
+    f.panel->setProperty("clarity", 80);
+    EXPECT_TRUE(f.named("adjustDetailHeader")->property("inUse").toBool());
+    EXPECT_DOUBLE_EQ(f.image->colorPreviewClarity(), 0.8);
+    EXPECT_TRUE(waitUntil([&] { return f.image->colorPreviewUsesBase(); })) << "the base made on a worker";
+    f.click(f.in("adjustDetailHeader", "paneHeaderSwitch"));
+    EXPECT_DOUBLE_EQ(f.image->colorPreviewClarity(), 0.0);
+    f.click(f.in("adjustDetailHeader", "paneHeaderSwitch"));
+    EXPECT_DOUBLE_EQ(f.image->colorPreviewClarity(), 0.8);
+
+    QMetaObject::invokeMethod(f.page, "applyAdjust");
+    ASSERT_TRUE(waitUntil([&] { return f.image->status() == ImageView::Status::Ready && f.image->modified(); }));
+    const auto green = [&](QPointF at) {
+        QSignalSpy probed(f.image, &ImageView::probed);
+        f.image->probe(at);
+        EXPECT_TRUE(probed.wait());
+        return probed.isEmpty() ? 0 : probed.first().first().toMap().value(QStringLiteral("color")).value<QColor>().green();
+    };
+    const int dark = green(QPointF(40.5, 30.5));
+    const int light = green(QPointF(42.5, 30.5));
+    EXPECT_GT(std::abs(light - dark), 40 + 15) << dark << " and " << light;
+}
+
+// Why: Haze reaches the preview from the panel, its other sliders wait for it, and the section
+// switched off leaves it out. Input: a TIFF of a checker on gray; Haze 50. The truth: the map made
+// on a worker and read; the limit and the sky enabled only with Haze set; nothing while off.
+TEST(Adjust, HazeIsPreviewedFromThePanel) {
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("checker.tif"));
+    iv::test::writeTiff(QFileInfo(path).filesystemFilePath(),
+                        {{.width = 80, .height = 60, .pixel = [](int x, int y) {
+                              const std::uint8_t v = ((x / 2 + y / 2) % 2) ? 140 : 100;
+                              return Rgb{v, static_cast<std::uint8_t>(v + 10), static_cast<std::uint8_t>(v + 20)};
+                          }}});
+    AdjustFixture f(path);
+    ASSERT_TRUE(settled(f.image));
+    QMetaObject::invokeMethod(f.page, "startAdjust");
+    EXPECT_FALSE(f.named("adjustHazeLimit")->isEnabled());
+    EXPECT_FALSE(f.named("adjustHazeSky")->isEnabled());
+
+    f.panel->setProperty("haze", 50);
+    EXPECT_TRUE(f.named("adjustHazeLimit")->isEnabled());
+    EXPECT_TRUE(f.named("adjustHazeSky")->isEnabled());
+    EXPECT_TRUE(f.named("adjustDetailHeader")->property("inUse").toBool());
+    EXPECT_TRUE(waitUntil([&] { return f.image->colorPreviewUsesHaze(); })) << "the map made on a worker";
+    EXPECT_NEAR(f.image->colorPreviewHaze().x(), iv::kHazeStrength * 0.5, 1e-6);
+    f.click(f.in("adjustDetailHeader", "paneHeaderSwitch"));
+    EXPECT_FALSE(f.image->colorPreviewUsesHaze());
 }

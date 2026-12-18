@@ -19,8 +19,9 @@ constexpr int kLutToneSamples = 4096;
 
 // A colour edit as one image for the preview shader: the cube's slices side by side, blue picking
 // the slice, then a row for the tone curve, one for the lightness curve, and one for the gains of
-// tone in stops, by log2 of the norm from kToneLowStops to kToneHighStops. Half floats, so curves
-// and cube keep more than 8 bits.
+// tone in stops, by log2 of the norm from kToneLowStops to kToneHighStops, then the same gains
+// split for Local tone: without Blacks, and Blacks alone. Half floats, so curves and cube keep
+// more than 8 bits.
 QImage colorLutImage(const ColorEdit& edit);
 
 class ColorLutProvider;

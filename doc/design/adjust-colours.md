@@ -78,6 +78,70 @@ picture is taken as having and correct that to neutral (`core/color/white_balanc
   counts drew a comb in the shadows. While a zone's slider is pointed at or held, the graph shades
   how much of it acts on each tone.
 
+## Local tone and Clarity
+
+The two parts of the edit that read a pixel's surroundings (`core/color/local_tone.h`). Both read
+one base: an edge-keeping guided filter (He, Sun and Tang, 2010) of luminance before the edit, in
+the domain ln(1 + 100 Y) / ln 101, a logarithm that runs straight below about 6.6 stops under
+white, so noise in deep shadows is not stretched. The base is computed on a grid of at most 1536
+pixels a side, with a radius of 1/40 of the long edge and edges kept from about 0.7 stops, and read
+back for each pixel's own luminance, so its edges stay where the picture has them (`guided_filter.h`).
+These settings are not shown.
+
+* **Local,** 0 to 100 %, makes the zones and Contrast read the base's tone rather than the pixel's,
+  scaled by the pixel's own white balance and exposure: a lifted shadow is lifted as a whole and
+  keeps its texture, which the global curve flattens. Blacks still read the pixel, so the black
+  point stays where it is set. Tone is split for this into two tables whose product is the one
+  used alone, and on a flat area Local gives what the global curve gives. Alone, with no zone
+  moved, it changes nothing.
+* **Clarity,** -100 to 100, multiplies the detail, the pixel's log against the base, by 2 to its
+  value: 100 doubles the stops of detail, -100 takes them away. It acts most at middle gray after
+  exposure, a bell 2 stops wide, so blacks and whites keep their place; detail under 0.02 stops,
+  mostly grain, is shrunk rather than raised; no pixel moves more than 2 stops. An edge of 5 stops
+  moves by at most a quarter of a stop beside it, from the filter's averaging, where an unsharp
+  mask of the same radius would leave a halo.
+* **In the panel** Local is the last slider of Exposure and tone, and Clarity has a section of its
+  own, Local contrast, where the Detail tab's controls will go. The graph of Tone still draws the
+  global curve: with Local it is what a flat area gets, not texture inside a zone.
+* **The preview** makes the base on a worker from the smallest level that still fills its grid,
+  once for a picture, the first time the edit reads it, and hands the shader its coefficients as a
+  float texture. The shader reads them between the grid's places as Apply does, placed by the
+  view's zoom and scroll, or by the level's texels with sharp resampling, and makes the same gains
+  from the same tables of tone, split in two. Until the base arrives the preview leaves both out.
+* In Apply the base is computed from the picture itself. On a 24 MP 8-bit picture Clarity adds
+  about as much again as the edit without it; see performance-notes.md.
+
+## Haze
+
+The dark channel prior of He, Sun and Tang (2009), `core/color/haze.h`. In linear light a hazy
+picture is I = J t + A (1 - t): the scene seen through haze of the airlight's colour A, of which a
+share 1 - t is added with distance. The darkest channel of a patch of a clear scene is near black,
+so what lifts it is haze. It is read on the same grid as the base of Local tone: the airlight is the
+mean colour of the haziest 0.1 %, the dark channel of I / A over patches of 1/48 of the long edge
+is smoothed by the guided filter along the picture's edges, and read back for each pixel through the
+base of Local tone, held between 0 and 1. Read through the pixel's own luminance, or let past 0 in
+deep shadow, it took lit leaves for hazier than their shadows and lifted foliage to a flat middle
+green, as a photo of distant trees showed; the base has the big edges, as trees against the sky, and
+no texture. J = (I - A) / t + A brings the scene back, first in the linear stage, on the light as
+it came.
+
+* **Haze,** -100 to 100: at 100 t = 1 - 0.95 d, as He leaves a little; below 0 t passes 1 and haze
+  is added. The prototype took 0.9 with t down to 0.25, which stretched the haziest places four
+  times and darkened sky and distance hard.
+* **Haze limit,** 1.2 to 2.5 times, 2 at first: the most the haziest places are stretched, t held to
+  at least its inverse. It is what keeps the effect from being too strong. The range is
+  where it does something: at 1.2 it holds back haze over 18 % thick, at 2.5 only over 63 %, which a
+  photo of distant hills had nowhere. Thicker haze leaves too little of the scene to bring back.
+* **Spare sky,** 0 to 100 %, 50 at first: a blue sky has no dark channel either and is taken for
+  thick haze. Colours near the airlight's, by a bell 0.4 wide in linear light, keep more of their
+  haze, raised towards t = 1 after the limit.
+* **The brightness is kept:** taking haze away darkens the picture, so the result is multiplied by
+  the gain that keeps the mean log luminance of 4096 samples of the grid where it was. Haze then
+  changes contrast and colour rather than exposure. The preview takes the same gain from the same
+  samples.
+* Haze is a slider of Local contrast, under Clarity, until the Detail tab. Its map rides in the
+  lower half of the base's texture; alpha stays 1, as an upload premultiplied a float texture by it.
+
 ## Saturation and vibrance
 
 * Both act on Oklab chroma, which assumes sRGB. Saturation is an even gain.
@@ -103,7 +167,8 @@ picture is taken as having and correct that to neutral (`core/color/white_balanc
 ## Preview
 
 * While adjusting, a shader (`assets/shaders/color_preview.frag`) runs the same stages from one
-  half-float lookup image (`color_lut`): 4096 samples for tone, 256 for the curves. Apply computes on
+  half-float lookup image (`color_lut`): 4096 samples for tone, 256 for the curves. Clarity and Local
+  read a second texture, the base's coefficients (above). Apply computes on
   the CPU at full precision, and the preview stays until the result replaces it.
 * It works on the picture as converted for the screen, with white balance carried over into the
   screen's RGB, so it is exact for sRGB and close for others. Apply is always exact.

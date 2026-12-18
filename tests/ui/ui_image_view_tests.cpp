@@ -827,6 +827,80 @@ TEST(ResampledView, ASoftLevelAtItsOwnScaleIsSharpenedOnce) {
     EXPECT_FALSE(view->resampleActive());
 }
 
+namespace {
+
+// The largest difference of a channel between two grabs, on every other pixel of an area.
+int largestDifference(const QImage& a, const QImage& b, const QRect& area) {
+    int worst = 0;
+    for (int y = area.top(); y <= area.bottom(); y += 2) {
+        for (int x = area.left(); x <= area.right(); x += 2) {
+            const QColor p = a.pixelColor(x, y);
+            const QColor q = b.pixelColor(x, y);
+            worst = std::max({worst, std::abs(p.red() - q.red()), std::abs(p.green() - q.green()), std::abs(p.blue() - q.blue())});
+        }
+    }
+    return worst;
+}
+
+// Waits half a second for the window to draw, then grabs it.
+QImage settledGrab(QQuickWindow& window) {
+    QElapsedTimer timer;
+    timer.start();
+    while (timer.elapsed() < 500) {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+    }
+    return grabIfShown(window);
+}
+
+// Previews settings, then applies them, and compares the two on every third pixel of the picture
+// shown 1:1 from its top left corner: the shader must show what applying gives. pixel is the
+// picture as written, to check the edit changed it. Undoes the edit after.
+void comparePreviewWithApply(ImageView* view, QQuickWindow& window, const QVariantMap& settings, int width, int height,
+                             const std::function<Rgb(int, int)>& pixel, int tolerance = 10) {
+    const QPointF topLeft = view->imageToItem({0, 0}) * window.devicePixelRatio();
+    view->previewColors(settings);
+    const QImage preview = settledGrab(window);
+    view->adjustColors(settings);
+    EXPECT_TRUE(view->colorPreviewActive()) << "until the result shows";
+    EXPECT_TRUE(waitUntil([&] { return view->status() == ImageView::Status::Ready; }));
+    EXPECT_FALSE(view->colorPreviewActive());
+    const QImage applied = settledGrab(window);
+    view->undo();
+    EXPECT_TRUE(waitUntil([&] { return view->status() == ImageView::Status::Ready; }));
+    if (preview.isNull() || applied.isNull()) {
+        ADD_FAILURE() << "the window was closed";
+        return;
+    }
+    int worst = 0;
+    int off = 0;  // by more than 2
+    int changed = 0;
+    int samples = 0;
+    for (int y = 2; y < height - 2; y += 3) {
+        for (int x = 2; x < width - 2; x += 3) {
+            const int px = static_cast<int>(topLeft.x()) + x;
+            const int py = static_cast<int>(topLeft.y()) + y;
+            const QColor a = preview.pixelColor(px, py);
+            const QColor b = applied.pixelColor(px, py);
+            const Rgb original = pixel(x, y);
+            const QColor c(original.r, original.g, original.b);
+            const int difference = std::max({std::abs(a.red() - b.red()), std::abs(a.green() - b.green()), std::abs(a.blue() - b.blue())});
+            worst = std::max(worst, difference);
+            off += difference > 2 ? 1 : 0;
+            changed += (b != c) ? 1 : 0;
+            ++samples;
+        }
+    }
+    EXPECT_GT(changed, samples / 7) << "the edit shows";
+    // The shader reads half floats, which hold 8-bit values to about 1/4096. That is invisible
+    // except at the edge of the gamut, where fitting halves the chroma step by step and a
+    // colour may take one step more: a few pixels in a thousand, by a few levels.
+    const std::string named = QJsonDocument(QJsonObject::fromVariantMap(settings)).toJson(QJsonDocument::Compact).toStdString();
+    EXPECT_LE(off * 200, samples) << named;
+    EXPECT_LE(worst, tolerance) << named;
+}
+
+}  // namespace
+
 // Needs a GPU, like the test above:
 //   QT_QPA_PLATFORM=xcb QSG_RHI_BACKEND=opengl iv_ui_tests --gtest_filter='ColorPreview.*'
 TEST(ColorPreview, TheShaderShowsWhatApplyingGives) {
@@ -879,58 +953,8 @@ TEST(ColorPreview, TheShaderShowsWhatApplyingGives) {
     context.openPath(path);
     ASSERT_TRUE(waitUntil([&] { return view->status() == ImageView::Status::Ready; }));
     view->actualSize();
-    const auto grab = [&] {
-        QElapsedTimer timer;
-        timer.start();
-        while (timer.elapsed() < 500) {
-            QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
-        }
-        return grabIfShown(window);
-    };
     ASSERT_EQ(view->loadColorCube(QUrl::fromLocalFile(cubePath)), QString());
-
-    const QPointF topLeft = view->imageToItem({0, 0}) * window.devicePixelRatio();
-    const auto compare = [&](const QVariantMap& settings) {
-        view->previewColors(settings);
-        const QImage preview = grab();
-        view->adjustColors(settings);
-        EXPECT_TRUE(view->colorPreviewActive()) << "until the result shows";
-        EXPECT_TRUE(waitUntil([&] { return view->status() == ImageView::Status::Ready; }));
-        EXPECT_FALSE(view->colorPreviewActive());
-        const QImage applied = grab();
-        view->undo();
-        EXPECT_TRUE(waitUntil([&] { return view->status() == ImageView::Status::Ready; }));
-        if (preview.isNull() || applied.isNull()) {
-            ADD_FAILURE() << "the window was closed";
-            return;
-        }
-        int worst = 0;
-        int off = 0;  // by more than 2
-        int changed = 0;
-        int samples = 0;
-        for (int y = 2; y < 198; y += 3) {
-            for (int x = 2; x < 298; x += 3) {
-                const int px = static_cast<int>(topLeft.x()) + x;
-                const int py = static_cast<int>(topLeft.y()) + y;
-                const QColor a = preview.pixelColor(px, py);
-                const QColor b = applied.pixelColor(px, py);
-                const Rgb original = image.pixel(x, y);
-                const QColor c(original.r, original.g, original.b);
-                const int difference = std::max({std::abs(a.red() - b.red()), std::abs(a.green() - b.green()), std::abs(a.blue() - b.blue())});
-                worst = std::max(worst, difference);
-                off += difference > 2 ? 1 : 0;
-                changed += (b != c) ? 1 : 0;
-                ++samples;
-            }
-        }
-        EXPECT_GT(changed, 1000) << "the edit shows";
-        // The shader reads half floats, which hold 8-bit values to about 1/4096. That is invisible
-        // except at the edge of the gamut, where fitting halves the chroma step by step and a
-        // colour may take one step more: a few pixels in a thousand, by a few levels.
-        const std::string named = QJsonDocument(QJsonObject::fromVariantMap(settings)).toJson(QJsonDocument::Compact).toStdString();
-        EXPECT_LE(off * 200, samples) << named;
-        EXPECT_LE(worst, 10) << named;
-    };
+    const auto compare = [&](const QVariantMap& settings) { comparePreviewWithApply(view, window, settings, 300, 200, image.pixel); };
     // Levels and the cube.
     compare({{QStringLiteral("black"), 0.1}, {QStringLiteral("white"), 0.9}, {QStringLiteral("gamma"), 1.4}});
     // Tone in stops, then Oklab chroma, then the cube.
@@ -964,6 +988,92 @@ TEST(ColorPreview, TheShaderShowsWhatApplyingGives) {
     compare({{QStringLiteral("black"), 0.05}, {QStringLiteral("gamma"), 0.8}, {QStringLiteral("outBlack"), 0.1},
              {QStringLiteral("outWhite"), 0.9}, {QStringLiteral("shadows"), 0.6}, {QStringLiteral("contrast"), 0.4},
              {QStringLiteral("saturation"), 0.3}});
+}
+
+// Needs a GPU, like the test above. Clarity and Local read a base of the picture's tone, and Haze
+// a map of its haze, which the view makes on a worker from a level and the shader reads between
+// their places; Apply makes its own from the picture. Input: ramps with a fine checker of two levels and a dark square, a
+// small picture, so both bases come from the same pixels. The truth: what applying gives.
+TEST(ColorPreview, TheShaderShowsWhatApplyingGivesWithClarityLocalAndHaze) {
+    QTemporaryDir dir;
+    TiffImage image;
+    image.width = 300;
+    image.height = 200;
+    image.pixel = [](int x, int y) {
+        const int texture = ((x / 3 + y / 3) % 2) ? 12 : -12;
+        const int dark = (x > 40 && x < 140 && y > 40 && y < 160) ? 4 : 1;
+        const auto at = [&](int v) { return static_cast<std::uint8_t>(std::clamp(v / dark + texture / dark, 0, 255)); };
+        return Rgb{at(60 + x / 2), at(80 + y / 2), at(140 - x / 4)};
+    };
+    const QString path = dir.filePath(QStringLiteral("texture.tif"));
+    iv::test::writeTiff(QFileInfo(path).filesystemFilePath(), {image});
+
+    BrowseContext context;
+    QQuickView window;
+    window.engine()->addImageProvider(QLatin1StringView(iv::ThumbnailProvider::kProviderId), new iv::ThumbnailProvider);
+    window.setInitialProperties({{QStringLiteral("context"), QVariant::fromValue(&context)},
+                                 {QStringLiteral("active"), true},
+                                 {QStringLiteral("fullScreen"), true}});
+    window.setResizeMode(QQuickView::SizeRootObjectToView);
+    window.resize(400, 400);
+    window.loadFromModule("ImageViewer", "ViewerPage");
+    window.show();
+    ASSERT_TRUE(waitUntil([&] { return window.isExposed(); }));
+    QCoreApplication::processEvents();
+    if (window.rendererInterface()->graphicsApi() == QSGRendererInterface::Software) {
+        GTEST_SKIP() << "needs a GPU";
+    }
+    auto* view = window.rootObject()->property("view").value<ImageView*>();
+    ASSERT_NE(view, nullptr);
+    context.openPath(path);
+    ASSERT_TRUE(waitUntil([&] { return view->status() == ImageView::Status::Ready; }));
+    view->actualSize();
+    const auto compare = [&](const QVariantMap& settings) {
+        // The maps arrive from the worker before the preview is grabbed.
+        view->previewColors(settings);
+        EXPECT_TRUE(waitUntil([&] { return view->colorPreviewUsesBase() || view->colorPreviewUsesHaze(); }));
+        comparePreviewWithApply(view, window, settings, 300, 200, image.pixel, 4);
+    };
+    compare({{QStringLiteral("clarity"), 0.8}});
+    compare({{QStringLiteral("clarity"), -0.7}, {QStringLiteral("exposure"), 0.5}});
+    compare({{QStringLiteral("local"), 1.0}, {QStringLiteral("shadows"), 1.5}, {QStringLiteral("contrast"), 0.4}, {QStringLiteral("blacks"), -0.3}});
+    compare({{QStringLiteral("local"), 0.5}, {QStringLiteral("highlights"), -1.2}, {QStringLiteral("clarity"), 0.5},
+             {QStringLiteral("temperature"), 4000}, {QStringLiteral("saturation"), 1.3}});
+    // Haze, taken first on the light as it came: alone, stretched to its limit without sparing the
+    // sky, added, and with Clarity and Local on the same maps.
+    compare({{QStringLiteral("haze"), 0.8}});
+    compare({{QStringLiteral("haze"), 1.0}, {QStringLiteral("hazeLimit"), 2.5}, {QStringLiteral("hazeSky"), 0.0}});
+    compare({{QStringLiteral("haze"), -0.6}, {QStringLiteral("clarity"), 0.4}, {QStringLiteral("local"), 1.0},
+             {QStringLiteral("shadows"), 1.0}});
+
+    // Zoomed out with sharp resampling the shader sees the level's texels, so the base is placed
+    // by them: the dark square's edges must fall where applying puts them, else Clarity would
+    // brighten a band along them.
+    window.rootObject()->setProperty("sharpResampling", true);
+    // Applying shows the new picture at the zoom a picture opens at, so the zoom is set again.
+    const auto zoomOutToResample = [&] {
+        view->actualSize();
+        view->zoomOut();
+        view->zoomOut();
+        zoomToHalf(view);
+        return waitUntil([&] { return view->resampleActive(); });
+    };
+    ASSERT_TRUE(zoomOutToResample());
+    const QVariantMap settings{{QStringLiteral("clarity"), 1.0}, {QStringLiteral("local"), 1.0}, {QStringLiteral("shadows"), 1.5}};
+    const QImage original = settledGrab(window);
+    view->previewColors(settings);
+    ASSERT_TRUE(waitUntil([&] { return view->colorPreviewUsesBase(); }));
+    const QImage preview = settledGrab(window);
+    view->adjustColors(settings);
+    ASSERT_TRUE(waitUntil([&] { return view->status() == ImageView::Status::Ready && !view->colorPreviewActive(); }));
+    ASSERT_TRUE(zoomOutToResample());
+    const QImage applied = settledGrab(window);
+    ASSERT_FALSE(preview.isNull());
+    ASSERT_FALSE(applied.isNull());
+    const qreal ratio = window.devicePixelRatio();
+    const QRect area = QRectF(view->imageToItem({8, 8}) * ratio, view->imageToItem({292, 192}) * ratio).toAlignedRect();
+    EXPECT_GT(largestDifference(original, preview, area), 30) << "the edit shows";
+    EXPECT_LE(largestDifference(preview, applied, area), 6);
 }
 
 // Needs a GPU, like the tests above. With sharp resampling, the adjustment comes before the
@@ -1548,18 +1658,6 @@ struct LinearPreviewWindow {
         return grabIfShown(window);
     }
 };
-
-int largestDifference(const QImage& a, const QImage& b, const QRect& area) {
-    int worst = 0;
-    for (int y = area.top(); y <= area.bottom(); y += 2) {
-        for (int x = area.left(); x <= area.right(); x += 2) {
-            const QColor p = a.pixelColor(x, y);
-            const QColor q = b.pixelColor(x, y);
-            worst = std::max({worst, std::abs(p.red() - q.red()), std::abs(p.green() - q.green()), std::abs(p.blue() - q.blue())});
-        }
-    }
-    return worst;
-}
 
 }  // namespace
 

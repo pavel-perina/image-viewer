@@ -1,0 +1,127 @@
+// Clarity and Local tone in Apply (adjust-colours.md, adjustments-draft.md): the parts of the edit
+// that read a pixel's surroundings. Inputs are made-up gray float pictures, stored encoded as the
+// edit reads them, with tones set in stops below white; the truth is what each control promises,
+// measured in stops: texture kept or raised, flat areas and the global curve left as they were.
+
+#include <cmath>
+#include <functional>
+
+#include <gtest/gtest.h>
+
+#include "core/color/color_edit.h"
+#include "core/color/oklab.h"
+
+using namespace iv;
+
+namespace {
+
+// A gray float picture whose linear light at each pixel is 2 to stops(x, y).
+ImageBuffer picture(int w, int h, const std::function<double(int, int)>& stops) {
+    const ImageBuffer image = ImageBuffer::create({w, h}, PixelFormat::Gray32F);
+    for (int y = 0; y < h; ++y) {
+        auto* row = reinterpret_cast<float*>(image.row(y));
+        for (int x = 0; x < w; ++x) {
+            row[x] = static_cast<float>(srgbEncode(std::exp2(stops(x, y))));
+        }
+    }
+    return image;
+}
+
+double stopsAt(const ImageBuffer& image, int x, int y) {
+    return std::log2(srgbDecode(reinterpret_cast<const float*>(image.row(y))[x]));
+}
+
+// A checker of cells of 4 pixels, half its depth above and half below the tone.
+double checker(int x, int y, double tone, double depth) { return tone + (((x / 4 + y / 4) % 2) ? depth / 2 : -depth / 2); }
+
+// The texture's depth in stops, around a place: the mean of the light cells less that of the dark.
+double depthAround(const ImageBuffer& image, int cx, int cy) {
+    double light = 0;
+    double dark = 0;
+    int n = 0;
+    for (int y = cy - 8; y < cy + 8; ++y) {
+        for (int x = cx - 8; x < cx + 8; ++x) {
+            ((x / 4 + y / 4) % 2 ? light : dark) += stopsAt(image, x, y);
+            ++n;
+        }
+    }
+    return (light - dark) / (n / 2);
+}
+
+}  // namespace
+
+// Shadows raised two stops, on a dark textured half beside a bright one: read by the base, every
+// pixel of the shadow takes the same gain, so its texture keeps its depth exactly; the shadow is
+// still lifted. The global curve is the same as before Local existed: Local 0 changes no pixel.
+TEST(LocalTone, LocalShadowsKeepTheTextureInside) {
+    const ImageBuffer image = picture(240, 160, [](int x, int y) { return x < 120 ? checker(x, y, -6, 0.6) : -1.0; });
+    ColorEdit global;
+    global.zones.shadows = 2;
+    ColorEdit local = global;
+    local.local.local = 1;
+    const ImageBuffer before = applyColor(image, global);
+    const ImageBuffer after = applyColor(image, local);
+    EXPECT_NEAR(depthAround(after, 48, 80), 0.6, 0.03);
+    const double lift = (stopsAt(after, 48, 80) + stopsAt(after, 52, 80)) / 2 - (stopsAt(image, 48, 80) + stopsAt(image, 52, 80)) / 2;
+    EXPECT_GT(lift, 1.0);
+    EXPECT_NE(depthAround(before, 48, 80), depthAround(after, 48, 80));
+}
+
+// Where there is no texture, the base is the pixel, so Local changes nothing against the global
+// curve, the black point included.
+TEST(LocalTone, OnFlatAreasLocalIsTheGlobalCurve) {
+    const ImageBuffer image = picture(200, 100, [](int x, int) { return x < 100 ? -5.0 : -1.5; });
+    ColorEdit global;
+    global.zones.shadows = 1.5;
+    global.zones.highlights = -1;
+    global.zones.contrast = 0.4;
+    global.zones.blacks = -0.5;
+    ColorEdit local = global;
+    local.local.local = 1;
+    const ImageBuffer a = applyColor(image, global);
+    const ImageBuffer b = applyColor(image, local);
+    for (const int x : {20, 150}) {
+        EXPECT_NEAR(stopsAt(a, x, 50), stopsAt(b, x, 50), 0.01) << "at " << x;
+    }
+}
+
+// Clarity 1 doubles the stops of detail at middle gray, -1 takes them away; the tone the texture
+// sits at stays.
+TEST(LocalTone, ClarityScalesTheDetailAtMiddleTones) {
+    const ImageBuffer image = picture(160, 160, [](int x, int y) { return checker(x, y, -2.5, 0.3); });
+    ColorEdit more;
+    more.local.clarity = 1;
+    ColorEdit less;
+    less.local.clarity = -1;
+    const ImageBuffer raised = applyColor(image, more);
+    const ImageBuffer lowered = applyColor(image, less);
+    EXPECT_NEAR(depthAround(raised, 80, 80), 0.6, 0.05);
+    EXPECT_NEAR(depthAround(lowered, 80, 80), 0.0, 0.05);
+    EXPECT_NEAR((stopsAt(raised, 78, 80) + stopsAt(raised, 82, 80)) / 2, -2.5, 0.1);
+}
+
+// A flat picture has no detail, and an edge of five stops is kept by the base: Clarity leaves
+// the flat sides as they were and moves the pixels right beside the edge by a quarter of a stop
+// at most, where an unsharp mask of the same radius would make a halo of stops. What remains comes
+// from the filter averaging its lines over the windows that cover the edge.
+TEST(LocalTone, ClarityLeavesFlatAreasAndStrongEdgesAlone) {
+    const ImageBuffer image = picture(200, 60, [](int x, int) { return x < 100 ? -6.0 : -1.0; });
+    ColorEdit edit;
+    edit.local.clarity = 1;
+    const ImageBuffer out = applyColor(image, edit);
+    for (const int x : {10, 60, 90, 110, 140, 190}) {
+        EXPECT_NEAR(stopsAt(out, x, 30), stopsAt(image, x, 30), 0.02) << "at " << x;
+    }
+    for (const int x : {96, 98, 99, 100, 101, 104}) {
+        EXPECT_NEAR(stopsAt(out, x, 30), stopsAt(image, x, 30), 0.25) << "at " << x;
+    }
+}
+
+// Local without any zone to read changes nothing, so the edit is still the identity.
+TEST(LocalTone, LocalAloneChangesNothing) {
+    ColorEdit edit;
+    edit.local.local = 1;
+    EXPECT_TRUE(edit.isIdentity());
+    edit.local.clarity = 0.5;
+    EXPECT_FALSE(edit.isIdentity());
+}
