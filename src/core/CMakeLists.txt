@@ -66,6 +66,8 @@ add_library(iv_core STATIC
     edit/coverage.cpp
     edit/image_layer.cpp
     edit/image_layer.h
+    edit/guided_filter.cpp
+    edit/guided_filter.h
     edit/image_ops.cpp
     edit/image_ops.h
     model/image_source.cpp
