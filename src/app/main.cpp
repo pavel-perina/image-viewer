@@ -33,11 +33,10 @@ int main(int argc, char* argv[]) {
     QGuiApplication::setWindowIcon(iv::AppInfo::programIcon());
 #endif
     QCoreApplication::setApplicationVersion(QStringLiteral(IV_BUILD_COMMIT ", built " IV_BUILD_TIME));
-    // Our own style (src/ui/controls), which takes from Fusion what it does not redo, unless
-    // another is asked for, to compare: QT_QUICK_CONTROLS_STYLE=Fusion, for one.
-    if (qEnvironmentVariableIsEmpty("QT_QUICK_CONTROLS_STYLE")) {
-        QQuickStyle::setStyle(QStringLiteral("ImageViewerStyle"));
-    }
+    // Our own style (src/ui/controls), which takes from Fusion what it does not redo. Set here, it
+    // holds whatever QT_QUICK_CONTROLS_STYLE says: the layouts fit no other, and the packages
+    // leave the others out.
+    QQuickStyle::setStyle(QStringLiteral("ImageViewerStyle"));
 
     iv::useProgramFont();  // at the size the system asks for
 

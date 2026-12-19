@@ -14,6 +14,13 @@ The About dialog shows `git describe --tags --dirty --always` and the time of th
 * Without git, as in an unpacked archive, it says "unknown".
 * The version in `CMakeLists.txt` names the packages' files.
 
+## Qt's styles
+
+* FluentWinUI3, Imagine, Material and Universal are left out of both packages, as the program always
+  uses its own. Fusion stays, which it falls back to, and Basic, which Fusion does. Qt's tools copy
+  them all, since `QtQuick.Controls` names them, so they are removed after. The AppImage's script
+  fails if a library left still needs one.
+
 ## Linux
 
 * Linux is shipped as an AppImage built in an AlmaLinux 9 container (`installer/build-appimage.sh`,

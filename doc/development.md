@@ -32,16 +32,8 @@ shaders is skipped there, so run it by hand on a display:
 ## Style
 
 The controls use a style of their own (`src/ui/controls`, the QML module `ImageViewerStyle`),
-which takes from Fusion what it does not redo. To see the application in one of Qt's styles, for
-comparison, set it in the environment:
-
-    QT_QUICK_CONTROLS_STYLE=Fusion build/src/app/imageviewer
-
-    QT_QUICK_CONTROLS_STYLE=Universal QT_QUICK_CONTROLS_UNIVERSAL_THEME=Dark build/src/app/imageviewer
-    QT_QUICK_CONTROLS_STYLE=Material QT_QUICK_CONTROLS_MATERIAL_THEME=Dark build/src/app/imageviewer
-    QT_QUICK_CONTROLS_STYLE=FluentWinUI3 build/src/app/imageviewer
-
-The layouts are made for the program's own sizes, so the others overflow in places.
+which takes from Fusion what it does not redo. No other can be chosen: the layouts are made for its
+sizes.
 
 The colours, for the controls too, are all set in `src/kit/look/Theme.qml`, so the system's
 colour scheme does not change them.

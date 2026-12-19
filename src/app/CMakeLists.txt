@@ -65,6 +65,13 @@ if(WIN32)
                 \"\${CMAKE_INSTALL_PREFIX}/imageviewer.exe\"
             COMMAND_ERROR_IS_FATAL ANY
         )
+        # Qt's styles that the program never uses; its own falls back to Fusion, and that to Basic.
+        foreach(style FluentWinUI3 Imagine Material Universal)
+            file(REMOVE_RECURSE \"\${CMAKE_INSTALL_PREFIX}/qml/QtQuick/Controls/\${style}\")
+            file(REMOVE
+                \"\${CMAKE_INSTALL_PREFIX}/Qt6QuickControls2\${style}.dll\"
+                \"\${CMAKE_INSTALL_PREFIX}/Qt6QuickControls2\${style}StyleImpl.dll\")
+        endforeach()
     ")
 elseif(UNIX)
     # The usual places, for the AppImage (installer/build-appimage.sh) or a system install.

@@ -9,8 +9,8 @@ the panels of the tools in [tools.md](tools.md).
   `QtQuick.Controls.Fusion/auto`, and its own version is 6.0 for that: `auto` asks Fusion for the
   importing module's version, and Fusion has no 1.0. An import without a version is not taken as a
   fallback at all, and every control not redone then comes from Basic.
-* `QT_QUICK_CONTROLS_STYLE` chooses another style, to compare. Material, Universal and FluentWinUI3
-  have larger controls, and the panels overflow in them.
+* No other style can be chosen. `QT_QUICK_CONTROLS_STYLE` did that once, to compare, but the others
+  have larger controls, in which the panels overflow, and the packages carried 22 MB of them.
 * `AppDialog` declares its `DialogButtonBox`, as the one Qt makes for `standardButtons` comes from
   Fusion whatever the style. A box laid out inside the content, as in Settings, sets its padding to
   0.

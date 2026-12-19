@@ -46,7 +46,7 @@ cp /src/assets/fonts/Inter-LICENSE.txt "$licences/inter/"
 cp /src/assets/icons/tabler/LICENSE "$licences/tabler-icons/"
 cp "$QT_DIR"/Src/qtbase/LICENSES/*GPL* "$licences/qt/"
 python3 - /build/graph.json "$licences" <<'PY'
-import json, os, shutil, sys
+import json, os, subprocess, sys
 graph, target = sys.argv[1:3]
 for node in json.load(open(graph))["graph"]["nodes"].values():
     folder = node.get("package_folder")
@@ -55,7 +55,10 @@ for node in json.load(open(graph))["graph"]["nodes"].values():
     source = os.path.join(folder, "licenses")
     if not os.path.isdir(source):
         sys.exit(f"{node['ref']} has no licence files")
-    shutil.copytree(source, os.path.join(target, node["ref"].split("/")[0]), dirs_exist_ok=True)
+    to = os.path.join(target, node["ref"].split("/")[0])
+    os.makedirs(to, exist_ok=True)
+    # Contents only: Python's copytree takes the SELinux label along, which a container may not set.
+    subprocess.run(["cp", "-r", source + "/.", to], check=True)
 PY
 
 # Libraries, Qt's plugins and the QML modules the QML imports. Our own modules are compiled into
@@ -85,6 +88,18 @@ for needed in platforms/libqwayland.so platforms/libqxcb.so wayland-graphics-int
     [[ -f "$plugins/$needed" ]] || { echo "Missing from the AppDir: $needed" >&2; exit 1; }
 done
 linuxdeploy-x86_64.AppImage --appdir "$appdir" "${deps[@]}"
+
+# Qt's styles that the program never uses; its own falls back to Fusion, and that to Basic.
+for style in FluentWinUI3 Imagine Material Universal; do
+    rm -rf "$appdir/usr/qml/QtQuick/Controls/$style" "$appdir"/usr/lib/libQt6QuickControls2"$style"{,StyleImpl}.so*
+done
+# Nothing left may still need them.
+while IFS= read -r file; do
+    if readelf -d "$file" 2>/dev/null | grep -E 'NEEDED.*QuickControls2(FluentWinUI3|Imagine|Material|Universal)'; then
+        echo "Needs a style that was left out: $file" >&2
+        exit 1
+    fi
+done < <(find "$appdir/usr" -name '*.so*' -type f; echo "$appdir/usr/bin/imageviewer")
 
 python3 /src/installer/linux/check_licences.py "$appdir" /build/graph.json "$QT_DIR"
 linuxdeploy-x86_64.AppImage --appdir "$appdir" --output appimage
