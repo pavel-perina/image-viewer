@@ -43,8 +43,8 @@ class ImageView : public QQuickItem {
     // Drawn from half floats, with more than 8 bits that the output should dither.
     Q_PROPERTY(bool highPrecision READ highPrecision NOTIFY pageChanged)
     // Asks for tiles in linear light, unclipped, for the colour preview and sharp resampling to
-    // encode once at the end (adjustments-draft.md, build order 1). Off unless asked for, by this
-    // or by IV_LINEAR_PREVIEW=1 for comparing by eye.
+    // encode once at the end (adjustments-draft.md, build order 1). On unless turned off, by this
+    // or by IV_LINEAR_PREVIEW=0 for comparing by eye.
     Q_PROPERTY(bool linearPreview READ linearPreview WRITE setLinearPreview NOTIFY linearPreviewChanged)
     // Whether the tiles shown are linear: as asked, where shaders draw them, where the picture's
     // profile, if any, continues past its ends, and for a picture of more than 8 bits or while
@@ -115,9 +115,13 @@ class ImageView : public QQuickItem {
     Q_PROPERTY(bool colorPreviewLightness READ colorPreviewLightness NOTIFY colorPreviewChanged)
     Q_PROPERTY(QVector4D colorPreviewDomainMin READ colorPreviewDomainMin NOTIFY colorPreviewChanged)
     Q_PROPERTY(QVector4D colorPreviewDomainMax READ colorPreviewDomainMax NOTIFY colorPreviewChanged)
-    // White balance in the preview: the matrix on linear RGB as the shader sees it, the screen's
-    // when the picture is converted for it, identity when off; and the luminance weights of that
-    // RGB, for fitting by chroma.
+    // The preview works in the picture's own RGB, as applying does. Where the shader sees the
+    // screen's instead, as the picture is converted for it: the matrices there and back, on linear RGB.
+    Q_PROPERTY(bool colorPreviewOwnColors READ colorPreviewOwnColors NOTIFY colorPreviewChanged)
+    Q_PROPERTY(QMatrix4x4 colorPreviewToPicture READ colorPreviewToPicture NOTIFY colorPreviewChanged)
+    Q_PROPERTY(QMatrix4x4 colorPreviewToScreen READ colorPreviewToScreen NOTIFY colorPreviewChanged)
+    // White balance and exposure in the preview, a matrix on the picture's linear RGB, identity
+    // when off; and the luminance weights of that RGB.
     Q_PROPERTY(bool colorPreviewWhite READ colorPreviewWhite NOTIFY colorPreviewChanged)
     Q_PROPERTY(QMatrix4x4 colorPreviewWhiteMatrix READ colorPreviewWhiteMatrix NOTIFY colorPreviewChanged)
     Q_PROPERTY(QVector4D colorPreviewLuminance READ colorPreviewLuminance NOTIFY colorPreviewChanged)
@@ -221,6 +225,9 @@ public:
     QVector4D colorPreviewDomainMin() const;
     QVector4D colorPreviewDomainMax() const;
     bool colorPreviewWhite() const;
+    bool colorPreviewOwnColors() const;
+    QMatrix4x4 colorPreviewToPicture() const;
+    QMatrix4x4 colorPreviewToScreen() const;
     QMatrix4x4 colorPreviewWhiteMatrix() const;
     QVector4D colorPreviewLuminance() const;
     bool colorPreviewUsesBase() const;

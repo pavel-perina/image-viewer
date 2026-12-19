@@ -36,6 +36,9 @@ ShaderEffect {
     property vector4d domainMax: view.colorPreviewDomainMax
     property matrix4x4 whiteMatrix: view.colorPreviewWhiteMatrix
     property vector4d luminance: view.colorPreviewLuminance
+    property real ownColors: view.colorPreviewOwnColors ? 1 : 0
+    property matrix4x4 toPicture: view.colorPreviewToPicture
+    property matrix4x4 toScreen: view.colorPreviewToScreen
     property real useWhite: view.colorPreviewWhite ? 1 : 0
     property real useZones: view.colorPreviewZones ? 1 : 0
     property real brightestNorm: view.colorPreviewBrightestNorm ? 1 : 0

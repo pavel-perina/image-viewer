@@ -228,7 +228,7 @@ struct ImageView::Impl {
     bool autoContrast = false;
     bool keepAutoContrast = false;  // a setting, not of the document
     bool wideTiles = false;  // half-float textures, as tileImage makes them
-    bool linearPreview = qEnvironmentVariableIntValue("IV_LINEAR_PREVIEW") != 0;  // a setting, not of the document
+    bool linearPreview = qgetenv("IV_LINEAR_PREVIEW") != "0";  // a setting, not of the document
     bool preparingAdjustments = false;  // set by the tool, not of the document
     bool changeOverPosted = false;  // the render thread found the tiles prepared ready
     // Linear for pictures of more than 8 bits, which have half floats anyway, and for others
@@ -1580,24 +1580,39 @@ bool ImageView::colorPreviewWhite() const {
     return preview && linearStage(*preview, grayImage());
 }
 
-QMatrix4x4 ImageView::colorPreviewWhiteMatrix() const {
-    if (!colorPreviewWhite()) {
-        return {};
+namespace {
+
+QMatrix4x4 toMatrix4x4(const Matrix3& matrix) {
+    const auto f = [&](std::size_t i) { return static_cast<float>(matrix.m[i]); };
+    return {f(0), f(1), f(2), 0, f(3), f(4), f(5), 0, f(6), f(7), f(8), 0, 0, 0, 0, 1};
+}
+
+}  // namespace
+
+bool ImageView::colorPreviewOwnColors() const {
+    if (!m_impl->colorPreview || grayImage()) {
+        return false;
     }
-    // The correction made in the picture's RGB, carried over into the RGB the shader sees, so
-    // that the preview matches what applying gives also when the two differ. Exposure is a
-    // gain on all three, the same in either.
-    const auto& preview = *m_impl->colorPreview;
-    const Matrix3& picture = preview.workingSpace;
-    const Matrix3 shown = m_impl->previewSpace();
-    const auto m = (shown.inverse() * picture * *linearStage(preview, grayImage()) * picture.inverse() * shown).m;
-    return QMatrix4x4(static_cast<float>(m[0]), static_cast<float>(m[1]), static_cast<float>(m[2]), 0,
-                      static_cast<float>(m[3]), static_cast<float>(m[4]), static_cast<float>(m[5]), 0,
-                      static_cast<float>(m[6]), static_cast<float>(m[7]), static_cast<float>(m[8]), 0, 0, 0, 0, 1);
+    const auto& picture = m_impl->colorPreview->workingSpace.m;
+    const auto shown = m_impl->previewSpace().m;
+    // Profiles round their primaries, so those of the same space differ a little.
+    return !std::equal(picture.begin(), picture.end(), shown.begin(), [](double a, double b) { return std::abs(a - b) < 1e-3; });
+}
+
+QMatrix4x4 ImageView::colorPreviewToPicture() const {
+    return colorPreviewOwnColors() ? toMatrix4x4(m_impl->colorPreview->workingSpace.inverse() * m_impl->previewSpace()) : QMatrix4x4();
+}
+
+QMatrix4x4 ImageView::colorPreviewToScreen() const {
+    return colorPreviewOwnColors() ? toMatrix4x4(m_impl->previewSpace().inverse() * m_impl->colorPreview->workingSpace) : QMatrix4x4();
+}
+
+QMatrix4x4 ImageView::colorPreviewWhiteMatrix() const {
+    return colorPreviewWhite() ? toMatrix4x4(*linearStage(*m_impl->colorPreview, grayImage())) : QMatrix4x4();
 }
 
 QVector4D ImageView::colorPreviewLuminance() const {
-    const Matrix3 space = m_impl->previewSpace();
+    const Matrix3 space = m_impl->workingSpace();
     return {static_cast<float>(space.m[3]), static_cast<float>(space.m[4]), static_cast<float>(space.m[5]), 0};
 }
 

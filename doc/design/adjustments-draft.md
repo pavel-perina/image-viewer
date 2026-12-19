@@ -272,7 +272,8 @@ to linear sRGB without any other adjustment.
    need no linear input for it. A setting for tests switches the path; no
    control is added. Check that values past white
    survive, that lowering exposure brings back highlights only on the linear
-   path, and how long a tile and a frame take on each path.
+   path, and how long a tile and a frame take on each path. Done, and on by
+   default; `IV_LINEAR_PREVIEW=0` turns it off to compare.
 2. Add Clarity and [Local tone](plans.md#adjust-colours) together. Both read the
    same guided base of log luminance on a reduced grid, and both end Adjust's rule
    that each pixel is changed alone. Until Sharpen exists, show them as sections of

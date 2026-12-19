@@ -187,8 +187,14 @@ it came.
   half-float lookup image (`color_lut`): 4096 samples for tone, 256 for the curves. Clarity and Local
   read a second texture, the base's coefficients (above). Apply computes on
   the CPU at full precision, and the preview stays until the result replaces it.
-* It works on the picture as converted for the screen, with white balance carried over into the
-  screen's RGB, so it is exact for sRGB and close for others. Apply is always exact.
+* The edit works in the picture's own RGB, as Apply does. The tiles are converted for the screen, so
+  the shader takes them back by a matrix first and converts the result after. Working in the
+  screen's RGB fitted colours to the screen's range: a green of Display P3 turned bluish in the
+  preview alone.
+* Tiles are in linear light and unclipped, for deep pictures always and for 8-bit ones while Adjust is
+  open, so lowering Exposure brings back what lies past the screen's white or its colours. Tiles
+  clipped for the screen first, which is what `IV_LINEAR_PREVIEW=0` gives, turn it into even gray. The
+  clipped path stays for pictures whose profile is made of tables, which clips by itself.
 * It runs on every backend of Qt's RHI (Direct3D, Vulkan, Metal, OpenGL). With OpenGL it needs 3.3 or
   ES 3.0, as it reads the lookup image with `texelFetch`. The software renderer has no shaders and
   shows no preview; Apply still works.

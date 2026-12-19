@@ -2142,11 +2142,11 @@ TEST(Adjust, PickGrayMakesWhatIsClickedOrDraggedNeutral) {
 }
 
 // Why: Pick gray must make the patch neutral as seen, also in a picture whose RGB is not the
-// screen's. The preview works on the picture converted for the screen, so its matrix must be
-// the correction carried over into the screen's RGB; with the picture's own, the patch only came
-// close to gray. Input: a Display P3 picture, as phones make them, of a gray under 3500 K light
+// screen's. The preview is given the picture converted for the screen, so it must take colours
+// back to the picture's RGB for the correction, and to the screen's after; corrected in the
+// screen's, the patch only came close to gray. Input: a Display P3 picture, as phones make them, of a gray under 3500 K light
 // with a tint of -30, picked; then applied. The truth: the patch's colour in the screen's RGB
-// made neutral by the preview's matrix, and the applied picture's patch neutral on screen,
+// made neutral by the preview's matrices in turn, and the applied picture's patch neutral on screen,
 // within a level.
 TEST(Adjust, PickGrayIsNeutralOnScreenInAWideGamutPicture) {
     QTemporaryDir dir;
@@ -2169,11 +2169,12 @@ TEST(Adjust, PickGrayIsNeutralOnScreenInAWideGamutPicture) {
     EXPECT_NEAR(f.panel->property("temperature").toDouble(), 3500, 60);
     EXPECT_NEAR(f.panel->property("tint").toDouble(), -30, 3);
 
-    // The patch as the screen (sRGB here) gets it, through the preview's matrix.
+    // The patch as the screen (sRGB here) gets it, through the preview's matrices.
     const auto linear = [](std::uint8_t v) { return iv::srgbDecode(v / 255.0); };
     const iv::Matrix3 srgb = iv::rgbToXyz(iv::kSrgbPrimaries);
     const auto onScreen = srgb.inverse() * *p3 * std::array<double, 3>{linear(gray.r), linear(gray.g), linear(gray.b)};
-    const QMatrix4x4 m = f.image->colorPreviewWhiteMatrix();
+    EXPECT_TRUE(f.image->colorPreviewOwnColors());
+    const QMatrix4x4 m = f.image->colorPreviewToScreen() * f.image->colorPreviewWhiteMatrix() * f.image->colorPreviewToPicture();
     const QVector3D shown = m.map(QVector3D(float(onScreen[0]), float(onScreen[1]), float(onScreen[2])));
     EXPECT_NEAR(shown.x(), shown.y(), 0.01 * shown.y());
     EXPECT_NEAR(shown.y(), shown.z(), 0.01 * shown.y());

@@ -35,6 +35,9 @@ layout(std140, binding = 0) uniform buf {
     vec4 haze;           // as core/haze.cpp: strength, the floor of t, sparing of the sky, the gain
     vec4 airlight;       // the haze's colour in linear light
     float shoulderWhite; // what the shoulder brings back to white, 1 for none
+    float ownColors;     // 1 when the picture's RGB is not the screen's, so the edit works in it
+    mat4 toPicture;      // linear RGB of the screen to the picture's, in its upper 3 x 3
+    mat4 toScreen;       // and back
 };
 layout(binding = 1) uniform sampler2D source;
 layout(binding = 2) uniform sampler2D lut;
@@ -281,6 +284,13 @@ void main() {
     vec3 c = sampled.rgb / sampled.a;
     // Linear input is encoded once, where the first stage that works on encoded values needs it.
     bool encoded = linearInput < 0.5;
+    // The edit works in the picture's own RGB, as applying does: a colour the picture holds but the
+    // screen does not is then neither fitted nor measured as if it were out of range.
+    const bool own = adjust > 0.5 && ownColors > 0.5;
+    if (own) {
+        c = mat3(toPicture) * (encoded ? decode(clamp(c, 0.0, 1.0)) : c);
+        encoded = false;
+    }
     const int n = adjust > 0.5 ? int(cubeSize + 0.5) : 0;
     const bool local = useBase > 0.5;
     const bool hazy = useHaze > 0.5;
@@ -338,7 +348,12 @@ void main() {
         c = mix(c, throughCube(c, n), cubeStrength);
     }
     c = clamp(c, 0.0, 1.0);
-    if (linearOutput > 0.5) {
+    if (own) {
+        c = clamp(mat3(toScreen) * decode(c), 0.0, 1.0);
+        if (linearOutput < 0.5) {
+            c = encode(c);
+        }
+    } else if (linearOutput > 0.5) {
         c = decode(c);
     }
     if (ditherStep > 0.0) {

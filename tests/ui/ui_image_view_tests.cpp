@@ -1,5 +1,6 @@
 #include "ui_test_support.h"
 
+#include "core/color/color.h"
 #include "core/model/overview_source.h"
 #include "core/model/viewport.h"
 
@@ -1738,6 +1739,46 @@ TEST(ColorPreview, LoweringExposureBringsBackWhatLiesPastWhiteOnlyOnTheLinearPat
     // Applying keeps what floats hold past white, so the preview must not press it.
     shown.view->previewColors({{QStringLiteral("exposure"), 1.0}});
     EXPECT_EQ(shown.view->colorPreviewShoulder(), 1);
+}
+
+// Why: the preview fitted colours to the screen's range where applying fits them to the picture's,
+// so a green of Display P3 turned bluish in the preview alone; and a red too bright for sRGB was
+// cut off before exposure saw it. Input: a 16-bit picture of P3 ramps reaching its purest
+// colours, with each stage that measures or fits a colour, on the linear path, which is the one
+// in use unless turned off. The truth: what applying gives.
+TEST(ColorPreview, WideColoursArePreviewedAsApplyingGivesThem) {
+    QTemporaryDir dir;
+    TiffImage image;
+    image.width = 300;
+    image.height = 200;
+    image.bits = 16;
+    image.iccProfile = iv::makeRgbProfile("P3", {{0.680, 0.320}, {0.265, 0.690}, {0.150, 0.060}, {0.3127, 0.3290}}, 0);
+    // Red against green, with blue rising in bands.
+    image.wide16 = [](int x, int y, int sample) {
+        return static_cast<std::uint16_t>(sample == 0 ? x * 219 : sample == 1 ? y * 329 : y / 50 * 12000);
+    };
+    const auto pixel = [&](int x, int y) {
+        const auto level = [&](int sample) { return static_cast<std::uint8_t>(image.wide16(x, y, sample) >> 8); };
+        return Rgb{level(0), level(1), level(2)};
+    };
+    const QString path = dir.filePath(QStringLiteral("p3.tif"));
+    iv::test::writeTiff(QFileInfo(path).filesystemFilePath(), {image});
+
+    LinearPreviewWindow shown(path, false);
+    if (!shown.usable) {
+        GTEST_SKIP() << "needs a GPU";
+    }
+    shown.view->setLinearPreview(true);  // whatever IV_LINEAR_PREVIEW says
+    shown.view->setAutoContrast(false);
+    shown.view->actualSize();
+    ASSERT_TRUE(waitUntil([&] { return shown.view->status() == ImageView::Status::Ready && shown.view->linearTiles(); }));
+    for (const QVariantMap& settings : {QVariantMap{{QStringLiteral("exposure"), -2.0}}, QVariantMap{{QStringLiteral("exposure"), 0.8}},
+                                        QVariantMap{{QStringLiteral("temperature"), 4000}, {QStringLiteral("tint"), 15}},
+                                        QVariantMap{{QStringLiteral("saturation"), 1.5}},
+                                        QVariantMap{{QStringLiteral("vibrance"), -0.6}, {QStringLiteral("contrast"), 0.4}},
+                                        QVariantMap{{QStringLiteral("haze"), 0.5}, {QStringLiteral("clarity"), 0.5}}}) {
+        comparePreviewWithApply(shown.view, shown.window, settings, 300, 200, pixel);
+    }
 }
 
 // Input: an 8-bit picture of colour ramps, shown 1:1, with the linear path allowed. 8-bit
