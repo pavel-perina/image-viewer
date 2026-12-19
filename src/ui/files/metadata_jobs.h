@@ -18,12 +18,12 @@ enum class MetadataCommand { ChangeZone, FixDrift, RemoveLocation, RemoveMetadat
 struct MetadataOptions {
     MetadataCommand command;
     bool setOffset = false;
-    QString sourceZone;  // the camera's zone; for SetLocation too, where blank uses the EXIF offset
-    QString targetZone;
+    QString sourceZone{};  // the camera's zone; for SetLocation too, where blank uses the EXIF offset
+    QString targetZone{};
     int seconds = 0;  // the drift correction, the same for every file
     // SetLocation: the track the photos' moments are placed on, and whether a photo that has
     // a position already takes the new one.
-    std::shared_ptr<const GpsTrack> track;
+    std::shared_ptr<const GpsTrack> track{};
     bool replaceLocation = false;
 };
 

@@ -786,7 +786,7 @@ struct ImageView::Impl {
         DisplayRange autoRange;
         QVariantList fileDetails;  // only when a file was opened, not for another page
         QString fileSummary;   // the file's size
-        QString fileModified;  // shown when the image has no capture time
+        QString fileModified{};  // shown when the image has no capture time
         enum class Kind { File, Page, Edit } kind = Kind::File;
     };
 

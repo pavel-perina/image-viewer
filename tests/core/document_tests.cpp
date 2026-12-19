@@ -208,7 +208,7 @@ TEST(Document, ResizeHasToStaySavable) {
 
 TEST(Document, TiltTurnsAndKeepsTheLargestRectangle) {
     Document document(turnedJpeg(), 0);
-    const TiltEdit edit{{8, 0, 0}, focalPixels({40, 80}, 28), true};
+    const TiltEdit edit{{.roll = 8}, focalPixels({40, 80}, 28), {.keepRatio = true}};
     document.apply(edit);
     const Size expected = planTilt({40, 80}, edit.focalPixels, edit.tilt).size;
     EXPECT_EQ(document.size(), expected);

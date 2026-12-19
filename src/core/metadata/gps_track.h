@@ -12,7 +12,7 @@ struct TrackPoint {
     double time = 0;
     double latitude = 0;
     double longitude = 0;
-    std::optional<double> elevation;  // metres
+    std::optional<double> elevation{};  // metres
 };
 
 // The distance along the ground between two positions, in metres, on a sphere of the Earth's
