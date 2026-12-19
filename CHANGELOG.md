@@ -8,7 +8,6 @@ code are left to the git history.
 **Adjust Colours**
 
 * Clarity strengthens or softens local contrast, without halos along edges.
-* Local makes the tone sliders follow the surroundings, so shadows can be lifted while texture stays.
 * Haze takes haze away, or adds it, and can spare the sky.
 * Raising Exposure rolls the lights off into white instead of cutting them off.
 * Strong colours always keep their hue at the end of the range; the option to clip them is gone.

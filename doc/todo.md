@@ -11,6 +11,7 @@ Remove a line when it is done.
 ## To settle on real photos
 
 - [ ] What Tone reads a pixel's tone from, and its zones ([Adjust](design/adjust-colours.md))
+- [ ] Try the hidden Local slider of Adjust on photos, find it a clearer name, and show it
 - [ ] Colour by hue, for tungsten light and shadows on snow ([plans](design/plans.md#adjust-colours))
 
 ## Small

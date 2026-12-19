@@ -427,9 +427,11 @@ ToolPanel {
             onDoneEditing: panel.doneEditing()
         }
         // The zones read from a pixel's surroundings: a shadow is lifted as a whole and keeps its
-        // texture. Blacks still read the pixel.
+        // texture. Blacks still read the pixel. Hidden until it is tried on enough photos, so it
+        // stays at 0.
         SliderRow {
             objectName: "adjustLocal"
+            visible: false
             label: "Local (%)"
             value: panel.local
             from: 0

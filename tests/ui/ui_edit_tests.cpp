@@ -2491,6 +2491,8 @@ TEST(Adjust, ClarityAndLocalArePreviewedAndApplied) {
     ASSERT_TRUE(settled(f.image));
     QMetaObject::invokeMethod(f.page, "startAdjust");
 
+    EXPECT_FALSE(f.named("adjustLocal")->isVisible()) << "not offered until it is tried on enough photos";
+    EXPECT_DOUBLE_EQ(f.panel->property("local").toDouble(), 0.0);
     f.panel->setProperty("local", 100);
     EXPECT_TRUE(f.named("adjustToneHeader")->property("inUse").toBool());
     EXPECT_FALSE(f.panel->property("changes").toBool() && f.image->colorPreviewUsesBase()) << "Local alone reads nothing";

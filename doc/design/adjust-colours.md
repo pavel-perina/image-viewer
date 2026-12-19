@@ -112,7 +112,8 @@ These settings are not shown.
   mostly grain, is shrunk rather than raised; no pixel moves more than 2 stops. An edge of 5 stops
   moves by at most a quarter of a stop beside it, from the filter's averaging, where an unsharp
   mask of the same radius would leave a halo.
-* **In the panel** Local is the last slider of Exposure and tone, and Clarity has a section of its
+* **In the panel** Local is the last slider of Exposure and tone, hidden for now, as it has not been
+  tried on enough photos and its name says too little beside Local contrast. Clarity has a section of its
   own, Local contrast, where the Detail tab's controls will go. The graph of Tone still draws the
   global curve: with Local it is what a flat area gets, not texture inside a zone.
 * **The preview** makes the base on a worker from the smallest level that still fills its grid,
