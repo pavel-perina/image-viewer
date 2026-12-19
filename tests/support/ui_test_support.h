@@ -426,6 +426,20 @@ struct TreeFixture : BrowserPageFixture {
             QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
         }
     }
+
+    // Until no folder has come or gone for half a second. The folders beside the opened one and
+    // its parents are read in the background and push its row down, away from a place to click.
+    bool waitForRows() {
+        int rows = -1;
+        QElapsedTimer steady;
+        return waitUntil([&] {
+            if (const int now = tree->property("rows").toInt(); now != rows) {
+                rows = now;
+                steady.start();
+            }
+            return steady.elapsed() >= 500;
+        }, 15000);
+    }
 };
 
 // What each row of the tree below the opened folder paints, as "label=folder it opens".

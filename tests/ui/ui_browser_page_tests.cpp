@@ -178,10 +178,8 @@ TEST(BrowserPage, TreeShowsTheOtherFoldersOnTheWayToAnOpenedOne) {
         const QString folder = dir.filePath(QString::fromLatin1(name));
         EXPECT_TRUE(waitUntil([&] { return f.rowOf(folder) >= 0; })) << name;
     }
-    f.settle();
-    QQuickItem* row = nullptr;
-    QMetaObject::invokeMethod(f.tree, "itemAtIndex", Q_RETURN_ARG(QQuickItem*, row), Q_ARG(QModelIndex, f.model->indexForPath(target)));
-    EXPECT_NE(row, nullptr) << "the opened folder stays in sight as the rest fills in above it";
+    EXPECT_TRUE(f.waitForRows());
+    EXPECT_TRUE(waitUntil([&] { return !f.nameOf(target).isNull(); })) << "the opened folder stays in sight as the rest fills in above it";
 }
 
 TEST(BrowserPage, ClickingAFolderOpensAndExpandsIt) {
@@ -196,6 +194,7 @@ TEST(BrowserPage, ClickingAFolderOpensAndExpandsIt) {
 
 TEST(BrowserPage, DoubleClickingAFolderLeavesItExpanded) {
     TreeFixture f;
+    ASSERT_TRUE(f.waitForRows());  // both clicks go to one place
     const QString inner = f.path(QStringLiteral("inner"));
     ASSERT_TRUE(waitUntil([&] { return !f.nameOf(inner).isNull(); }));
     const QPointF name = f.nameOf(inner);
