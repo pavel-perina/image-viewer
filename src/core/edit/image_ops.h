@@ -94,8 +94,9 @@ DisplayRange fullRange(PixelFormat format);
 // image. Images that use a small part of their range look black without this.
 DisplayRange autoRange(std::span<const ImageBuffer> samples);
 
-// Whether a format looks right only after stretching to its content by default.
-bool usesAutoRangeByDefault(PixelFormat format);
+// Whether an image looks right only after stretching to its content by default: floats do, unless
+// they are colours whose profile says what 0 to 1 means.
+bool usesAutoRangeByDefault(PixelFormat format, bool hasProfile);
 
 // What transparency is shown on: squares of two colours, or one colour when both are the same,
 // in the colours of the screen. The squares are counted from x, y, where the picture's top

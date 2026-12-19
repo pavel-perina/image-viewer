@@ -1016,10 +1016,11 @@ DisplayRange autoRange(std::span<const ImageBuffer> samples) {
     return {0, 1};
 }
 
-bool usesAutoRangeByDefault(PixelFormat format) {
+bool usesAutoRangeByDefault(PixelFormat format, bool hasProfile) {
     // 16-bit images have a natural range, and stretching a photograph would falsify its
-    // exposure. Floats have none, so 0 to 1 may show nothing at all.
-    return format == PixelFormat::Gray32F || format == PixelFormat::Rgba32F;
+    // exposure. Floats have none, so 0 to 1 may show nothing at all; but
+    // a profile makes colours a rendering or an HDR photograph, with white at 1.
+    return format == PixelFormat::Gray32F || (format == PixelFormat::Rgba32F && !hasProfile);
 }
 
 namespace {

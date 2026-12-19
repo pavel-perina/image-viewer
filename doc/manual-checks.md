@@ -73,7 +73,7 @@ full 16 bits, rounded to 10 bits and rounded to 8 bits.
 
 ## Colours beyond the screen
 
-Open `tests/data/pictures/spheres.jxl`, Auto Contrast off, on any monitor. What to look at is in the
+Open `tests/data/pictures/spheres.jxl` on any monitor; Auto Contrast must not be lit. What to look at is in the
 `README.md` beside it. `IV_LINEAR_PREVIEW=0` shows how it looks when it fails.
 
 - [ ] L [ ] W  Exposure -2 brings out the rings on the white lamp and on the red ball's lit side.

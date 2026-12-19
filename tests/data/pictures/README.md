@@ -9,8 +9,9 @@ consent and with its metadata removed.
 Coloured balls over a chessboard, rendered by `tools/render_spheres.py`. Floats in linear
 Display P3, lossy JPEG XL (`cjxl -d 1`), with light far past white. Any sRGB monitor will do.
 
-**Turn Auto Contrast off first.** It is on for float pictures, and stretches the range to the
-brightest light, so the scene looks dark and its colours are not managed.
+**Auto Contrast must be off**, as it is by itself for float colours with a profile, unless it was
+left on. It stretches the range to the brightest light, so the scene looks dark and its colours
+are not managed.
 
 What to look at:
 

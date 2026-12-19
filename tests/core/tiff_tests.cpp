@@ -1370,11 +1370,17 @@ TEST(DisplayRange, EightBitImagesAreNotCopied) {
     EXPECT_EQ(toDisplay(image, {0, 255}).data(), image.data());
 }
 
+// Why: only an image without a range of its own is stretched unasked. Input: each kind, with and
+// without a profile. The truth: floats are stretched, but for colours with a profile, which are a
+// rendering or an HDR photograph with white at 1; gray floats are data whatever they carry.
 TEST(DisplayRange, DefaultsSuitTheKindOfImage) {
-    EXPECT_FALSE(usesAutoRangeByDefault(PixelFormat::Bgrx8));
-    EXPECT_FALSE(usesAutoRangeByDefault(PixelFormat::Rgba16));  // photographs keep their exposure
-    EXPECT_FALSE(usesAutoRangeByDefault(PixelFormat::Gray16));
-    EXPECT_TRUE(usesAutoRangeByDefault(PixelFormat::Gray32F));
+    for (const bool hasProfile : {false, true}) {
+        EXPECT_FALSE(usesAutoRangeByDefault(PixelFormat::Bgrx8, hasProfile));
+        EXPECT_FALSE(usesAutoRangeByDefault(PixelFormat::Rgba16, hasProfile));  // photographs keep their exposure
+        EXPECT_FALSE(usesAutoRangeByDefault(PixelFormat::Gray16, hasProfile));
+        EXPECT_TRUE(usesAutoRangeByDefault(PixelFormat::Gray32F, hasProfile));
+        EXPECT_EQ(usesAutoRangeByDefault(PixelFormat::Rgba32F, hasProfile), !hasProfile);
+    }
 }
 
 TEST(Shrink, AveragesEveryFormat) {

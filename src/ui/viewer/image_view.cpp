@@ -938,7 +938,8 @@ struct ImageView::Impl {
         autoDisplayRange = loaded->autoRange;
         const SubimageInfo& info = subimage();
         // 8-bit images have nothing to map, and are shown as they are.
-        autoContrast = (keepAutoContrast && info.format != PixelFormat::Bgrx8) || usesAutoRangeByDefault(info.format);
+        autoContrast = (keepAutoContrast && info.format != PixelFormat::Bgrx8) ||
+                       usesAutoRangeByDefault(info.format, !info.iccProfile.empty());
         fullSize = info.levels.front().size;
         imageToDisplay = displayFromStored(fullSize, info.orientation);
 

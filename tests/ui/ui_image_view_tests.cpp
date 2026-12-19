@@ -155,6 +155,35 @@ TEST(ImageView, SixteenBitGrayStretchesOnRequestAndContrastResetsPerImage) {
     EXPECT_FALSE(fixture.view->autoContrast());
 }
 
+// Why: a rendered scene came up dark, stretched to its lamp, and without its colours managed.
+// Input: the same float picture, gray at 0.5 with a corner at 4, with an sRGB profile and
+// without. The truth: with it, shown unstretched, 0.5 at its own level (gray 128); without it,
+// stretched as before; and the button still turns it on for either.
+TEST(ImageView, FloatColoursWithAProfileAreNotStretchedUnasked) {
+    QTemporaryDir dir;
+    TiffImage image;
+    image.width = 400;
+    image.height = 400;
+    image.bits = 32;
+    image.sampleFormat = 3;  // SAMPLEFORMAT_IEEEFP
+    image.float32 = [](int x, int y, int) { return x < 100 && y < 100 ? 4.0F : 0.5F; };
+    const QString plain = dir.filePath(QStringLiteral("plain.tif"));
+    iv::test::writeTiff(QFileInfo(plain).filesystemFilePath(), {image});
+    image.iccProfile = iv::makeRgbProfile("sRGB", iv::kSrgbPrimaries, 0);
+    const QString managed = dir.filePath(QStringLiteral("managed.tif"));
+    iv::test::writeTiff(QFileInfo(managed).filesystemFilePath(), {image});
+
+    ViewFixture fixture;
+    fixture.view->setLinearPreview(false);  // a view alone has nothing to encode linear tiles with
+    ASSERT_TRUE(fixture.load(plain));
+    EXPECT_TRUE(fixture.view->autoContrast());
+    ASSERT_TRUE(fixture.load(managed));
+    EXPECT_FALSE(fixture.view->autoContrast());
+    EXPECT_NEAR(fixture.grab().pixelColor(250, 250).red(), 128, 2);
+    fixture.view->setAutoContrast(true);
+    EXPECT_TRUE(fixture.view->autoContrast());
+}
+
 TEST(ImageView, KeptAutoContrastCarriesOverToEveryImageWithMoreThanEightBits) {
     QTemporaryDir dir;
     TiffImage gray;

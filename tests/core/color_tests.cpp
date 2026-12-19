@@ -451,6 +451,27 @@ TEST(ColorThumbnails, SixteenBitTiffWithAProfile) {
     expectNear(shownAt(*thumbnail, 10, 10), adobeInSrgb(60 / 255.0, 200 / 255.0, 90 / 255.0), 2);
 }
 
+// Why: a thumbnail must look as the picture does when opened, where float colours with a profile
+// are not stretched. Input: floats at 0.5 in sRGB with a corner at 4. The truth: level 128 with
+// the profile; without it, stretched to the corner, far darker.
+TEST(ColorThumbnails, FloatColoursWithAProfileAreNotStretched) {
+    test::TiffImage image;
+    image.bits = 32;
+    image.sampleFormat = 3;  // SAMPLEFORMAT_IEEEFP
+    image.float32 = [](int x, int y, int) { return x < 16 && y < 16 ? 4.0F : 0.5F; };
+    image.iccProfile = makeRgbProfile("sRGB", kSrgbPrimaries, 0);
+    const auto managed = testFile("float_managed.tif");
+    test::writeTiff(managed, {image});
+    image.iccProfile.clear();
+    const auto plain = testFile("float_plain.tif");
+    test::writeTiff(plain, {image});
+    const auto shown = makeThumbnail(managed, 32, {});
+    const auto stretched = makeThumbnail(plain, 32, {});
+    ASSERT_TRUE(shown && stretched);
+    expectNear(shownAt(*shown, 24, 24), {128, 128, 128}, 2);
+    EXPECT_LT(shownAt(*stretched, 24, 24)[0], 60);
+}
+
 // The preview in linear light (adjustments-draft.md, build order 1): the worker hands the
 // shader linear display RGB without clipping, so that adjustments see what lies past white and
 // outside the display's gamut. The published formulas are the truth, as above.

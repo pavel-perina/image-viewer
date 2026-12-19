@@ -60,7 +60,7 @@ bool tooExpensive(const SubimageInfo& subimage, int level) {
 // and the alpha put back.
 ImageBuffer toEightBit(const ImageBuffer& pixels, const SubimageInfo& subimage, const ColorTarget& target) {
     const std::array samples{flattened(pixels)};  // as the view takes it, without colours nobody sees
-    const DisplayRange range = usesAutoRangeByDefault(pixels.format()) ? autoRange(samples) : fullRange(pixels.format());
+    const DisplayRange range = usesAutoRangeByDefault(pixels.format(), !subimage.iccProfile.empty()) ? autoRange(samples) : fullRange(pixels.format());
     const auto transform = displayTransform(subimage, target);
     if (!pixels.hasAlpha()) {
         return toDisplay(pixels, range, transform.get());

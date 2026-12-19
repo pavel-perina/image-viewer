@@ -111,7 +111,9 @@ Formats, levels and tiles, colour management, resampling and transparency.
   smooth and so hides whether 10 bits arrive. `tools/gradient_test.py` writes the image to
   check with (`doc/manual-checks.md`).
 * Float images default to auto contrast (0.1% percentiles of the coarsest level), because
-  they have no natural range. 16-bit and 8-bit gray images default to the full range, and offer
+  they have no natural range. Float colours with a profile do not: the profile says what 0 to 1
+  means, so they are a rendering or an HDR photograph, which stretching to its brightest lamp
+  made dark and left unmanaged. 16-bit and 8-bit gray images default to the full range, and offer
   auto contrast, since gray images are often measurements that use a small part of it. 16-bit
   images keep the full range by default because stretching a
   photograph would falsify its exposure, so one that uses a small part of the range looks
