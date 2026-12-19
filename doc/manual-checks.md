@@ -71,6 +71,14 @@ full 16 bits, rounded to 10 bits and rounded to 8 bits.
       alike. This is the comparison.
 - [ ] L [ ] W  `IV_OUTPUT_BITS=10` alone: smooth, with no grain to see, and About says dithered.
 
+## Colours beyond the screen
+
+Open `tests/data/pictures/spheres.jxl`, Auto Contrast off, on any monitor. What to look at is in the
+`README.md` beside it. `IV_LINEAR_PREVIEW=0` shows how it looks when it fails.
+
+- [ ] L [ ] W  Exposure -2 brings out the rings on the white lamp and on the red ball's lit side.
+- [ ] L [ ] W  The green ball keeps its green while Exposure moves, and nothing jumps on Apply.
+
 ## Packaged program
 
 The tests run from the build tree, where every QML module is at hand. A module the deployment

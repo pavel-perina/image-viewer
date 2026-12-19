@@ -1060,6 +1060,35 @@ TEST(Jxl, RecognizesARecompressedJpeg) {
     expectNear(shown(*source, 8, 8), {128, 128, 128}, 3);
 }
 
+// Why: the picture for checking highlights by eye must keep what it is there for through lossy
+// compression and our decoder. Input: tests/data/pictures/spheres.jxl. The truth: the scene as
+// rendered: floats in Display P3, a lamp whose rings run from near 1.2 to near 4 times white, and
+// a chessboard below white.
+TEST(Jxl, TheTestSceneKeepsItsLightPastWhite) {
+    auto source = openImageSource(std::filesystem::path(IV_SOURCE_DIR) / "tests" / "data" / "pictures" / "spheres.jxl");
+    ASSERT_TRUE(source);
+    const SubimageInfo& info = (*source)->subimages()[0];
+    EXPECT_EQ(info.format, PixelFormat::Rgba32F);
+    const auto space = profileRgbToXyz(info.iccProfile);
+    ASSERT_TRUE(space);
+    const Matrix3 p3 = rgbToXyz({{0.680, 0.320}, {0.265, 0.690}, {0.150, 0.060}, {0.3127, 0.3290}});
+    for (std::size_t i = 0; i < 9; ++i) {
+        EXPECT_NEAR(space->m[i], p3.m[i], 2e-3) << i;
+    }
+    const auto image = readLevel(**source, 0, 0, {});
+    ASSERT_TRUE(image);
+    const auto redAt = [&](int x, int y) { return reinterpret_cast<const float*>(image->row(y))[x * 4]; };
+    float darkest = 100;
+    float brightest = 0;
+    for (int y = 538; y < 598; ++y) {
+        darkest = std::min(darkest, redAt(936, y));
+        brightest = std::max(brightest, redAt(936, y));
+    }
+    EXPECT_NEAR(darkest, 1.17, 0.1);
+    EXPECT_NEAR(brightest, 3.84, 0.2);
+    EXPECT_LT(redAt(777, 850), 0.1);
+}
+
 TEST(Jxl, SurvivesDamage) { survivesDamage("x.jxl", encodeJxl({})); }
 
 #endif  // IV_HAVE_JXL
