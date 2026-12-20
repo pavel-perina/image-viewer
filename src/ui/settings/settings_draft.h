@@ -32,6 +32,7 @@ class SettingsDraft : public QObject {
     Q_PROPERTY(QString escapeAction READ escapeAction WRITE setEscapeAction NOTIFY changed)
     Q_PROPERTY(bool keepOriginals READ keepOriginals WRITE setKeepOriginals NOTIFY changed)
     Q_PROPERTY(bool confirmExit READ confirmExit WRITE setConfirmExit NOTIFY changed)
+    Q_PROPERTY(bool joinRawAndJpeg READ joinRawAndJpeg WRITE setJoinRawAndJpeg NOTIFY changed)
     Q_PROPERTY(bool dirty READ dirty NOTIFY changed)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
     Q_PROPERTY(QString problem READ problem NOTIFY changed)
@@ -59,6 +60,8 @@ public:
     void setKeepOriginals(bool value);
     bool confirmExit() const;
     void setConfirmExit(bool value);
+    bool joinRawAndJpeg() const;
+    void setJoinRawAndJpeg(bool value);
     bool dirty() const;
     bool busy() const;
     QString problem() const;
@@ -78,7 +81,7 @@ signals:
     void activationRequested();
 private:
     SettingsDraft(Preferences&, ThemePalette&, ColorSettings*, QObject*);
-    enum Field { Transparency, ColorManaged, Profile, OutputBits, ThumbnailSize, CacheMiB, TablesFolder, EscapeAction, KeepOriginals, ConfirmExit };
+    enum Field { Transparency, ColorManaged, Profile, OutputBits, ThumbnailSize, CacheMiB, TablesFolder, EscapeAction, KeepOriginals, ConfirmExit, JoinRawAndJpeg };
     void refresh();
     void set(Field field, QVariant value);
     void readProfile(const QString& path, bool applying, bool closeAfter);

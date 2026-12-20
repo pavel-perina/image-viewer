@@ -12,7 +12,7 @@
 namespace iv {
 struct SettingsDraft::Impl {
     struct Entry { const char* name; QVariant defaults; QVariant saved; QVariant value; };
-    std::array<Entry, 10> entries{{
+    std::array<Entry, 11> entries{{
         {"transparency", QStringLiteral("dark"), {}, {}},
         {"colorManaged", true, {}, {}},
         {"displayProfile", QString(), {}, {}},
@@ -22,7 +22,8 @@ struct SettingsDraft::Impl {
         {"colorTablesFolder", QString(), {}, {}},
         {"escapeAction", QStringLiteral("auto"), {}, {}},
         {"keepOriginals", true, {}, {}},
-        {"confirmExit", false, {}, {}}
+        {"confirmExit", false, {}, {}},
+        {"joinRawAndJpeg", true, {}, {}}
     }};
     Preferences& preferences;
     AppearanceDraft appearance;
@@ -59,6 +60,7 @@ SettingsDraft::SettingsDraft(Preferences& preferences, ThemePalette& theme, Colo
     connect(&preferences, &Preferences::escapeActionChanged, this, &SettingsDraft::refresh);
     connect(&preferences, &Preferences::keepOriginalsChanged, this, &SettingsDraft::refresh);
     connect(&preferences, &Preferences::confirmExitChanged, this, &SettingsDraft::refresh);
+    connect(&preferences, &Preferences::joinRawAndJpegChanged, this, &SettingsDraft::refresh);
     refresh();
 }
 SettingsDraft::~SettingsDraft() {
@@ -143,12 +145,14 @@ void SettingsDraft::resetThumbnails() {
     for (Field field : {ThumbnailSize, CacheMiB}) set(field, m_impl->entries[field].defaults);
 }
 void SettingsDraft::resetBehaviour() {
-    for (Field field : {EscapeAction, KeepOriginals, ConfirmExit}) set(field, m_impl->entries[field].defaults);
+    for (Field field : {EscapeAction, KeepOriginals, ConfirmExit, JoinRawAndJpeg}) set(field, m_impl->entries[field].defaults);
 }
 bool SettingsDraft::keepOriginals() const { return m_impl->entries[KeepOriginals].value.toBool(); }
 void SettingsDraft::setKeepOriginals(bool value) { set(KeepOriginals, value); }
 bool SettingsDraft::confirmExit() const { return m_impl->entries[ConfirmExit].value.toBool(); }
 void SettingsDraft::setConfirmExit(bool value) { set(ConfirmExit, value); }
+bool SettingsDraft::joinRawAndJpeg() const { return m_impl->entries[JoinRawAndJpeg].value.toBool(); }
+void SettingsDraft::setJoinRawAndJpeg(bool value) { set(JoinRawAndJpeg, value); }
 
 void SettingsDraft::chooseProfile(const QUrl& file) {
     if (m_impl->active && !busy()) readProfile(file.toLocalFile(), false, false);

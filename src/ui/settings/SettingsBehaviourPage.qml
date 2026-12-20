@@ -62,5 +62,18 @@ SettingsPage {
             color: Theme.textMuted
             wrapMode: Text.WordWrap
         }
+        CheckBox {
+            objectName: "joinRawAndJpegCheck"
+            text: "Group RAW and JPEG"
+            checked: page.draft.joinRawAndJpeg
+            onToggled: page.draft.joinRawAndJpeg = checked
+        }
+        Label {
+            Layout.fillWidth: true
+            text: "A camera RAW and the JPEG of the same name are one photo: shown once, by the JPEG, and copied, "
+                  + "moved, renamed and deleted together. Also in the View menu."
+            color: Theme.textMuted
+            wrapMode: Text.WordWrap
+        }
     }
 }

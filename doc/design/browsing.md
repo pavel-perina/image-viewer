@@ -132,7 +132,8 @@ Folders, thumbnails, the file chooser and what is done with files.
   or `RAW +2`. Its tip and the info panel name the files, and the status line counts both photos and
   files. A RAW alone is listed too, even one nothing can show, so that it is not lost sight of.
 * A JPEG XL stands in for the JPEG when there is none, so that converting does not split the pair.
-* View > Group RAW and JPEG, on at first, can be turned off; then each is an entry of its own.
+* View > Group RAW and JPEG, also in Settings > Behaviour and on at first, can be turned off; then each
+  is an entry of its own.
 * RAW Only and JPEG Only copy, trash or delete that part of the photos. Removing passes over photos
   that do not have both, so it never removes a photo whole. Sidecars named after the whole photo
   stay with what is left.

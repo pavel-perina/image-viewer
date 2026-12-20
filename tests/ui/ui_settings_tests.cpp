@@ -213,6 +213,19 @@ TEST_F(SettingsDraftFixture, KeepOriginalsIsOnAndResetsWithBehaviour) {
     EXPECT_TRUE(preferences.keepOriginals());
 }
 
+// Why: grouping is in the View menu too, so a change made there while Settings are open has to show in
+// them, and Reset of the page turns it on. Truth: the draft and the settings file.
+TEST_F(SettingsDraftFixture, GroupingRawAndJpegFollowsTheMenuAndResetsWithBehaviour) {
+    ASSERT_TRUE(draft.begin());
+    EXPECT_TRUE(draft.joinRawAndJpeg());
+    preferences.setJoinRawAndJpeg(false);
+    EXPECT_FALSE(draft.joinRawAndJpeg());
+    draft.resetBehaviour();
+    EXPECT_FALSE(preferences.joinRawAndJpeg()) << "not before Apply";
+    draft.apply();
+    EXPECT_TRUE(iv::Preferences(dir.filePath("settings.ini")).joinRawAndJpeg());
+}
+
 // Why: the rule Esc follows. "auto" closes only a window started on a picture whose browser
 // has not been shown; the other two choices ignore how it started. Input: every choice with
 // every start. Truth: the rule as the Behaviour page describes it.
