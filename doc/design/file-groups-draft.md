@@ -44,7 +44,8 @@ Only files of one folder, compared without regard to case.
 * Pictures pair only as RAW with JPEG, or with JPEG XL when there is no JPEG, as one can be converted
   to the other. `trip.png` and `trip.tif` may be different pictures, and
   `photo_edit.jpg` is one of its own.
-* Two RAW files of one stem, such as a DNG made from an RW2, both join. Of two JPEGs, `photo.jpg` and
+* Two RAW files of one stem, such as a DNG made from an RW2, or the ORI with the first of the shots an
+  Olympus put together into a high resolution ORF, both join. Of two JPEGs, `photo.jpg` and
   `photo.jpeg`, only the first does, as hiding the other would look as if it was lost.
 
 ### What the user sees

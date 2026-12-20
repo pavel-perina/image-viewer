@@ -46,6 +46,8 @@ TEST(FileGroups, JoinsARawWithItsJpegAndShowsTheJpeg) {
     // A RAW alone is a photo too, and so is one with a DNG made from it.
     EXPECT_EQ(grouped({"P1.RW2"}), (Lines{"P1.RW2"}));
     EXPECT_EQ(grouped({"P1.RW2", "P1.dng", "P1.jpg"}), (Lines{"P1.jpg + P1.dng + P1.RW2"}));
+    // Olympus in high resolution: the result, and the first shot it was made from.
+    EXPECT_EQ(grouped({"P1.ORF", "P1.ORI", "P1.JPG"}), (Lines{"P1.JPG + P1.ORF + P1.ORI"}));
 }
 
 // Why: converting the JPEG to JPEG XL and trashing it must not split the pair. With both there, only

@@ -11,9 +11,9 @@ namespace iv {
 
 namespace {
 
-constexpr std::array<std::string_view, 24> kRawExtensions = {
+constexpr std::array<std::string_view, 25> kRawExtensions = {
     "3fr", "arw", "cr2", "cr3", "crw", "dcr", "dng", "erf", "iiq", "kdc", "mos", "mrw",
-    "nef", "nrw", "orf", "pef", "raf", "raw", "rw2", "rwl", "sr2", "srf", "srw", "x3f"};
+    "nef", "nrw", "orf", "ori", "pef", "raf", "raw", "rw2", "rwl", "sr2", "srf", "srw", "x3f"};
 
 std::string lower(std::string_view text) {
     std::string result(text);
