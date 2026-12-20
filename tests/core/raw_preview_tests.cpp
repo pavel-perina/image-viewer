@@ -193,7 +193,7 @@ TEST_F(RawPreviews, OfAnArwAreDescribedByTheRaw) {
 
 // Fujifilm's own format, big-endian: a list of parts at byte 84, the JPEG with its EXIF, and tags
 // with the photo's height and width, as in a file of an X100V.
-Bytes raf(const Bytes& jpeg) {
+Bytes raf(const Bytes& jpeg, std::uint32_t height = 4160, std::uint32_t width = 6240) {
     Bytes bytes(148);
     std::ranges::copy(std::string_view("FUJIFILMCCD-RAW "), bytes.begin());
     const auto number = [&](std::size_t at, unsigned width, std::uint32_t value) {
@@ -209,7 +209,7 @@ Bytes raf(const Bytes& jpeg) {
     number(92, 4, static_cast<std::uint32_t>(tags));
     number(96, 4, 20);
     number(tags, 4, 2);
-    const std::uint32_t values[2][4] = {{0x100, 4, 4182, 6384}, {0x111, 4, 4160, 6240}};
+    const std::uint32_t values[2][4] = {{0x100, 4, 4182, 6384}, {0x111, 4, height, width}};
     for (std::size_t i = 0; i < 2; ++i) {
         for (std::size_t k = 0; k < 4; ++k) {
             number(tags + 4 + 8 * i + 2 * k, 2, values[i][k]);
@@ -228,6 +228,10 @@ TEST_F(RawPreviews, OfARafAreFoundByItsListOfParts) {
     EXPECT_EQ(info.stored.container, "RAF");
     EXPECT_EQ(info.stored.previewOf, (Size{6240, 4160}));
     EXPECT_TRUE(isRed(**source));
+    // A FinePix S5 Pro says half the rows.
+    const auto doubled = open("s.RAF", raf(jpegOf(192, 128, kRed), 1424, 4256));
+    ASSERT_TRUE(doubled) << doubled.error();
+    EXPECT_EQ((*doubled)->subimages().front().stored.previewOf, (Size{4256, 2848}));
     for (std::size_t length = 0; length < whole.size(); length += 7) {
         (void)open("cut.raf", Bytes(whole.begin(), whole.begin() + static_cast<std::ptrdiff_t>(length)));
     }
@@ -408,6 +412,34 @@ TEST_F(RawPreviews, OfACrwAreInItsHeapWithCameraAndTime) {
     for (std::size_t length = 0; length < file.size(); length += 7) {
         (void)open("cut.crw", Bytes(file.begin(), file.begin() + static_cast<std::ptrdiff_t>(length)));
     }
+}
+
+// Why: the EXIF of a Sony R1 gives the size of the preview, which would pass for the photo's. Truth: the
+// RAW data's size, as nothing better is told.
+TEST_F(RawPreviews, AreNotOfThemselves) {
+    RawFile file(42);
+    const Bytes jpeg = jpegOf(96, 64, kRed);
+    const std::uint32_t jpegAt = file.append(jpeg);
+    const std::uint32_t exif = file.appendDirectory({{0xA002, kLong, 1, 96}, {0xA003, kLong, 1, 64}});
+    const std::uint32_t raw = file.appendDirectory({{0x100, kLong, 1, 3984}, {0x101, kLong, 1, 2608}});
+    file.directory(16, {{0x14A, kLong, 1, raw}, {0x201, kLong, 1, jpegAt}, {0x202, kLong, 1, static_cast<std::uint32_t>(jpeg.size())},
+                        {0x8769, kLong, 1, exif}});
+    const auto source = open("r.sr2", file.bytes);
+    ASSERT_TRUE(source) << source.error();
+    EXPECT_EQ((*source)->subimages().front().stored.previewOf, (Size{3984, 2608}));
+}
+
+// A frame of a cinema camera: 12-bit sensor data as a DNG and nothing else. Truth: the reason is that
+// there is no preview, not what libtiff thinks of 12 bits.
+TEST_F(RawPreviews, MissingFromADngAreSaidToBe) {
+    RawFile file(42);
+    const std::uint32_t data = file.append(Bytes(96));
+    file.directory(16, {{0x100, kLong, 1, 8}, {0x101, kLong, 1, 8}, {0x102, kShort, 1, 12}, {0x103, kShort, 1, 1},
+                        {0x106, kShort, 1, 32803}, {0x111, kLong, 1, data}, {0x115, kShort, 1, 1}, {0x116, kShort, 1, 8},
+                        {0x117, kLong, 1, 96}});
+    const auto source = open("b.dng", file.bytes);
+    ASSERT_FALSE(source);
+    EXPECT_EQ(source.error(), "camera RAW file without a preview");
 }
 
 // A DNG keeps the RAW itself as a lossless JPEG, the largest in the file and not a picture. Input: a

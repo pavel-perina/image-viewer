@@ -67,6 +67,9 @@ Result<std::shared_ptr<ImageSource>> openImageSource(const std::filesystem::path
             source = openRawPreview(std::move(*preview));
         } else if (isTiff(header) && hasExtension(path, "dng")) {
             source = openTiffSource(path);  // some hold a finished picture, like any TIFF
+            if (!source) {
+                return std::unexpected(preview.error());
+            }
         } else {
             return std::unexpected(preview.error());
         }
@@ -134,7 +137,7 @@ std::span<const std::string_view> supportedExtensions() {
         "jpg", "jpeg", "jpe", "jfif", "tif", "tiff", "bmp", "dib",
         "pbm", "pgm", "ppm", "pnm", "pam", "pfm", "tga", "gif",
         "png",
-        "3fr", "arw", "cr2", "cr3", "crw", "dng", "nef", "orf", "ori", "raf", "rw2", "rwl",  // camera RAW: the preview in it
+        "3fr", "arw", "cr2", "cr3", "crw", "dng", "nef", "orf", "ori", "pef", "raf", "rw2", "rwl", "sr2",  // camera RAW: the preview in it
 #ifdef IV_HAVE_WEBP
         "webp",
 #endif

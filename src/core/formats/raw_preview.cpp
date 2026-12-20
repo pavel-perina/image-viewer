@@ -51,6 +51,15 @@ RawContents readRaf(RawFile& file) {
         }
         at += 4 + length;
     }
+    if (!found.jpegs.empty()) {
+        // Sensors with two kinds of photosites, as of the S5 Pro, count the rows of one kind.
+        const Size shown = found.jpegs.front().size;
+        const double flatter = static_cast<double>(found.fullSize.width) * shown.height /
+                               std::max(static_cast<double>(found.fullSize.height) * shown.width, 1.0);
+        if (flatter > 1.9 && flatter < 2.1) {
+            found.fullSize.height *= 2;
+        }
+    }
     return found;
 }
 

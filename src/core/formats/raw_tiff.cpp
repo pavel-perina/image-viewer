@@ -66,10 +66,10 @@ public:
     std::optional<Orientation> orientation;  // as the first directory says
 
     // Of the photo: inside the sensor's borders, else as DNG crops it, else as EXIF says, else the
-    // largest picture stored.
+    // largest picture stored, which tells also when EXIF speaks of the preview.
     Size fullSize() const {
         const auto valid = [](Size size) { return size.width > 0 && size.height > 0; };
-        return valid(m_bordered) ? m_bordered : valid(m_cropped) ? m_cropped : valid(m_photo) ? m_photo : m_largest;
+        return valid(m_bordered) ? m_bordered : valid(m_cropped) ? m_cropped : valid(m_photo) && m_photo.width >= m_largest.width / 2 ? m_photo : m_largest;
     }
 
 private:
