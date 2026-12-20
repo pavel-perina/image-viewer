@@ -55,7 +55,7 @@ class BrowseContext : public QObject {
     Q_PROPERTY(QStringList imageExtensions READ imageExtensions CONSTANT)
 
 public:
-    enum SortKey { SortByName, SortByDate, SortBySize, SortByType };
+    enum SortKey { SortByName, SortByDate, SortBySize, SortByType, SortByTaken };
     Q_ENUM(SortKey)
     enum Conflict { SkipExisting, ReplaceExisting, KeepBoth };
     Q_ENUM(Conflict)

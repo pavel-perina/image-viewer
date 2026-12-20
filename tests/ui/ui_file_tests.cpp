@@ -335,6 +335,63 @@ TEST(FileOperations, SortsByEachKeyAndKeepsTheCurrentImage) {
     expectOrder(BrowseContext::SortByName, false, "abc");
 }
 
+// Why: photos of two cameras, or copied ones, are in order only by the time they were taken.
+// Input: photos taken in the order c, a, b, with files dated otherwise and one zone written, which
+// must not matter; d has no EXIF and a file date between a and b. Truth: c, a, d, b, and the
+// reverse; the current image kept; a file added later takes its place; and a folder opened
+// in this order ends in it too, from what was read before as from the files.
+TEST(FileOperations, SortsByWhenPhotosWereTaken) {
+    FileOpsFixture f(0);
+    const auto write = [&](const char* name, const char* taken, const char* offset, const QDateTime& modified) {
+        const QString path = f.path(QString::fromLatin1(name));
+        auto bytes = iv::test::encodeJpeg(JpegOptions{});
+        if (*taken) {
+            ASSERT_EQ(iv::editMetadata(bytes, {iv::MetadataOperation::CaptureTime, {taken, offset}, {}}), true);
+        }
+        ASSERT_TRUE(iv::writeFileSafely(QFileInfo(path).filesystemFilePath(), bytes, false));
+        QFile file(path);
+        ASSERT_TRUE(file.open(QIODevice::ReadWrite));
+        ASSERT_TRUE(file.setFileTime(modified, QFileDevice::FileModificationTime));
+    };
+    const auto at = [](int hour) { return QDateTime(QDate(2026, 7, 10), QTime(hour, 0)); };
+    write("a.jpg", "2026-07-10 11:00:00", "", at(23));
+    write("b.jpg", "2026-07-10 14:00:00", "+12:00", at(20));  // the earliest, were zones counted
+    write("c.jpg", "2026-07-10 10:00:00", "", at(22));
+    write("d.jpg", "", "", at(13));
+    f.context.refresh();
+    ASSERT_TRUE(waitUntil([&] { return f.context.fileCount() == 4; }));
+    f.context.clickFile(1);
+
+    const auto order = [](const BrowseContext& context) {
+        QString out;
+        const auto* model = context.files();
+        for (int row = 0; row < model->rowCount(); ++row) {
+            out += model->data(model->index(row, 0)).toString().front();
+        }
+        return out;
+    };
+    f.context.setSortKey(BrowseContext::SortByTaken);
+    EXPECT_TRUE(waitUntil([&] { return order(f.context) == QStringLiteral("cadb"); })) << order(f.context).toStdString();
+    EXPECT_EQ(f.context.currentName(), QStringLiteral("b.jpg"));
+    EXPECT_EQ(f.names(), QStringLiteral("b"));
+    f.context.setSortDescending(true);
+    EXPECT_TRUE(waitUntil([&] { return order(f.context) == QStringLiteral("bdac"); })) << order(f.context).toStdString();
+    f.context.setSortDescending(false);
+    write("e.jpg", "2026-07-10 10:30:00", "", at(21));
+    f.context.refresh();
+    EXPECT_TRUE(waitUntil([&] { return order(f.context) == QStringLiteral("ceadb"); })) << order(f.context).toStdString();
+
+    for (const bool known : {true, false}) {
+        if (!known) {
+            ASSERT_TRUE(iv::ThumbnailProvider::diskCache()->clear());
+        }
+        BrowseContext other;
+        other.setSortKey(BrowseContext::SortByTaken);
+        other.openPath(f.context.directory());
+        EXPECT_TRUE(waitUntil([&] { return order(other) == QStringLiteral("ceadb"); })) << known << order(other).toStdString();
+    }
+}
+
 TEST(Clipboard, FilesReachTheClipboardAndASingleOneAlsoAsAnImage) {
     FileOpsFixture f(2);
     iv::FileClipboard clipboard;

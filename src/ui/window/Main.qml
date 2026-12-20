@@ -676,6 +676,7 @@ ApplicationWindow {
                 title: "&Sort By"
                 Action { text: "&Name"; checkable: true; ActionGroup.group: sortGroup; checked: context.sortKey === BrowseContext.SortByName; onTriggered: window.sortBy(BrowseContext.SortByName) }
                 Action { text: "&Date Modified"; checkable: true; ActionGroup.group: sortGroup; checked: context.sortKey === BrowseContext.SortByDate; onTriggered: window.sortBy(BrowseContext.SortByDate) }
+                Action { text: "Date Ta&ken"; checkable: true; ActionGroup.group: sortGroup; checked: context.sortKey === BrowseContext.SortByTaken; onTriggered: window.sortBy(BrowseContext.SortByTaken) }
                 Action { text: "&Size"; checkable: true; ActionGroup.group: sortGroup; checked: context.sortKey === BrowseContext.SortBySize; onTriggered: window.sortBy(BrowseContext.SortBySize) }
                 Action { text: "&Type"; checkable: true; ActionGroup.group: sortGroup; checked: context.sortKey === BrowseContext.SortByType; onTriggered: window.sortBy(BrowseContext.SortByType) }
                 MenuSeparator {}
