@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -181,6 +182,48 @@ TEST_F(RawPreviews, OfAnArwAreDescribedByTheRaw) {
     EXPECT_EQ(info.exif.dateTaken, "2026-12-19 14:37:48");
     EXPECT_EQ(info.stored.previewOf, (Size{6000, 4000}));
     EXPECT_TRUE(isRed(**source));
+}
+
+// Fujifilm's own format, big-endian: a list of parts at byte 84, the JPEG with its EXIF, and tags
+// with the photo's height and width, as in a file of an X100V.
+Bytes raf(const Bytes& jpeg) {
+    Bytes bytes(148);
+    std::ranges::copy(std::string_view("FUJIFILMCCD-RAW "), bytes.begin());
+    const auto number = [&](std::size_t at, unsigned width, std::uint32_t value) {
+        for (unsigned i = 0; i < width; ++i) {
+            bytes[at + i] = static_cast<std::uint8_t>(value >> (8 * (width - 1 - i)));
+        }
+    };
+    bytes.insert(bytes.end(), jpeg.begin(), jpeg.end());
+    const std::size_t tags = bytes.size();
+    bytes.resize(tags + 4 + 2 * 8);
+    number(84, 4, 148);
+    number(88, 4, static_cast<std::uint32_t>(jpeg.size()));
+    number(92, 4, static_cast<std::uint32_t>(tags));
+    number(96, 4, 20);
+    number(tags, 4, 2);
+    const std::uint32_t values[2][4] = {{0x100, 4, 4182, 6384}, {0x111, 4, 4160, 6240}};
+    for (std::size_t i = 0; i < 2; ++i) {
+        for (std::size_t k = 0; k < 4; ++k) {
+            number(tags + 4 + 8 * i + 2 * k, 2, values[i][k]);
+        }
+    }
+    return bytes;
+}
+
+TEST_F(RawPreviews, OfARafAreFoundByItsListOfParts) {
+    const Bytes whole = raf(jpegOf(192, 128, kRed, 8));
+    const auto source = open("f.RAF", whole);
+    ASSERT_TRUE(source) << source.error();
+    const SubimageInfo& info = (*source)->subimages().front();
+    EXPECT_EQ(info.levels.front().size, (Size{192, 128}));
+    EXPECT_EQ(info.orientation, Orientation::Rotate270CW);
+    EXPECT_EQ(info.stored.container, "RAF");
+    EXPECT_EQ(info.stored.previewOf, (Size{6240, 4160}));
+    EXPECT_TRUE(isRed(**source));
+    for (std::size_t length = 0; length < whole.size(); length += 7) {
+        (void)open("cut.raf", Bytes(whole.begin(), whole.begin() + static_cast<std::ptrdiff_t>(length)));
+    }
 }
 
 // A DNG keeps the RAW itself as a lossless JPEG, the largest in the file and not a picture. Input: a

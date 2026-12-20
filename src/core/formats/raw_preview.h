@@ -22,8 +22,8 @@ struct RawPreview {
     Size fullSize;          // of the photo the camera would make from the RAW, as stored; or empty
 };
 
-// Whether the file is to be read by readRawPreview. RW2 tells itself by its header; others look like
-// any TIFF there, so for those the name decides.
+// Whether the file is to be read by readRawPreview. RW2 and RAF tell themselves by their header; others look
+// like any TIFF there, so for those the name decides.
 bool hasRawPreview(std::span<const std::uint8_t> header, const std::filesystem::path& path);
 
 // Finds the largest JPEG and reads only it and the tags, not the tens of megabytes of the RAW.

@@ -133,7 +133,7 @@ std::span<const std::string_view> supportedExtensions() {
     static const std::vector<std::string_view> kExtensions{
         "jpg", "jpeg", "jpe", "jfif", "tif", "tiff", "bmp", "dib",
         "pbm", "pgm", "ppm", "pnm", "pam", "pfm", "tga", "gif",
-        "png", "arw", "rw2",  // camera RAW: the preview in it
+        "png", "arw", "raf", "rw2",  // camera RAW: the preview in it
 #ifdef IV_HAVE_WEBP
         "webp",
 #endif

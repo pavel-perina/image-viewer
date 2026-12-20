@@ -105,7 +105,8 @@ check them with.
   upright photo.
 * **What was found:** Panasonic's smaller JPEG, 1920 pixels wide, has full EXIF, lens included. The G9 II
   adds one of full size without any, so it is described by the EXIF of the smaller. Sony's, 1616 × 1080,
-  has none and takes the RAW's own tags. Neither has black bars, so nothing is cropped.
+  has none and takes the RAW's own tags. Fujifilm's, 4416 × 2944, has its
+  own EXIF. None has black bars, so nothing is cropped.
 * The largest JPEG is told by its frame, not its length, and only a frame that can be shown counts: a DNG
   keeps the RAW data itself as a lossless JPEG.
 * EXIF comes from the RAW, so Date Taken and the details work as for a JPEG.
