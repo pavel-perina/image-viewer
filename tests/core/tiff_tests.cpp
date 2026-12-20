@@ -27,6 +27,8 @@
 #include "core/model/image_source.h"
 #include "core/background/thumbnail.h"
 #include "core/background/thumbnail_cache.h"
+#include "core/metadata/metadata_edit.h"
+#include "core/save/file_io.h"
 #include "test_jpeg.h"
 #include "test_tiff.h"
 
@@ -987,6 +989,60 @@ TEST(ThumbnailCache, MissesWhenAnythingItDependsOnDiffers) {
     EXPECT_FALSE(cache->find(cacheKey()));
 }
 
+// Why: sorting a folder by the time taken must not open every photo each time. Input: a time kept
+// for one file, and an empty one for a file without. The truth: both are found in the next run,
+// not for a file of another time or size, and they go with the file's time when that is set.
+TEST(ThumbnailCache, KeepsWhenPhotosWereTaken) {
+    TempDir dir;
+    {
+        const auto cache = ThumbnailCache::open(dir.file("c.db"), 1 << 20);
+        ASSERT_TRUE(cache);
+        EXPECT_FALSE(cache->captureTime("/a.jpg", 1000, 2000));
+        cache->storeCaptureTime("/a.jpg", 1000, 2000, "2026-07-10 10:00:30");
+        cache->storeCaptureTime("/b.jpg", 1000, 2000, "");
+    }
+    const auto cache = ThumbnailCache::open(dir.file("c.db"), 1 << 20);
+    ASSERT_TRUE(cache);
+    EXPECT_EQ(cache->captureTime("/a.jpg", 1000, 2000), "2026-07-10 10:00:30");
+    EXPECT_EQ(cache->captureTime("/b.jpg", 1000, 2000), "") << "known to have none";
+    EXPECT_FALSE(cache->captureTime("/a.jpg", 1001, 2000));
+    EXPECT_FALSE(cache->captureTime("/a.jpg", 1000, 2001));
+    cache->fileTimeChanged("/a.jpg", 2000, 1000, 5000);
+    EXPECT_FALSE(cache->captureTime("/a.jpg", 1000, 2000));
+    EXPECT_EQ(cache->captureTime("/a.jpg", 5000, 2000), "2026-07-10 10:00:30");
+}
+
+// Input: a JPEG and a TIFF whose EXIF holds a time, a JPEG without, and a file that is no picture.
+// The truth: what was written into them; and asked again after the bytes were spoiled behind the
+// cache's back, with the size and time as before, the same answer, so the file was not read.
+TEST(ThumbnailCache, ReadsWhenAPhotoWasTakenOnce) {
+    TempDir dir;
+    const auto cache = ThumbnailCache::open(dir.file("c.db"), 1 << 20);
+    ASSERT_TRUE(cache);
+    auto jpeg = test::encodeJpeg(test::JpegOptions{});
+    ASSERT_TRUE(writeFileSafely(dir.file("bare.jpg"), jpeg, false));
+    ASSERT_EQ(editMetadata(jpeg, {MetadataOperation::CaptureTime, {"2026-07-10 10:00:30", "+02:00"}, {}}), true);
+    ASSERT_TRUE(writeFileSafely(dir.file("photo.jpg"), jpeg, false));
+    writeTiff(dir.file("scan.tif"), {TiffImage{}});
+    auto tiff = readFile(dir.file("scan.tif"));
+    ASSERT_TRUE(tiff);
+    ASSERT_EQ(editMetadata(*tiff, {MetadataOperation::CaptureTime, {"2025-01-02 03:04:05", ""}, {}}), true);
+    ASSERT_TRUE(writeFileSafely(dir.file("scan.tif"), *tiff, true));
+    ASSERT_TRUE(writeFileSafely(dir.file("text.png"), std::vector<std::uint8_t>{'n', 'o'}, false));
+
+    const auto ask = [&](const char* name) { return cachedCaptureTime(cache.get(), dir.file(name), {}); };
+    EXPECT_EQ(ask("photo.jpg"), "2026-07-10 10:00:30");
+    EXPECT_EQ(ask("scan.tif"), "2025-01-02 03:04:05");
+    EXPECT_EQ(ask("bare.jpg"), "");
+    EXPECT_EQ(ask("text.png"), "");
+    EXPECT_EQ(cachedCaptureTime(nullptr, dir.file("photo.jpg"), {}), "2026-07-10 10:00:30") << "also without a cache";
+
+    const auto time = std::filesystem::last_write_time(dir.file("photo.jpg"));
+    ASSERT_TRUE(writeFileSafely(dir.file("photo.jpg"), std::vector<std::uint8_t>(jpeg.size()), true));
+    std::filesystem::last_write_time(dir.file("photo.jpg"), time);
+    EXPECT_EQ(ask("photo.jpg"), "2026-07-10 10:00:30") << "from the cache";
+}
+
 TEST(ThumbnailCache, ReplacesADamagedFile) {
     TempDir dir;
     {
@@ -1092,6 +1148,7 @@ TEST(ThumbnailCache, ClearingLeavesNothingOfThemInTheFile) {
     for (int i = 0; i < 40; ++i) {
         cache->store(cacheKey("/holiday/secret_" + std::to_string(i) + ".jpg"), noise);
     }
+    cache->storeCaptureTime("/holiday/secret_time.jpg", 1, 2, "2026-07-10 10:00:30");
     const ThumbnailCache::Usage before = cache->usage();
     EXPECT_EQ(before.count, 40u);
     EXPECT_GT(before.bytes, 40u * 1000);

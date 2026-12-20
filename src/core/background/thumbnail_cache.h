@@ -14,7 +14,7 @@
 namespace iv {
 
 // Thumbnails kept on disk between runs, so that a folder seen before appears without decoding
-// anything. Safe to use from several threads. A cache that cannot be used only costs time, so
+// anything, and beside them when each photo was taken, to sort by without opening it. Safe to use from several threads. A cache that cannot be used only costs time, so
 // nothing here reports errors: a thumbnail is simply not found, or not kept.
 class ThumbnailCache {
 public:
@@ -34,7 +34,13 @@ public:
 
     std::optional<ImageBuffer> find(const Key& key);
     void store(const Key& key, const ImageBuffer& thumbnail);  // expects Bgrx8
-    // The file's time was set and its content left alone, so its thumbnails still hold.
+
+    // When the photo was taken, by its camera's clock, "YYYY-MM-DD HH:MM:SS"; empty if its file
+    // does not say. Nothing if this was not kept for the file as it is now.
+    std::optional<std::string> captureTime(const std::string& path, std::int64_t modified, std::uint64_t size);
+    void storeCaptureTime(const std::string& path, std::int64_t modified, std::uint64_t size, const std::string& taken);
+
+    // The file's time was set and its content left alone, so what is kept for it still holds.
     void fileTimeChanged(const std::string& path, std::uint64_t size, std::int64_t from, std::int64_t to);
     void trim();
     // Changes the budget and trims if necessary. Safe from a worker like other cache calls.
@@ -63,5 +69,9 @@ std::int64_t thumbnailCacheTime(std::filesystem::file_time_type time);
 // makeThumbnail, going through the cache if there is one. Blocks, so call it from a worker.
 Result<ImageBuffer> makeCachedThumbnail(ThumbnailCache* cache, const std::filesystem::path& path, int maxEdge,
                                         std::stop_token stop, const ColorTarget& target = {});
+
+// When a photo was taken, as captureTime() gives it, read from the file if the cache, if there is
+// one, does not know. Empty also for a file that cannot be read; nothing if stopped. Blocks.
+std::optional<std::string> cachedCaptureTime(ThumbnailCache* cache, const std::filesystem::path& path, std::stop_token stop);
 
 }  // namespace iv

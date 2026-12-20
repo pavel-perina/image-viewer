@@ -20,14 +20,17 @@
 #include <jpeglib.h>
 #include <sqlite3.h>
 
+#include "core/background/disk_gate.h"
 #include "core/background/thumbnail.h"
 #include "core/edit/image_ops.h"
+#include "core/metadata/metadata_edit.h"
 
 namespace iv {
 
 namespace {
 
 // Raise when the schema changes; the old file is then replaced.
+constexpr int kMaxCaptureTimes = 200'000;
 constexpr int kSchemaVersion = 1;
 // Raise when thumbnails would come out differently, so that old ones are made again.
 constexpr int kFilterVersion = 4;  // 2: TIFFs with alpha, 3: alpha is kept, 4: float colours with a profile
@@ -340,6 +343,9 @@ Opened openDatabase(const std::filesystem::path& file) {
         "  last_used INTEGER NOT NULL, bytes BLOB NOT NULL,"
         "  PRIMARY KEY(path, edge, color));"
         "CREATE INDEX IF NOT EXISTS by_use ON thumbnails(last_used);"
+        // Added later without a new version, as older programs leave it alone.
+        "CREATE TABLE IF NOT EXISTS capture_times("
+        "  path TEXT PRIMARY KEY, modified INTEGER NOT NULL, size INTEGER NOT NULL, taken TEXT NOT NULL);"
         "PRAGMA user_version=") + std::to_string(kSchemaVersion) + ";";
     if (const int result = sqlite3_exec(db.get(), setup.c_str(), nullptr, nullptr, nullptr); result != SQLITE_OK) {
         return {.replaceable = isDamage(result)};
@@ -368,11 +374,17 @@ struct ThumbnailCache::Impl {
     Statement select{nullptr, closeStatement};
     Statement touch{nullptr, closeStatement};
     Statement insert{nullptr, closeStatement};
+    Statement selectTime{nullptr, closeStatement};
+    Statement insertTime{nullptr, closeStatement};
     std::uint64_t maxBytes = 0;
     int storesSinceTrim = 0;
     std::mutex mutex;  // one connection, used by one thread at a time
 
     void trimLocked() const {
+        // About 100 bytes each. A replaced row gets a new number, so the lowest are the oldest.
+        const std::string oldTimes = "DELETE FROM capture_times WHERE rowid <= (SELECT MAX(rowid) FROM capture_times) - " +
+                                     std::to_string(kMaxCaptureTimes);
+        sqlite3_exec(db.get(), oldTimes.c_str(), nullptr, nullptr, nullptr);
         std::uint64_t total = 0;
         {
             const Statement query = prepare(db.get(), "SELECT TOTAL(LENGTH(bytes)) FROM thumbnails");
@@ -429,7 +441,9 @@ std::unique_ptr<ThumbnailCache> ThumbnailCache::open(const std::filesystem::path
     impl->touch = prepare(impl->db.get(), "UPDATE thumbnails SET last_used = ? WHERE rowid = ?");
     impl->insert = prepare(impl->db.get(),
                            "INSERT OR REPLACE INTO thumbnails(path, edge, color, filter, modified, size, last_used, bytes) VALUES(?, ?, ?, ?, ?, ?, ?, ?)");
-    if (!impl->select || !impl->touch || !impl->insert) {
+    impl->selectTime = prepare(impl->db.get(), "SELECT taken FROM capture_times WHERE path = ? AND modified = ? AND size = ?");
+    impl->insertTime = prepare(impl->db.get(), "INSERT OR REPLACE INTO capture_times(path, modified, size, taken) VALUES(?, ?, ?, ?)");
+    if (!impl->select || !impl->touch || !impl->insert || !impl->selectTime || !impl->insertTime) {
         return nullptr;
     }
     impl->trimLocked();
@@ -494,17 +508,46 @@ void ThumbnailCache::store(const Key& key, const ImageBuffer& thumbnail) {
     }
 }
 
+std::optional<std::string> ThumbnailCache::captureTime(const std::string& path, std::int64_t modified, std::uint64_t size) {
+    const std::scoped_lock lock(m_impl->mutex);
+    sqlite3_stmt* select = m_impl->selectTime.get();
+    sqlite3_bind_text(select, 1, path.c_str(), static_cast<int>(path.size()), SQLITE_STATIC);
+    sqlite3_bind_int64(select, 2, modified);
+    sqlite3_bind_int64(select, 3, static_cast<std::int64_t>(size));
+    std::optional<std::string> taken;
+    if (sqlite3_step(select) == SQLITE_ROW) {
+        const auto* text = reinterpret_cast<const char*>(sqlite3_column_text(select, 0));
+        taken.emplace(text ? text : "");
+    }
+    sqlite3_reset(select);
+    return taken;
+}
+
+void ThumbnailCache::storeCaptureTime(const std::string& path, std::int64_t modified, std::uint64_t size, const std::string& taken) {
+    const std::scoped_lock lock(m_impl->mutex);
+    sqlite3_stmt* insert = m_impl->insertTime.get();
+    sqlite3_bind_text(insert, 1, path.c_str(), static_cast<int>(path.size()), SQLITE_STATIC);
+    sqlite3_bind_int64(insert, 2, modified);
+    sqlite3_bind_int64(insert, 3, static_cast<std::int64_t>(size));
+    sqlite3_bind_text(insert, 4, taken.c_str(), static_cast<int>(taken.size()), SQLITE_STATIC);
+    sqlite3_step(insert);
+    sqlite3_reset(insert);
+}
+
 void ThumbnailCache::fileTimeChanged(const std::string& path, std::uint64_t size, std::int64_t from, std::int64_t to) {
     const std::scoped_lock lock(m_impl->mutex);
-    const Statement update = prepare(m_impl->db.get(), "UPDATE thumbnails SET modified = ? WHERE path = ? AND modified = ? AND size = ?");
-    if (!update) {
-        return;
+    for (const char* table : {"thumbnails", "capture_times"}) {
+        const std::string sql = std::string("UPDATE ") + table + " SET modified = ? WHERE path = ? AND modified = ? AND size = ?";
+        const Statement update = prepare(m_impl->db.get(), sql.c_str());
+        if (!update) {
+            continue;
+        }
+        sqlite3_bind_int64(update.get(), 1, to);
+        sqlite3_bind_text(update.get(), 2, path.c_str(), static_cast<int>(path.size()), SQLITE_STATIC);
+        sqlite3_bind_int64(update.get(), 3, from);
+        sqlite3_bind_int64(update.get(), 4, static_cast<std::int64_t>(size));
+        sqlite3_step(update.get());
     }
-    sqlite3_bind_int64(update.get(), 1, to);
-    sqlite3_bind_text(update.get(), 2, path.c_str(), static_cast<int>(path.size()), SQLITE_STATIC);
-    sqlite3_bind_int64(update.get(), 3, from);
-    sqlite3_bind_int64(update.get(), 4, static_cast<std::int64_t>(size));
-    sqlite3_step(update.get());
 }
 
 void ThumbnailCache::trim() {
@@ -535,7 +578,7 @@ bool ThumbnailCache::clear() {
     // Overwrites what it frees, in case another copy of the program keeps the rewrite below from
     // happening now.
     sqlite3_exec(db, "PRAGMA secure_delete=ON", nullptr, nullptr, nullptr);
-    const bool deleted = sqlite3_exec(db, "DELETE FROM thumbnails", nullptr, nullptr, nullptr) == SQLITE_OK;
+    const bool deleted = sqlite3_exec(db, "DELETE FROM thumbnails; DELETE FROM capture_times", nullptr, nullptr, nullptr) == SQLITE_OK;
     sqlite3_exec(db, "PRAGMA secure_delete=OFF", nullptr, nullptr, nullptr);
     if (deleted) {
         sqlite3_exec(db, "VACUUM", nullptr, nullptr, nullptr);
@@ -576,6 +619,52 @@ Result<ImageBuffer> makeCachedThumbnail(ThumbnailCache* cache, const std::filesy
         cache->store(*key, *thumbnail);
     }
     return thumbnail;
+}
+
+std::optional<std::string> cachedCaptureTime(ThumbnailCache* cache, const std::filesystem::path& path, std::stop_token stop) {
+    std::error_code timeError;
+    std::error_code sizeError;
+    const auto modified = thumbnailCacheTime(std::filesystem::last_write_time(path, timeError));
+    const auto size = std::filesystem::file_size(path, sizeError);
+    if (timeError || sizeError) {
+        return "";
+    }
+    const std::string key = thumbnailCachePath(path);
+    if (cache) {
+        if (auto known = cache->captureTime(key, modified, size)) {
+            return known;
+        }
+    }
+    std::string taken;
+    try {
+        Result<std::optional<std::vector<std::uint8_t>>> head = std::unexpected("not read");
+        {
+            const auto pass = DiskGate::global().enter(path, ReadPriority::Background, stop);
+            if (!pass) {
+                return std::nullopt;
+            }
+            head = readJpegHead(path);
+        }
+        if (!head) {
+            return "";  // perhaps readable later, so not kept
+        }
+        if (*head) {
+            if (const auto capture = readCaptureTime(**head)) {
+                taken = capture->dateTime;
+            }
+        } else if (const auto source = openImageSource(path, ReadPriority::Background, stop)) {
+            taken = (*source)->subimages()[0].exif.dateTaken;
+        }
+    } catch (const std::bad_alloc&) {
+        return "";
+    }
+    if (stop.stop_requested()) {
+        return std::nullopt;
+    }
+    if (cache) {
+        cache->storeCaptureTime(key, modified, size, taken);
+    }
+    return taken;
 }
 
 }  // namespace iv

@@ -256,22 +256,11 @@ bool sameFileVersion(const fs::path& path, const MetadataRow& row) {
 // The start of a JPEG, up to its image data, where its EXIF is; other formats whole, as
 // theirs may come anywhere.
 Result<Bytes> readMetadataHead(const fs::path& path) {
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly)) {
-        return std::unexpected(file.errorString().toStdString());
+    auto head = readJpegHead(path);
+    if (!head) {
+        return std::unexpected(head.error());
     }
-    Bytes head;
-    for (qint64 want = 64 * 1024;; want *= 2) {
-        const auto chunk = file.read(want - static_cast<qint64>(head.size()));
-        head.insert(head.end(), chunk.begin(), chunk.end());
-        const auto length = jpegMetadataLength(head);
-        if (!length) {
-            return readFile(path);
-        }
-        if (*length > 0 || file.atEnd() || chunk.isEmpty()) {
-            return head;
-        }
-    }
+    return *head ? Result<Bytes>(std::move(**head)) : readFile(path);
 }
 
 QList<MetadataRow> readMetadata(const QStringList& paths, int page, MetadataCommand command,

@@ -50,7 +50,7 @@ reuse" in `doc/design/decisions.md`.
 * **`save`:** `image_writer` (every format), `save_image`, `jpeg_transform` (lossless JPEG),
   `jxl_transcode`, `file_io`.
 * **`background`:** `work_queue` (priorities, cancelling), `disk_gate`, `thumbnail`,
-  `thumbnail_cache` (SQLite).
+  `thumbnail_cache` (SQLite; also when each photo was taken).
 * **`util`:** small helpers the kit may use. `fuzzy_match` (finding names by a few typed
   letters, fzf style, with its marks `'exact ^start end$ !not`), `font_families` (one entry
   per typeface, without its styles), `palette` (the interface's colours, worked out from a

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <fstream>
 #include <limits>
 #include <map>
 
@@ -622,6 +623,27 @@ Result<CaptureTime> readCaptureTime(View image, int page) {
 
 Result<bool> readLocated(View image, int page) {
     return readExif(image, page, [](const ExifDirectories& exif, int at) -> Result<bool> { return exif.located(at); });
+}
+
+Result<std::optional<Bytes>> readJpegHead(const std::filesystem::path& path) {
+    std::ifstream file(path, std::ios::binary);
+    if (!file) {
+        return std::unexpected("cannot open " + path.filename().string());
+    }
+    Bytes head;
+    for (std::size_t want = 64 * 1024;; want *= 2) {
+        const std::size_t had = head.size();
+        head.resize(want);
+        file.read(reinterpret_cast<char*>(head.data() + had), static_cast<std::streamsize>(want - had));
+        head.resize(had + static_cast<std::size_t>(file.gcount()));
+        const auto length = jpegMetadataLength(head);
+        if (!length) {
+            return std::nullopt;
+        }
+        if (*length > 0 || head.size() < want) {
+            return head;
+        }
+    }
 }
 
 Result<bool> editMetadata(Bytes& bytes, const MetadataEdit& edit, int page) {
