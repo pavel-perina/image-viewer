@@ -254,6 +254,56 @@ TEST(Exif, ReadsTheLensFromAPanasonicMakerNote) {
     }
 }
 
+// Why: the look of a Panasonic's JPEG is in its maker note alone, in one tag up to about 2011 and in
+// another since. Input: made-up notes with the numbers of files from a GF1, a G5 and a G9 II, a filter
+// beside a colour and a black and white look, and an unknown number. Truth: the camera's names, none for
+// the standard look, and no name rather than a wrong one.
+TEST(Exif, ReadsThePhotoStyleOfAPanasonic) {
+    const auto style = [](test::PanasonicLook look) { return parseExif(test::panasonicExifBlock("LUMIX", look)).photoStyle; };
+    EXPECT_EQ(style({.filmMode = 6}), "Dynamic B&W");
+    EXPECT_EQ(style({.filmMode = 2}), "Dynamic");
+    EXPECT_EQ(style({.filmMode = 1}), "");
+    EXPECT_EQ(style({.photoStyle = 1}), "");
+    EXPECT_EQ(style({.photoStyle = 15}), "L. Monochrome D");
+    EXPECT_EQ(style({.photoStyle = 15, .filter = 3}), "L. Monochrome D, red filter");
+    EXPECT_EQ(style({.photoStyle = 3, .filter = 3}), "Natural");
+    EXPECT_EQ(style({.photoStyle = 15, .filter = 99}), "L. Monochrome D");
+    EXPECT_EQ(style({.photoStyle = 99}), "");
+    EXPECT_EQ(style({.filmMode = 99}), "");
+    EXPECT_EQ(style({}), "");
+    SubimageInfo info;
+    info.exif = parseExif(test::panasonicExifBlock("LUMIX", {.photoStyle = 11}));
+    EXPECT_EQ(valueOf(describeImage(info), "Photo style"), "L. Monochrome");
+}
+
+// Why: a Fujifilm camera tells the look of its JPEG in its maker note alone, the black and white ones in
+// another tag than the rest. Input: made-up notes in blocks of both byte orders, with numbers seen in
+// files of an X-T5 and an X-T30 III; a saturation that is no look; a number unknown; and a note damaged
+// and cut short. Truth: the camera's own names, no name rather than a wrong one, and no crash.
+TEST(Exif, ReadsTheFilmSimulationOfAFujifilm) {
+    for (const bool little : {true, false}) {
+        EXPECT_EQ(parseExif(test::fujiExifBlock(little, -1, 0x501)).filmSimulation, "Acros, red filter");
+        EXPECT_EQ(parseExif(test::fujiExifBlock(little, 0xA00, 0)).filmSimulation, "Nostalgic Neg.");
+        EXPECT_EQ(parseExif(test::fujiExifBlock(little, 0, 0x180)).filmSimulation, "") << "the standard one";
+        EXPECT_EQ(parseExif(test::fujiExifBlock(little, 0xFFF, 0)).filmSimulation, "");
+        EXPECT_EQ(parseExif(test::fujiExifBlock(little, -1, 0)).filmSimulation, "");
+    }
+    EXPECT_EQ(parseExif(test::exampleExifBlock(true)).filmSimulation, "");
+    SubimageInfo info;
+    info.exif = parseExif(test::fujiExifBlock(true, 0x600, 0));
+    EXPECT_EQ(valueOf(describeImage(info), "Film simulation"), "Classic Chrome");
+
+    const std::vector<std::uint8_t> block = test::fujiExifBlock(true, 0x600, 0);
+    for (std::size_t i = 0; i < block.size(); ++i) {
+        for (const std::uint8_t value : {std::uint8_t{0x00}, std::uint8_t{0xFF}, std::uint8_t{0x7F}}) {
+            std::vector<std::uint8_t> copy = block;
+            copy[i] = value;
+            (void)parseExif(copy);
+        }
+        (void)parseExif(std::span(block).first(i));
+    }
+}
+
 TEST(Exif, RemovesTheLocationLeavingTheRest) {
     for (const bool little : {true, false}) {
         std::vector<std::uint8_t> block = test::exampleExifBlock(little);

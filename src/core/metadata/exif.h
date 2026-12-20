@@ -19,6 +19,8 @@ struct ExifData {
     std::string make;
     std::string model;
     std::string lens;
+    std::string filmSimulation;  // the look a Fujifilm camera gave its JPEG, unless the standard one
+    std::string photoStyle;      // the same of a Panasonic
     std::string software;
     std::string dateTaken;  // "YYYY-MM-DD HH:MM:SS", empty if unknown
     std::string captureOffset;  // EXIF OffsetTimeOriginal, only with DateTimeOriginal

@@ -166,29 +166,125 @@ private:
     bool m_littleEndian;
 };
 
-// The lens as Panasonic cameras name it, from the G5 of 2012 to the G9 II: in their maker note
-// alone, not in LensModel. The note is a directory after a signature, with offsets from the start
-// of the TIFF structure, so a program that moved the note without mending them leaves them pointing
-// at other data: what is not plain text is not taken for a name.
-std::string panasonicLens(const TiffReader& reader, std::size_t makerNoteEntry) {
+// The name of the look of a Panasonic, or nothing for the standard one, which is not worth a line, and
+// for a number not known here. Cameras up to about
+// 2011 have a film mode, the later ones a photo style and leave the film mode at zero or out.
+std::string photoStyleName(std::uint32_t style, std::uint32_t filmMode, std::uint32_t filter) {
+    const char* name = "";
+    bool gray = false;
+    switch (style) {
+    case 2:  name = "Vivid"; break;
+    case 3:  name = "Natural"; break;
+    case 4:  name = "Monochrome"; gray = true; break;
+    case 5:  name = "Scenery"; break;
+    case 6:  name = "Portrait"; break;
+    case 8:  name = "Cinelike D"; break;
+    case 9:  name = "Cinelike V"; break;
+    case 11: name = "L. Monochrome"; gray = true; break;
+    case 12: name = "Like709"; break;
+    case 15: name = "L. Monochrome D"; gray = true; break;
+    case 17: name = "V-Log"; break;
+    case 18: name = "Cinelike D2"; break;
+    default: break;
+    }
+    if (gray) {
+        static constexpr std::array kFilters{"", ", yellow filter", ", orange filter", ", red filter", ", green filter"};
+        return std::string(name) + (filter < kFilters.size() ? kFilters[filter] : "");
+    }
+    if (style != 0) {
+        return name;
+    }
+    static constexpr std::array kFilmModes{"", "", "Dynamic", "Nature", "Smooth", "Standard B&W", "Dynamic B&W", "Smooth B&W"};
+    return filmMode < kFilmModes.size() ? kFilmModes[filmMode] : filmMode == 10 ? "Nostalgic" : filmMode == 11 ? "Vibrant" : "";
+}
+
+// What Panasonic cameras tell in their maker note alone: the lens, from the G5 of 2012 to the G9 II,
+// and the look. The note is a directory after a signature, with offsets from the start of the TIFF
+// structure, so a program that moved the note without mending them leaves them pointing at other
+// data: what is not plain text is not taken for a name.
+void readPanasonicNote(const TiffReader& reader, std::size_t makerNoteEntry, ExifData& exif) {
     static constexpr std::string_view kSignature{"Panasonic\0\0\0", 12};
-    static constexpr std::uint32_t kLensType = 0x0051;
     const auto note = reader.value(makerNoteEntry);
     if (note.size() < kSignature.size() || !std::equal(kSignature.begin(), kSignature.end(), note.begin())) {
-        return {};
+        return;
     }
-    std::string lens;
+    std::uint32_t style = 0;
+    std::uint32_t filmMode = 0;
+    std::uint32_t filter = 0;
     reader.forEachEntry(reader.read32(makerNoteEntry + 8) + kSignature.size(), [&](std::size_t entry) {
-        if (reader.read16(entry) != kLensType || reader.read16(entry + 2) != Ascii) {
-            return;
-        }
-        const auto bytes = reader.value(entry);
-        const auto end = std::ranges::find(bytes, std::uint8_t{0});
-        if (std::all_of(bytes.begin(), end, [](std::uint8_t c) { return c >= 0x20 && c < 0x7F; })) {
-            lens = reader.text(entry);
+        switch (reader.read16(entry)) {
+        case 0x0042: filmMode = reader.integer(entry).value_or(0); break;
+        case 0x0089: style = reader.integer(entry).value_or(0); break;
+        case 0x00AC: filter = reader.integer(entry).value_or(0); break;
+        case 0x0051:
+            if (const auto bytes = reader.value(entry); exif.lens.empty() && reader.read16(entry + 2) == Ascii &&
+                std::all_of(bytes.begin(), std::ranges::find(bytes, std::uint8_t{0}), [](std::uint8_t c) { return c >= 0x20 && c < 0x7F; })) {
+                exif.lens = reader.text(entry);
+            }
+            break;
+        default: break;
         }
     });
-    return lens;
+    exif.photoStyle = photoStyleName(style, filmMode, filter);
+}
+
+// The name of the look of a Fujifilm camera, or nothing for the standard one, Provia, and for a number
+// not known here. Black and
+// white looks are told by the tag for saturation, and the other tag is then missing.
+const char* filmSimulationName(std::optional<std::uint32_t> mode, std::optional<std::uint32_t> saturation) {
+    switch (saturation.value_or(0)) {
+    case 0x300: return "Monochrome";
+    case 0x301: return "Monochrome, red filter";
+    case 0x302: return "Monochrome, yellow filter";
+    case 0x303: return "Monochrome, green filter";
+    case 0x310: return "Sepia";
+    case 0x500: return "Acros";
+    case 0x501: return "Acros, red filter";
+    case 0x502: return "Acros, yellow filter";
+    case 0x503: return "Acros, green filter";
+    default:    break;
+    }
+    if (!mode) {
+        return "";
+    }
+    switch (*mode) {
+    case 0x100: return "Portrait";
+    case 0x110: return "Portrait, more saturated";
+    case 0x120: return "Astia (soft)";
+    case 0x130: return "Portrait, sharper";
+    case 0x200:
+    case 0x400: return "Velvia (vivid)";
+    case 0x300: return "Portrait Ex";
+    case 0x500: return "Pro Neg. Std";
+    case 0x501: return "Pro Neg. Hi";
+    case 0x600: return "Classic Chrome";
+    case 0x700: return "Eterna (cinema)";
+    case 0x800: return "Classic Neg.";
+    case 0x900: return "Eterna Bleach Bypass";
+    case 0xA00: return "Nostalgic Neg.";
+    case 0xB00: return "Reala Ace";
+    default:    return "";
+    }
+}
+
+// Fujifilm's maker note is little-endian whatever the file is, and its offsets count from its own
+// start, so it survives being moved.
+std::string fujiFilmSimulation(std::span<const std::uint8_t> note) {
+    static constexpr std::string_view kSignature{"FUJIFILM"};
+    if (note.size() < kSignature.size() + 4 || !std::equal(kSignature.begin(), kSignature.end(), note.begin())) {
+        return {};
+    }
+    const TiffReader reader(note, true);
+    std::optional<std::uint32_t> mode;
+    std::optional<std::uint32_t> saturation;
+    reader.forEachEntry(reader.read32(kSignature.size()), [&](std::size_t entry) {
+        switch (reader.read16(entry)) {
+        case 0x1003: saturation = reader.integer(entry); break;
+        case 0x1401: mode = reader.integer(entry); break;
+        default:     break;
+        }
+    });
+    return filmSimulationName(mode, saturation);
 }
 
 // Reads the position, leaving it out unless latitude and longitude are both whole and in range.
@@ -390,8 +486,9 @@ ExifData parseExif(std::span<const std::uint8_t> app1) {
     } else if (validCaptureOffset(offsetOriginal)) {
         exif.captureOffset = std::move(offsetOriginal);
     }
-    if (exif.lens.empty() && makerNote != 0) {
-        exif.lens = panasonicLens(reader, makerNote);
+    if (makerNote != 0) {
+        exif.filmSimulation = fujiFilmSimulation(reader.value(makerNote));
+        readPanasonicNote(reader, makerNote, exif);
     }
     if (exif.lens.empty()) {
         exif.lens = lensMake;

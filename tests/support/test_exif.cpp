@@ -154,7 +154,7 @@ std::vector<std::uint8_t> exampleExifBlock(bool littleEndian) {
     return block;
 }
 
-std::vector<std::uint8_t> panasonicExifBlock(std::string_view lens) {
+std::vector<std::uint8_t> panasonicExifBlock(std::string_view lens, PanasonicLook look) {
     const Writer w(true);
     const auto make = Writer::text("Panasonic");
     const auto name = Writer::text(lens);
@@ -169,8 +169,37 @@ std::vector<std::uint8_t> panasonicExifBlock(std::string_view lens) {
     const std::size_t noteAt = note.size();
     const std::string_view signature{"Panasonic\0\0\0", 12};
     note.insert(note.end(), signature.begin(), signature.end());
-    w.directory(note, {{0x0051, 2, static_cast<std::uint32_t>(name.size()), name}});
+    w.directory(note, {{0x0042, 3, 1, w.u16(look.filmMode)},
+                       {0x0051, 2, static_cast<std::uint32_t>(name.size()), name},
+                       {0x0089, 3, 1, w.u16(look.photoStyle)},
+                       {0x00AC, 3, 1, w.u16(look.filter)}});
     note.erase(note.begin(), note.begin() + static_cast<std::ptrdiff_t>(noteAt));
+    w.directory(tiff, {{0x927C, 7, static_cast<std::uint32_t>(note.size()), note}});
+    std::vector<std::uint8_t> block{'E', 'x', 'i', 'f', 0, 0};
+    block.insert(block.end(), tiff.begin(), tiff.end());
+    return block;
+}
+
+std::vector<std::uint8_t> fujiExifBlock(bool littleEndian, int filmMode, int saturation) {
+    // The note is little-endian in either block.
+    const auto low = [](int value) { return static_cast<std::uint8_t>(value & 0xFF); };
+    const auto high = [](int value) { return static_cast<std::uint8_t>(value >> 8); };
+    const auto count = static_cast<std::uint8_t>((filmMode >= 0) + (saturation >= 0));
+    std::vector<std::uint8_t> note{'F', 'U', 'J', 'I', 'F', 'I', 'L', 'M', 12, 0, 0, 0, count, 0};
+    const auto add = [&](int tag, int value) {
+        if (value >= 0) {
+            note.insert(note.end(), {low(tag), high(tag), 3, 0, 1, 0, 0, 0, low(value), high(value), 0, 0});
+        }
+    };
+    add(0x1003, saturation);
+    add(0x1401, filmMode);
+    note.insert(note.end(), 4, 0);
+
+    const Writer w(littleEndian);
+    std::vector<std::uint8_t> tiff = littleEndian ? std::vector<std::uint8_t>{'I', 'I', 42, 0, 8, 0, 0, 0}
+                                                  : std::vector<std::uint8_t>{'M', 'M', 0, 42, 0, 0, 0, 8};
+    const std::size_t exifAt = tiff.size() + 2 + 12 + 4;
+    w.directory(tiff, {{0x8769, 4, 1, w.u32(static_cast<std::uint32_t>(exifAt))}});
     w.directory(tiff, {{0x927C, 7, static_cast<std::uint32_t>(note.size()), note}});
     std::vector<std::uint8_t> block{'E', 'x', 'i', 'f', 0, 0};
     block.insert(block.end(), tiff.begin(), tiff.end());

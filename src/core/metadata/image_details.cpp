@@ -212,6 +212,8 @@ std::vector<DetailRow> describeImage(const SubimageInfo& subimage) {
         balance = whiteBalanceText(*exif.whiteBalance);
     }
     add(camera, "White balance", balance);
+    add(camera, "Film simulation", exif.filmSimulation);
+    add(camera, "Photo style", exif.photoStyle);
     if (exif.latitude && exif.longitude) {
         const char* const location = "Location";
         add(location, "Coordinates", coordinatesText(*exif.latitude, *exif.longitude),
