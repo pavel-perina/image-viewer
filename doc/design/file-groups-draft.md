@@ -107,6 +107,9 @@ check them with.
   adds one of full size without any, so it is described by the EXIF of the smaller. Sony's, 1616 × 1080,
   has none and takes the RAW's own tags. Fujifilm's, 4416 × 2944, has its
   own EXIF. None has black bars, so nothing is cropped.
+* Directories may be anywhere: a Ricoh DNG has them after the picture data, 31 MB into the file. Only they
+  and the values they point to are read, and put together into a block of EXIF.
+* The size of the photo is the one inside the sensor's borders, or DNG's crop, where the file tells it.
 * The largest JPEG is told by its frame, not its length, and only a frame that can be shown counts: a DNG
   keeps the RAW data itself as a lossless JPEG.
 * EXIF comes from the RAW, so Date Taken and the details work as for a JPEG.

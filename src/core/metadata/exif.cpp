@@ -305,6 +305,7 @@ ExifData parseExif(std::span<const std::uint8_t> app1) {
         case OrientationTag:
             if (const auto value = reader.integer(entry); value && *value >= 1 && *value <= 8) {
                 exif.orientation = static_cast<Orientation>(*value);
+                exif.hasOrientation = true;
             }
             break;
         default: break;

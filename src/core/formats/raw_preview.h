@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -18,6 +19,8 @@ struct RawPreview {
     // A TIFF structure, for a JPEG without EXIF of its own: from a smaller one in the same file, or
     // the RAW's own tags. Empty when the JPEG has it, or nothing does.
     std::vector<std::uint8_t> exif;
+    // What the RAW says, for when the EXIF used says nothing of it.
+    std::optional<Orientation> orientation;
     std::string container;  // "RW2"
     Size fullSize;          // of the photo the camera would make from the RAW, as stored; or empty
 };

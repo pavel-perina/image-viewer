@@ -226,6 +226,41 @@ TEST_F(RawPreviews, OfARafAreFoundByItsListOfParts) {
     }
 }
 
+// Why: a DNG of a Ricoh GR IV lay on its side. Its directories are at the end, after the picture data,
+// and were looked for at the start only. Truth: orientation, date and the cropped size, with the
+// directories 2 MB into the file.
+TEST_F(RawPreviews, AreDescribedByTagsAnywhereInTheFile) {
+    RawFile file(42);
+    const Bytes jpeg = jpegOf(96, 64, kRed);
+    const std::uint32_t jpegAt = file.append(jpeg);
+    file.append(Bytes(2u << 20));
+    const Bytes date{'2', '0', '2', '5', ':', '0', '8', ':', '2', '6', ' ', '1', '7', ':', '2', '5', ':', '1', '9', 0};
+    Bytes crop;
+    put(crop, 0, 4, 6192);
+    put(crop, 4, 4, 4128);
+    const std::uint32_t exif = file.appendDirectory({{0x9003, 2, 20, file.append(date)}});
+    const std::uint32_t raw = file.appendDirectory({{0x100, kLong, 1, 6304}, {0x101, kLong, 1, 4224}, {0xC620, kLong, 2, file.append(crop)}});
+    const std::uint32_t first = file.appendDirectory({{0x111, kLong, 1, jpegAt}, {0x112, kShort, 1, 8},
+        {0x117, kLong, 1, static_cast<std::uint32_t>(jpeg.size())}, {0x14A, kLong, 1, raw}, {0x8769, kLong, 1, exif}});
+    put(file.bytes, 4, 4, first);
+    const auto source = open("r.dng", file.bytes);
+    ASSERT_TRUE(source) << source.error();
+    const SubimageInfo& info = (*source)->subimages().front();
+    EXPECT_EQ(info.orientation, Orientation::Rotate270CW);
+    EXPECT_EQ(info.exif.dateTaken, "2025-08-26 17:25:19");
+    EXPECT_EQ(info.stored.previewOf, (Size{6192, 4128}));
+}
+
+// Why: EXIF in the JPEG that says nothing of the orientation is not the same as EXIF saying it is
+// upright; then the RAW's own counts.
+TEST_F(RawPreviews, TurnByTheRawWhenTheJpegDoesNotSay) {
+    const Bytes jpeg = encodeJpeg({.width = 96, .height = 64, .exif = test::panasonicExifBlock("LUMIX")});
+    const auto source = open("p.rw2", rw2(jpeg, {}, 8));
+    ASSERT_TRUE(source) << source.error();
+    EXPECT_EQ((*source)->subimages().front().exif.lens, "LUMIX");
+    EXPECT_EQ((*source)->subimages().front().orientation, Orientation::Rotate270CW);
+}
+
 // A DNG keeps the RAW itself as a lossless JPEG, the largest in the file and not a picture. Input: a
 // frame of that kind (SOF3) beside a small preview.
 TEST_F(RawPreviews, AreNotTheRawDataItself) {

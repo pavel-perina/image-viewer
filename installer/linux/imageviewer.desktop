@@ -14,4 +14,4 @@ Categories=Graphics;Viewer;RasterGraphics;2DGraphics;Photography;
 # What it opens: JPEG, PNG, TIFF, WebP, AVIF and JPEG XL, which it also saves; BMP, GIF (its first
 # frame), TGA and the Netpbm family (PBM, PGM, PPM, PNM, PFM), which it reads only. PAM files open
 # too, but the shared MIME database has no type for them.
-MimeType=image/jpeg;image/png;image/tiff;image/webp;image/avif;image/jxl;image/bmp;image/gif;image/x-tga;image/x-portable-anymap;image/x-portable-bitmap;image/x-portable-graymap;image/x-portable-pixmap;image/x-pfm;image/x-panasonic-rw2;image/x-sony-arw;image/x-fuji-raf;
+MimeType=image/jpeg;image/png;image/tiff;image/webp;image/avif;image/jxl;image/bmp;image/gif;image/x-tga;image/x-portable-anymap;image/x-portable-bitmap;image/x-portable-graymap;image/x-portable-pixmap;image/x-pfm;image/x-panasonic-rw2;image/x-sony-arw;image/x-fuji-raf;image/x-adobe-dng;image/x-nikon-nef;image/x-hasselblad-3fr;
