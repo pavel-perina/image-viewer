@@ -35,6 +35,7 @@ add_executable(iv_core_tests
     core/shape_tests.cpp
     core/layer_tests.cpp
     core/coverage_tests.cpp
+    core/file_groups_tests.cpp
     core/fuzzy_match_tests.cpp
     core/palette_tests.cpp
     core/font_families_tests.cpp

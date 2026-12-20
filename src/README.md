@@ -55,7 +55,8 @@ reuse" in `doc/design/decisions.md`.
   letters, fzf style, with its marks `'exact ^start end$ !not`), `font_families` (one entry
   per typeface, without its styles), `palette` (the interface's colours, worked out from a
   hue), `color_choice` (what a colour chooser needs: a colour in Oklab's polar
-  form, and what each slider passes through).
+  form, and what each slider passes through), `file_groups` (which files are one photo: a RAW, its
+  JPEG and their sidecars, by name).
 
 ## kit
 

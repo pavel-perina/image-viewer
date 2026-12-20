@@ -43,7 +43,8 @@ Only files of one folder, compared without regard to case.
   RAW. The more exact rule wins.
 * Pictures pair only as RAW with JPEG. `trip.png` and `trip.tif` may be different pictures, and
   `photo_edit.jpg` is one of its own.
-* Two RAW files of one stem, such as a DNG made from an RW2, both join.
+* Two RAW files of one stem, such as a DNG made from an RW2, both join. Of two JPEGs, `photo.jpg` and
+  `photo.jpeg`, only the first does, as hiding the other would look as if it was lost.
 
 ### What the user sees
 
