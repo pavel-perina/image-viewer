@@ -55,14 +55,14 @@ class BrowseContext : public QObject {
     Q_PROPERTY(QStringList imageExtensions READ imageExtensions CONSTANT)
 
 public:
-    enum SortKey { SortByName, SortByDate, SortBySize, SortByType };
+    enum SortKey { SortByName, SortByDate, SortBySize, SortByType, SortByTaken };
     Q_ENUM(SortKey)
     enum Conflict { SkipExisting, ReplaceExisting, KeepBoth };
     Q_ENUM(Conflict)
     // Lossless edits of JPEG files, applied to the image as shown.
     enum JpegOperation { RotateClockwise, RotateCounterclockwise, Rotate180, FlipHorizontal, FlipVertical, ApplyOrientation };
     Q_ENUM(JpegOperation)
-    enum MetadataAction { ChangeTimeZone, FixTimeDrift, RemoveGeolocation, RemoveMetadata, AddLocation };
+    enum MetadataAction { ChangeTimeZone, FixTimeDrift, RemoveGeolocation, RemoveMetadata, AddLocation, SetFileTime };
     Q_ENUM(MetadataAction)
 
     explicit BrowseContext(QObject* parent = nullptr);

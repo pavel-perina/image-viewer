@@ -28,7 +28,7 @@ here.
 
 * Folders in the grid too, each drawn with a few thumbnails of what is in it.
 * Options to show more than images: video, raw and all files.
-* Sorting by the date taken and by rating, which needs metadata read in the background.
+* Sorting by rating, which needs it read in the background, as the date taken is.
 * Possibly two panels side by side, as file managers have. File icons depend on the system, so they
   belong in an optional layer, as would finding the monitor's profile.
 * Possibly tabs for browsing multiple folders

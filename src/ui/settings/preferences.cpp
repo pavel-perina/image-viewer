@@ -92,7 +92,7 @@ Preferences::Preferences(std::unique_ptr<QSettings> settings, QObject* parent)
     m_impl->colorTablesFolder = m_impl->settings->value(QStringLiteral("Color/tablesFolder"), QString()).toString();
     {
         const int value = m_impl->settings->value(QStringLiteral("Browser/sortKey"), 0).toInt();
-        if (value >= 0 && value <= 3) m_impl->sortKey = value;
+        if (value >= 0 && value <= 4) m_impl->sortKey = value;
     }
     {
         const bool value = m_impl->settings->value(QStringLiteral("Browser/sortDescending"), false).toBool();

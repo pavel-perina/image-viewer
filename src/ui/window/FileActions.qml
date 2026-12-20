@@ -67,6 +67,7 @@ Item {
     readonly property alias saveAsAction: saveAsAction
     readonly property alias changeTimeZoneAction: changeTimeZoneAction
     readonly property alias fixTimeDriftAction: fixTimeDriftAction
+    readonly property alias setFileTimeAction: setFileTimeAction
     readonly property alias addLocationAction: addLocationAction
     readonly property alias removeGeolocationAction: removeGeolocationAction
     readonly property alias removeMetadataAction: removeMetadataAction
@@ -266,6 +267,13 @@ Item {
         property string keywords: "date clock offset camera exif"
         enabled: root.idle && root.metadataTargets
         onTriggered: root.showMetadata(BrowseContext.FixTimeDrift)
+    }
+    Action {
+        id: setFileTimeAction
+        text: "Set &File Date to Time Taken..."
+        property string keywords: "modified modification exif touch capture"
+        enabled: root.idle && root.metadataTargets
+        onTriggered: root.showMetadata(BrowseContext.SetFileTime)
     }
     Action {
         id: addLocationAction

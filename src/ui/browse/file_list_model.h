@@ -6,6 +6,7 @@
 #include <QList>
 #include <QString>
 
+#include <optional>
 #include <vector>
 
 namespace iv {
@@ -15,6 +16,9 @@ struct FileEntry {
     QString name;
     qint64 size = 0;
     qint64 modified = 0;
+    // When the photo was taken by the camera's clock, "YYYY-MM-DD HH:MM:SS", empty if its file does
+    // not say; nothing until it was read, which only sorting by it does.
+    std::optional<QString> taken{};
 };
 
 // The images of one directory for views, in the order given, and which of them are selected.

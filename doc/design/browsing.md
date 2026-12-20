@@ -12,8 +12,14 @@ Folders, thumbnails, the file chooser and what is done with files.
   file is deleted. A changed order, such as a new sort key, resets the model. The current image
   and the selection are kept by name. If the current image is gone, the one that took its place
   becomes current.
-* Sorting is by name, date modified, size or type, ascending or descending, and is remembered.
-  EXIF date and rating wait for metadata that can be read in the background.
+* Sorting is by name, date modified, date taken, size or type, ascending or descending, and is
+  remembered. Rating waits for a reader of it.
+* Date taken is the time the camera's clock showed, not turned into one zone: most cameras do not
+  write theirs while phones do, and a trip's photos would come apart. A photo without one goes by
+  when its file was modified, not created, as copying makes that the time of the copy. The times are
+  read on a worker and kept beside the thumbnails, with the same check of the file's time and size,
+  also that a file has none. The first time, a folder just opened is shown by what is known, and
+  the rows move once, when every time is read; a folder shown already keeps its order until then.
 * The path bar lists subfolders on a worker, so a slow network folder cannot stop the window.
   It lists them in a scrolling popup rather than a menu, which creates an item for every
   folder. History belongs to `BrowseContext`, and returns to the image that was current.
@@ -113,7 +119,9 @@ Folders, thumbnails, the file chooser and what is done with files.
   or keep both, and replace sends the old file to the trash first. A file copied onto itself
   gets a free name, and one moved onto itself stays. The question is one `TransferDialog.qml`,
   shared by the browser and the file chooser.
-* Copies keep the modification time, so they still sort by when they were taken.
+* Copies keep the modification time, so they still sort by when they were taken. A copy of a
+  read-only file can be written, as the attribute says where it came from, a CD or a locked photo
+  in a camera, not what the copy is for. A moved file keeps it.
 * Folders can be created, renamed and trashed from the tree, but not yet copied or moved.
 * The folder is watched and scanned again 200 ms after changes stop coming in. F5 does it
   by hand, for network folders that do not report changes.
@@ -223,9 +231,8 @@ Folders, thumbnails, the file chooser and what is done with files.
 
 ## Known limitations
 
-* Sorting by name, date modified, size or type exists but is hidden in View > Sort By; the browser
-  shows no control for it, nor what the order is. There is no sorting by the date a photo was
-  taken (EXIF), which needs metadata read in the background (see [plans.md](plans.md)).
+* Sorting exists but is hidden in View > Sort By; the browser shows no control for it, nor what the
+  order is.
 * The grid lists images only, not subdirectories. A file renamed to an unsupported extension
   leaves the grid, though it is still on disk.
 * On Windows file operations are little tried (see `doc/building-windows.md`). A file that

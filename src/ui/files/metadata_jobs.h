@@ -13,12 +13,13 @@
 
 namespace iv {
 
-enum class MetadataCommand { ChangeZone, FixDrift, RemoveLocation, RemoveMetadata, SetLocation };
+enum class MetadataCommand { ChangeZone, FixDrift, RemoveLocation, RemoveMetadata, SetLocation, SetFileTime };
 
 struct MetadataOptions {
     MetadataCommand command;
     bool setOffset = false;
-    QString sourceZone{};  // the camera's zone; for SetLocation too, where blank uses the EXIF offset
+    // The camera's zone; for SetLocation and SetFileTime too, where blank uses the EXIF offset.
+    QString sourceZone{};
     QString targetZone{};
     int seconds = 0;  // the drift correction, the same for every file
     // SetLocation: the track the photos' moments are placed on, and whether a photo that has
@@ -41,6 +42,8 @@ struct MetadataRow {
     bool noApplicableMetadata = false;
     bool located = false;                 // SetLocation: the file has a position already
     std::optional<GpsPosition> position;  // SetLocation: the one proposed
+    QDateTime fileTime;                   // SetFileTime: the file's own time, as modified says
+    QDateTime proposedFileTime;           // SetFileTime: when the photo was taken
 };
 
 // Reads what the dialog shows as it opens: each file's capture time, from only the start of
@@ -62,7 +65,8 @@ struct ZoneChoice {
 // is the opposite of what it looks like, and an offset typed does the same.
 QList<ZoneChoice> timeZoneChoices();
 
-// With keepOriginals, each file as it was stays beside it; see keepOriginal() in file_io.h.
+// With keepOriginals, each file as it was stays beside it; see keepOriginal() in file_io.h. Not
+// for SetFileTime, which leaves the content alone.
 FileJobResult applyMetadata(const QList<MetadataRow>& rows, MetadataCommand command, bool keepOriginals,
                             std::stop_token stop, const JobProgress& progress);
 

@@ -5,12 +5,15 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
+#include <QHash>
 #include <QList>
 #include <QStringList>
 #include <QTimeZone>
 #include <QVariantMap>
 
 #include <algorithm>
+#include <filesystem>
+#include <optional>
 #include <ranges>
 #include <stop_token>
 #include <string_view>
@@ -18,9 +21,11 @@
 
 #include "core/metadata/image_details.h"
 #include "core/background/thumbnail.h"
+#include "core/background/thumbnail_cache.h"
 #include "ui/viewer/color_settings.h"
 #include "kit/search/fuzzy_marks.h"
 #include "ui/browse/hidden_folders.h"
+#include "ui/browse/thumbnail_provider.h"
 
 namespace iv {
 
@@ -39,14 +44,65 @@ QStringList imageNameFilters() {
     return filters;
 }
 
-QList<FileEntry> scanDirectory(const QString& directory, BrowseContext::SortKey key, bool descending) {
+QList<FileEntry> listDirectory(const QString& directory) {
     QList<FileEntry> entries;
     const QFileInfoList infos = QDir(directory).entryInfoList(imageNameFilters(), QDir::Files | QDir::NoDotAndDotDot);
     entries.reserve(infos.size());
     for (const QFileInfo& info : infos) {
         entries.append({info.fileName(), info.size(), info.lastModified(QTimeZone::UTC).toMSecsSinceEpoch()});
     }
+    return entries;
+}
 
+// The time sorted by: when the photo was taken, as the camera's clock said, or else when the file
+// was modified, as this computer's says. Clocks are not turned into one zone, as most cameras
+// do not write theirs, while phones do, and a trip's photos would come apart.
+QString timeOf(const FileEntry& entry) {
+    return entry.taken && !entry.taken->isEmpty()
+               ? *entry.taken
+               : QDateTime::fromMSecsSinceEpoch(entry.modified).toString(QStringLiteral("yyyy-MM-dd HH:mm:ss"));
+}
+
+// Fills in when the photos were taken, from the cache alone or also from the files. False if some
+// are missing still.
+bool readTimes(const QString& directory, QList<FileEntry>& entries, bool fromFiles, const std::stop_token& stop) {
+    ThumbnailCache* cache = ThumbnailProvider::diskCache();
+    bool complete = true;
+    for (FileEntry& entry : entries) {
+        if (stop.stop_requested()) {
+            return false;
+        }
+        if (entry.taken) {
+            continue;
+        }
+        const QFileInfo info(QDir(directory).filePath(entry.name));
+        const auto path = info.filesystemFilePath();
+        std::optional<std::string> taken;
+        if (fromFiles) {
+            taken = cachedCaptureTime(cache, path, stop);
+        } else if (cache) {
+            std::error_code error;
+            const auto modified = std::filesystem::last_write_time(path, error);
+            if (!error) {
+                taken = cache->captureTime(thumbnailCachePath(path), thumbnailCacheTime(modified), static_cast<std::uint64_t>(entry.size));
+            }
+        }
+        if (taken) {
+            entry.taken = QString::fromStdString(*taken);
+        } else {
+            complete = false;
+        }
+    }
+    return complete;
+}
+
+void sortEntries(QList<FileEntry>& entries, BrowseContext::SortKey key, bool descending) {
+    QHash<QString, QString> times;  // by name
+    if (key == BrowseContext::SortByTaken) {
+        for (const FileEntry& entry : std::as_const(entries)) {
+            times.insert(entry.name, timeOf(entry));
+        }
+    }
     QCollator collator;
     collator.setNumericMode(true);
     collator.setCaseSensitivity(Qt::CaseInsensitive);
@@ -57,6 +113,11 @@ QList<FileEntry> scanDirectory(const QString& directory, BrowseContext::SortKey 
         case BrowseContext::SortByDate:
             if (a.modified != b.modified) {
                 return a.modified < b.modified;
+            }
+            break;
+        case BrowseContext::SortByTaken:
+            if (const int order = times.value(a.name).compare(times.value(b.name)); order != 0) {
+                return order < 0;
             }
             break;
         case BrowseContext::SortBySize:
@@ -79,7 +140,6 @@ QList<FileEntry> scanDirectory(const QString& directory, BrowseContext::SortKey 
     if (descending) {
         std::ranges::reverse(entries);
     }
-    return entries;
 }
 
 }  // namespace
@@ -173,16 +233,34 @@ void BrowseContext::Impl::scan(BrowseContext* owner, const QStringList& toSelect
     queue.cancelGroup(group);
     const std::uint64_t generation = ++scanGeneration;
     queue.submit(group, kScanPriority, [owner, this, generation, toSelect, dir = directory, key = sortKey, down = sortDescending,
-                                        hidden = showHiddenFolders](std::stop_token) {
-        QList<FileEntry> entries = scanDirectory(dir, key, down);
+                                        hidden = showHiddenFolders, empty = allEntries.isEmpty()](std::stop_token stop) {
+        QList<FileEntry> entries = listDirectory(dir);
         const int subfolders = static_cast<int>(QDir(dir).entryList(subfolderFilters(hidden)).size());
-        QMetaObject::invokeMethod(owner, [owner, this, generation, toSelect, subfolders, entries = std::move(entries)] {
-            if (generation == scanGeneration) {
-                subfolderCount = subfolders;
-                applyScan(owner, entries, toSelect);
-                emit owner->summaryChanged();  // the folders can change on their own
+        const auto show = [&](const QStringList& select) {
+            sortEntries(entries, key, down);
+            QMetaObject::invokeMethod(owner, [owner, this, generation, select, subfolders, entries] {
+                if (generation == scanGeneration) {
+                    subfolderCount = subfolders;
+                    applyScan(owner, entries, select);
+                    emit owner->summaryChanged();  // the folders can change on their own
+                }
+            });
+        };
+        if (key == SortByTaken && !readTimes(dir, entries, false, stop)) {
+            // Reading the photos may take a while the first time. A folder just opened is shown
+            // meanwhile, by what is known; one shown already keeps its order. Either way the
+            // rows move once, when every time is known.
+            if (empty) {
+                show(toSelect);
             }
-        });
+            readTimes(dir, entries, true, stop);
+            if (stop.stop_requested()) {
+                return;
+            }
+            show(empty ? QStringList() : toSelect);
+            return;
+        }
+        show(toSelect);
     });
 }
 

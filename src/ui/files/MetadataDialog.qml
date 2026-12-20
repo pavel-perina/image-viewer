@@ -22,6 +22,7 @@ DialogWindow {
     readonly property bool driftEdit: operation === BrowseContext.FixTimeDrift
     readonly property bool timeEdit: zoneEdit || driftEdit
     readonly property bool locationEdit: operation === BrowseContext.AddLocation
+    readonly property bool fileTimeEdit: operation === BrowseContext.SetFileTime
     property int hoveredRow: -1  // the list's row under the mouse, whose dot is ringed
     property string trackSummary
     property string trackProblems
@@ -33,6 +34,7 @@ DialogWindow {
 
     objectName: "metadataDialog"
     title: zoneEdit ? "Change Time Zone" : driftEdit ? "Fix Time Drift" : locationEdit ? "Add Location from GPX"
+           : fileTimeEdit ? "Set File Date to Time Taken"
            : operation === BrowseContext.RemoveGeolocation ? "Remove Geolocation" : "Remove Metadata"
     sizeKey: "metadata"
     initialWidth: 520
@@ -80,7 +82,7 @@ DialogWindow {
     function settings() {
         return {
             setOffset: zoneMode.currentIndex === 1,
-            source: locationEdit ? cameraZone.text : sourceZone.text,
+            source: locationEdit || fileTimeEdit ? cameraZone.text : sourceZone.text,
             target: targetZone.text,
             seconds: locationEdit ? clockSeconds.value : correction.value,
             replace: replaceLocation.checked
@@ -184,12 +186,13 @@ DialogWindow {
         // The photos' moments in UTC are the camera's clock in its zone, corrected by the
         // seconds the clock was off; the track's are UTC already.
         GridLayout {
-            visible: dialog.locationEdit
+            visible: dialog.locationEdit || dialog.fileTimeEdit
             columns: 2
             Layout.fillWidth: true
 
-            Label { text: "Track" }
+            Label { text: "Track"; visible: dialog.locationEdit }
             RowLayout {
+                visible: dialog.locationEdit
                 Layout.fillWidth: true
                 Label {
                     objectName: "metadataTrackSummary"
@@ -219,18 +222,20 @@ DialogWindow {
                 onPicked: dialog.edited()
                 onAccepted: dialog.edited()
             }
-            Label { text: "Add seconds" }
+            Label { text: "Add seconds"; visible: dialog.locationEdit }
             SpinBox {
                 id: clockSeconds
+                visible: dialog.locationEdit
                 objectName: "metadataClockSeconds"
                 from: -604800
                 to: 604800
                 editable: true
                 onValueModified: dialog.edited()
             }
-            Item { implicitWidth: 1 }
+            Item { implicitWidth: 1; visible: dialog.locationEdit }
             CheckBox {
                 id: replaceLocation
+                visible: dialog.locationEdit
                 objectName: "metadataReplaceLocation"
                 text: "Replace existing locations"
                 onToggled: dialog.edited()
@@ -257,7 +262,9 @@ DialogWindow {
             visible: !dialog.timeEdit && !dialog.locationEdit
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
-            text: dialog.operation === BrowseContext.RemoveGeolocation
+            text: dialog.fileTimeEdit
+                  ? "Set when each file was modified to when its photo was taken. The photos themselves stay as they are."
+                  : dialog.operation === BrowseContext.RemoveGeolocation
                   ? "Remove EXIF and XMP GPS data from the selected files."
                   : "Remove EXIF, XMP, and supported descriptive metadata. Keep the image’s orientation and color profile."
         }
@@ -360,13 +367,13 @@ DialogWindow {
                                 GridLayout {
                                     id: times
                                     readonly property var row: entry.modelData
-                                    visible: (dialog.timeEdit || dialog.locationEdit) && (row.original || row.proposed)
+                                    visible: (dialog.timeEdit || dialog.locationEdit || dialog.fileTimeEdit) && (row.original || row.proposed)
                                     columns: 2
                                     columnSpacing: Theme.panelSpacing
                                     rowSpacing: 0
-                                    Label { text: dialog.locationEdit ? "Taken" : "Original" }
+                                    Label { text: dialog.locationEdit ? "Taken" : dialog.fileTimeEdit ? "File date" : "Original" }
                                     Label { objectName: "metadataOriginalTime"; text: times.row.original }
-                                    Label { text: dialog.locationEdit ? "Location" : "Proposed"; visible: !!times.row.proposed }
+                                    Label { text: dialog.locationEdit ? "Location" : dialog.fileTimeEdit ? "Time taken" : "Proposed"; visible: !!times.row.proposed }
                                     // A position opens in a choice of maps, as in the info panel.
                                     Label {
                                         id: proposedLabel

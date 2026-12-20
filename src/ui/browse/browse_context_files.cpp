@@ -10,13 +10,16 @@
 #include <QGuiApplication>
 #include <QImage>
 #include <QLocale>
+#include <QSet>
 #include <QTimeZone>
 #include <QVariantMap>
 
 #include <algorithm>
+#include <filesystem>
 #include <memory>
 #include <utility>
 
+#include "core/background/thumbnail_cache.h"
 #include "core/model/image_source.h"
 #include "core/save/jpeg_transform.h"
 #include "ui/viewer/edited_image.h"
@@ -347,6 +350,7 @@ void BrowseContext::previewMetadataEdit(const QStringList& paths, int page, Meta
     case RemoveGeolocation: command = MetadataCommand::RemoveLocation; break;
     case RemoveMetadata: command = MetadataCommand::RemoveMetadata; break;
     case AddLocation: command = MetadataCommand::SetLocation; break;
+    case SetFileTime: command = MetadataCommand::SetFileTime; break;
     default: return;
     }
     ++m_impl->metadataPreviewRevision;
@@ -383,16 +387,20 @@ void BrowseContext::showMetadataPreview() {
         const auto time = QString::fromStdString(capture.dateTime);
         return capture.offset.empty() ? time : time + u' ' + QString::fromStdString(capture.offset);
     };
+    const bool ofFile = m_impl->metadataCommand == MetadataCommand::SetFileTime;
+    const auto localStamp = [](const QDateTime& time) {
+        return time.isValid() ? time.toLocalTime().toString(QStringLiteral("yyyy-MM-dd HH:mm:ss")) : QString();
+    };
     QVariantList displayed;
     int changed = 0;
     for (const auto& row : m_impl->metadataPreview) {
         const QFileInfo info(row.path);
         const auto suffix = info.suffix().toLower();
         auto name = info.fileName();
-        if (row.page >= 0 && (suffix == QStringLiteral("tif") || suffix == QStringLiteral("tiff"))) {
+        if (row.page >= 0 && !ofFile && (suffix == QStringLiteral("tif") || suffix == QStringLiteral("tiff"))) {
             name += tr(" (page %1)").arg(row.page + 1);
         }
-        QString proposed = stamp(row.proposed);
+        QString proposed = ofFile ? localStamp(row.proposedFileTime) : stamp(row.proposed);
         if (row.position) {
             proposed = QString::fromStdString(coordinatesText(row.position->latitude, row.position->longitude));
             if (row.position->altitude) {
@@ -400,7 +408,7 @@ void BrowseContext::showMetadataPreview() {
             }
         }
         QVariantMap shown{{QStringLiteral("name"), name},
-            {QStringLiteral("original"), stamp(row.original)},
+            {QStringLiteral("original"), ofFile ? localStamp(row.fileTime) : stamp(row.original)},
             {QStringLiteral("proposed"), proposed},
             {QStringLiteral("noApplicableMetadata"), row.noApplicableMetadata},
             {QStringLiteral("status"), !row.problem.isEmpty() ? row.problem
@@ -419,6 +427,31 @@ void BrowseContext::showMetadataPreview() {
     emit metadataPreviewReady(displayed, changed);
 }
 
+namespace {
+
+// The thumbnails kept on disk are found by the file's time, so they are told of the new one
+// rather than made again.
+void keepThumbnails(const QList<MetadataRow>& rows, const FileJobResult& result) {
+    ThumbnailCache* cache = ThumbnailProvider::diskCache();
+    if (!cache) {
+        return;
+    }
+    const QSet<QString> done(result.created.begin(), result.created.end());
+    for (const auto& row : rows) {
+        if (!done.contains(row.path)) {
+            continue;
+        }
+        const auto path = QFileInfo(row.path).filesystemFilePath();
+        std::error_code error;
+        const auto now = std::filesystem::last_write_time(path, error);  // as the disk rounded it
+        if (!error) {
+            cache->fileTimeChanged(thumbnailCachePath(path), row.size, thumbnailCacheTime(row.modified), thumbnailCacheTime(now));
+        }
+    }
+}
+
+}  // namespace
+
 void BrowseContext::applyMetadataEdit(bool keepOriginals) {
     if (m_impl->jobs.busy() || m_impl->metadataPreview.isEmpty()) {
         return;
@@ -433,7 +466,11 @@ void BrowseContext::applyMetadataEdit(bool keepOriginals) {
     m_impl->startJob(this, tr("Updating metadata"), total,
                      [rows = std::move(rows), command = m_impl->metadataCommand, keepOriginals](
                          std::stop_token stop, const JobProgress& progress) {
-                         return applyMetadata(rows, command, keepOriginals, stop, progress);
+                         const auto result = applyMetadata(rows, command, keepOriginals, stop, progress);
+                         if (command == MetadataCommand::SetFileTime) {
+                             keepThumbnails(rows, result);
+                         }
+                         return result;
                      },
                      [this](const FileJobResult& result) {
                          // Select what failed, so that trying again acts on those files alone:

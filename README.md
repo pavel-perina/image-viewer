@@ -122,6 +122,8 @@ file as it was is kept beside it as `photo.jpg_original`, as exiftool does, unle
 * **Set the zone, keep the camera's time:** the clock was right but its zone missing or wrong.
 * **Convert to a zone, keep the moment:** the clock showed home time on a trip.
 * **Fix drift:** the clock was off; add or take away seconds, the same for every photo.
+* **Set the file's date to the time taken:** when copying or editing lost it. Photos can be sorted by
+  the time taken in any case.
 * **Add the location from GPX tracks:** each photo is placed on one or more recordings by its
   time, in the camera's zone and corrected by the seconds its clock was off. The track's
   shape beside the list shows whether the photos fall along the walk; a photo off the track
