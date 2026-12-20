@@ -5,6 +5,7 @@
 #include <QHash>
 #include <QList>
 #include <QString>
+#include <QStringList>
 
 #include <optional>
 #include <vector>
@@ -19,6 +20,7 @@ struct FileEntry {
     // When the photo was taken by the camera's clock, "YYYY-MM-DD HH:MM:SS", empty if its file does
     // not say; nothing until it was read, which only sorting by it does.
     std::optional<QString> taken{};
+    QStringList others{};  // the rest of the photo: its RAW and the sidecars
 };
 
 // The images of one directory for views, in the order given, and which of them are selected.

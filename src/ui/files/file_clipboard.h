@@ -27,9 +27,10 @@ public:
 
     bool canPaste() const;
 
-    // Puts the files on the clipboard for other applications, and a single file also as an
-    // image, which arrives there a moment later as it has to be decoded.
-    Q_INVOKABLE void copyFiles(const QStringList& paths);
+    // Puts the files on the clipboard for other applications. A single file, or the picture named
+    // when they are one photo, is there also as an image, which arrives a moment later as it has
+    // to be decoded.
+    Q_INVOKABLE void copyFiles(const QStringList& paths, const QString& picture = {});
     // Files marked as cut, as file managers mark them: the one that pastes moves them. Without
     // an image, as the files are to go rather than be copied.
     Q_INVOKABLE void cutFiles(const QStringList& paths);

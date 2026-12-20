@@ -65,8 +65,11 @@ Only files of one folder, compared without regard to case.
   now names each file by itself, so `P1010001 (1).JPG` can end up beside another photo's
   `P1010001.RW2`. Skip, Replace and Keep Both are to apply to the group.
 * **Rename changes the stem only:** `file_png.hdr` becomes `new_png.hdr`. All names are checked
-  before the first file is touched. If one fails, those already renamed are renamed back.
-* Moving to another disk removes the originals of a group only when all of it has been copied.
+  before the first file is touched. If a picture fails, those already renamed are renamed back. A
+  sidecar that fails is only reported.
+* A RAW and its JPEG are moved and copied both or neither. A sidecar that fails stays where it is and
+  is reported, without undoing the photo. Moving to another disk removes originals only after all
+  the copying.
 * Changing a JPEG in place (lossless turn, time, location) changes only the JPEG. The dialog says
   so when the group has a RAW.
 

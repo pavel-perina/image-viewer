@@ -49,7 +49,7 @@ Item {
         if (entry.isFolder)
             root.folders.trash(entry.path)
         else
-            root.context.trash([entry.path])
+            root.context.trash(root.context.photoFiles([entry.path]))
     }
 
     // Files only, as in the browser.
@@ -57,9 +57,9 @@ Item {
         if (!entry || !entry.path || entry.isFolder || (cut && !root.idle))
             return
         if (cut)
-            FileClipboard.cutFiles([entry.path])
+            FileClipboard.cutFiles(root.context.photoFiles([entry.path]))
         else
-            FileClipboard.copyFiles([entry.path])
+            FileClipboard.copyFiles(root.context.photoFiles([entry.path]), entry.path)
     }
 
     // As in the browser: files that were cut are moved and the clipboard emptied, and an image

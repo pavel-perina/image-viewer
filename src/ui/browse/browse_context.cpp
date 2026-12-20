@@ -16,6 +16,7 @@
 #include <optional>
 #include <ranges>
 #include <stop_token>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -25,6 +26,7 @@
 #include "ui/viewer/color_settings.h"
 #include "kit/search/fuzzy_marks.h"
 #include "ui/browse/hidden_folders.h"
+#include "ui/files/file_operations.h"
 #include "ui/browse/thumbnail_provider.h"
 
 namespace iv {
@@ -36,20 +38,31 @@ constexpr int kRefreshDelayMs = 200;  // copying many files changes the director
 constexpr int kRetryDelayMs = 5000;   // a program writing a file may pause, and nothing is in a hurry
 constexpr qsizetype kMaxWatchedFiles = 100;  // a folder may be full of damaged files
 
-QStringList imageNameFilters() {
-    QStringList filters;
-    for (const QString& extension : BrowseContext::imageExtensions()) {
-        filters << QStringLiteral("*.") + extension;
-    }
-    return filters;
-}
-
+// One entry per photo: the picture shown, and the names of what belongs to it.
 QList<FileEntry> listDirectory(const QString& directory) {
-    QList<FileEntry> entries;
-    const QFileInfoList infos = QDir(directory).entryInfoList(imageNameFilters(), QDir::Files | QDir::NoDotAndDotDot);
-    entries.reserve(infos.size());
+    const QFileInfoList infos = QDir(directory).entryInfoList(QDir::Files);
+    std::vector<std::string> names;
+    names.reserve(static_cast<std::size_t>(infos.size()));
     for (const QFileInfo& info : infos) {
-        entries.append({info.fileName(), info.size(), info.lastModified(QTimeZone::UTC).toMSecsSinceEpoch()});
+        names.push_back(info.fileName().toStdString());
+    }
+    const GroupingOptions grouping = photoGrouping();
+    QList<FileEntry> entries;
+    for (const FileGroup& group : groupFiles(names, grouping)) {
+        const auto nameOf = [&](std::size_t file) { return infos[static_cast<qsizetype>(file)].fileName(); };
+        const QFileInfo& info = infos[static_cast<qsizetype>(group.pictures.front())];
+        // Not yet: a RAW alone, which nothing can show.
+        if (std::ranges::find(grouping.readable, info.suffix().toLower().toStdString()) == grouping.readable.end()) {
+            continue;
+        }
+        FileEntry entry{info.fileName(), info.size(), info.lastModified(QTimeZone::UTC).toMSecsSinceEpoch()};
+        for (const std::size_t picture : group.pictures | std::views::drop(1)) {
+            entry.others << nameOf(picture);
+        }
+        for (const FileGroup::Companion& companion : group.companions) {
+            entry.others << nameOf(companion.file);
+        }
+        entries.append(entry);
     }
     return entries;
 }
@@ -604,6 +617,27 @@ QStringList BrowseContext::selectedPaths() const {
         }
     }
     return paths;
+}
+
+QStringList BrowseContext::photoFiles(const QStringList& paths) const {
+    const QDir directory(m_impl->directory);
+    QHash<QString, const FileEntry*> entries;
+    for (const FileEntry& entry : std::as_const(m_impl->allEntries)) {
+        if (!entry.others.isEmpty()) {
+            entries.insert(directory.filePath(entry.name), &entry);
+        }
+    }
+    QStringList files;
+    for (const QString& path : paths) {
+        files << path;
+        if (const FileEntry* entry = entries.value(path)) {
+            for (const QString& name : entry->others) {
+                files << directory.filePath(name);
+            }
+        }
+    }
+    files.removeDuplicates();
+    return files;
 }
 
 void BrowseContext::next() {

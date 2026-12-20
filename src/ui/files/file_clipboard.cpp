@@ -70,29 +70,30 @@ FileClipboard::~FileClipboard() {
     m_queue.waitGroup(m_group);
 }
 
-void FileClipboard::copyFiles(const QStringList& paths) {
+void FileClipboard::copyFiles(const QStringList& paths, const QString& picture) {
     if (paths.isEmpty()) {
         return;
     }
     QClipboard* clipboard = QGuiApplication::clipboard();
     QMimeData* mime = filesMimeData(paths);
     clipboard->setMimeData(mime);
-    if (paths.size() != 1) {
+    const QString shown = paths.size() == 1 ? paths.front() : picture;
+    if (shown.isEmpty()) {
         return;
     }
     // Decoded here rather than when asked for, as a clipboard manager asks at once, and that
     // would stop the main thread. Colours are converted to sRGB, which is what others assume.
-    m_queue.submit(m_group, kDecodePriority, [this, mime, path = paths.front()](std::stop_token stop) {
-        const auto image = makeThumbnail(QFileInfo(path).filesystemFilePath(), kClipboardImageEdge, stop);
+    m_queue.submit(m_group, kDecodePriority, [this, mime, paths, shown](std::stop_token stop) {
+        const auto image = makeThumbnail(QFileInfo(shown).filesystemFilePath(), kClipboardImageEdge, stop);
         if (!image) {
             return;  // it still is on the clipboard as a file
         }
         QImage pixels = toQImage(flattened(*image));  // not every program pastes alpha
-        QMetaObject::invokeMethod(this, [mime, path, pixels = std::move(pixels)] {
+        QMetaObject::invokeMethod(this, [mime, paths, pixels = std::move(pixels)] {
             QClipboard* board = QGuiApplication::clipboard();
             // The pointer is only compared: if anything else was copied since, it is gone.
             if (board->mimeData() == mime) {
-                QMimeData* withImage = filesMimeData({path});
+                QMimeData* withImage = filesMimeData(paths);
                 withImage->setImageData(pixels);
                 board->setMimeData(withImage);
             }

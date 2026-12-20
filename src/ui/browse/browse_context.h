@@ -136,6 +136,11 @@ public:
     // do this by themselves where the file system reports them.
     Q_INVOKABLE void refresh();
 
+    // The files with the rest of each photo after its picture: the RAW beside a JPEG, and sidecars.
+    // As the last scan found them, so that what is asked about is what is then acted on. The jobs
+    // below take the files they are given; only rename looks for the rest itself.
+    Q_INVOKABLE QStringList photoFiles(const QStringList& paths) const;
+
     // File jobs run in the background and end with operationFinished. The folder is scanned
     // afterwards, and new files in it become the selection.
     Q_INVOKABLE void trash(const QStringList& paths);

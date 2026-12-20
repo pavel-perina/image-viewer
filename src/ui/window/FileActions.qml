@@ -31,6 +31,10 @@ Item {
 
     // The large view shows one image, whatever was selected before entering it.
     readonly property var targetPaths: viewing ? (context.currentPath ? [context.currentPath] : []) : context.selectedPaths
+    // The same with the rest of each photo, its RAW and sidecars, for what is done to the files.
+    function targetFiles() {
+        return context.photoFiles(targetPaths)
+    }
     readonly property bool hasTargets: targetPaths.length > 0
     readonly property bool idle: !context.busy && !toolActive
     // The lossless JPEG tools work only when every target is a JPEG, and not on an image with
@@ -120,7 +124,7 @@ Item {
 
     function transferToChosen(folder) {
         rememberFolder(folder)
-        transfer(targetPaths, folder, folderDialog.moving)
+        transfer(targetFiles(), folder, folderDialog.moving)
     }
 
     function chooseFolder(moving) {
@@ -314,7 +318,7 @@ Item {
         shortcut: root.fileKeysEnabled ? "Del" : ""
         enabled: root.idle && root.hasTargets
         onTriggered: {
-            const paths = root.targetPaths
+            const paths = root.targetFiles()
             root.guard(() => root.context.trash(paths))
         }
     }
@@ -325,7 +329,7 @@ Item {
         enabled: root.idle && root.hasTargets
         onTriggered: {
             // Kept from now on, so the selection cannot change what the answer applies to.
-            const paths = root.targetPaths
+            const paths = root.targetFiles()
             root.guard(() => {
                 deleteDialog.paths = paths
                 deleteDialog.open()
@@ -382,14 +386,14 @@ Item {
         text: "&Copy"
         shortcut: StandardKey.Copy
         enabled: root.hasTargets && !root.copyTakenByTool
-        onTriggered: FileClipboard.copyFiles(root.targetPaths)
+        onTriggered: FileClipboard.copyFiles(root.targetFiles(), root.targetPaths.length === 1 ? root.targetPaths[0] : "")
     }
     Action {
         id: cutAction
         text: "Cu&t"
         shortcut: StandardKey.Cut
         enabled: root.idle && root.hasTargets
-        onTriggered: FileClipboard.cutFiles(root.targetPaths)
+        onTriggered: FileClipboard.cutFiles(root.targetFiles())
     }
     Action {
         id: pasteAction

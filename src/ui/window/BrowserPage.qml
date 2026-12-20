@@ -303,7 +303,7 @@ SplitView {
                             grid.forceActiveFocus()
                             if (!cell.selected)
                                 page.context.clickFile(cell.index)
-                            const paths = page.context.selectedPaths
+                            const paths = page.context.photoFiles(page.context.selectedPaths)
                             const start = (image) => {
                                 // Only while the button is still down: a drag started after the
                                 // release would wait for another click.
