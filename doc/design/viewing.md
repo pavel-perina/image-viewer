@@ -59,6 +59,8 @@ change nothing useful. The first press of a double click does this too, for that
 * `HistogramView` is a plain item with no knowledge of images, so other views can reuse it.
 * `SubimageInfo` carries how a page is stored and its EXIF, because both can differ per page.
   `describeImage` turns them into text in core, so it needs no Qt and is easy to test.
+* The dimensions of a camera RAW's preview are in the colour of warnings when it is smaller than the
+  photo, as its sharpness then says nothing of the photo's. Only the colour: it is not a fault.
 * EXIF comes from our own small reader for JPEG and from libtiff for TIFF.
 * The white-balance row prefers a recognised EXIF LightSource name (such as Cloudy),
   falling back to Auto or Manual when the source is absent, unknown or unrecognised.

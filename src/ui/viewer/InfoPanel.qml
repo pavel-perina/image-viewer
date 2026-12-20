@@ -104,7 +104,7 @@ Rectangle {
 
                             Layout.fillWidth: true
                             text: row.modelData.value
-                            color: link ? Theme.link : Theme.onImage
+                            color: link ? Theme.link : row.modelData.reduced ? Theme.warning : Theme.onImage
                             font.underline: linkArea.containsMouse
                             wrapMode: Text.WrapAnywhere
 

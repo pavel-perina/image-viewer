@@ -995,6 +995,9 @@ struct ImageView::Impl {
                 if (!row.link.empty()) {
                     map.insert(QStringLiteral("link"), QString::fromStdString(row.link));
                 }
+                if (row.reduced) {
+                    map.insert(QStringLiteral("reduced"), true);
+                }
                 details.append(map);
             }
         }

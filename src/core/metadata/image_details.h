@@ -14,6 +14,7 @@ struct DetailRow {
     std::string label;
     std::string value;
     std::string link;  // a web address the value opens, if any
+    bool reduced = false;  // a size smaller than the photo's, as only a preview is shown
 };
 
 std::vector<DetailRow> describeImage(const SubimageInfo& subimage);

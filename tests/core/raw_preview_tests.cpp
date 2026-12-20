@@ -135,6 +135,12 @@ TEST_F(RawPreviews, ShowTheJpegOfAnRw2AndTellWhatItIsOf) {
     const auto row = std::ranges::find(rows, "Preview of", &DetailRow::label);
     ASSERT_NE(row, rows.end());
     EXPECT_EQ(row->value, "3448 x 4592") << "upright, as the dimensions above it are";
+    EXPECT_TRUE(rows.front().reduced) << rows.front().label;
+    EXPECT_FALSE(row->reduced);
+    // A JPEG of full size, a few pixels short of the RAW as a Nikon's is, is nothing to point out.
+    SubimageInfo full = info;
+    full.stored.previewOf = {194, 146};
+    EXPECT_FALSE(describeImage(full).front().reduced);
     EXPECT_TRUE(isRed(**source));
 }
 

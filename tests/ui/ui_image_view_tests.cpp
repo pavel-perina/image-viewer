@@ -279,6 +279,46 @@ TEST(ImageView, DetailsFollowTheFileAndPage) {
     EXPECT_TRUE(fixture.view->details().isEmpty());
 }
 
+// Why: a RAW is shown by a preview that is often smaller than the photo, and the info panel tells so by
+// colour. Input: the least of an RW2, a JPEG of 64 pixels and the borders of a sensor of 4000. Truth:
+// the dimensions alone are marked, and nothing is for an ordinary JPEG.
+TEST(ImageView, MarksTheSizeOfAReducedPreview) {
+    const auto jpeg = encodeJpeg(JpegOptions{});
+    std::vector<std::uint8_t> raw{'I', 'I', 0x55, 0, 8, 0, 0, 0, 3, 0};
+    const auto entry = [&](std::uint32_t tag, std::uint32_t type, std::uint32_t count, std::uint32_t value) {
+        for (const std::uint32_t word : {tag | type << 16, count, value}) {
+            for (int shift = 0; shift < 32; shift += 8) {
+                raw.push_back(static_cast<std::uint8_t>(word >> shift));
+            }
+        }
+    };
+    entry(6, 3, 1, 3000);
+    entry(7, 3, 1, 4000);
+    entry(0x2E, 7, static_cast<std::uint32_t>(jpeg.size()), 50);
+    raw.resize(50);  // the end of the directory
+    raw.insert(raw.end(), jpeg.begin(), jpeg.end());
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("p.rw2"));
+    iv::test::writeFile(QFileInfo(path).filesystemFilePath(), raw);
+    writeJpeg(dir.filePath(QStringLiteral("p.jpg")), JpegOptions{});
+
+    ViewFixture fixture;
+    const auto marked = [&] {
+        QStringList labels;
+        for (const QVariant& row : fixture.view->details()) {
+            if (row.toMap().value(QStringLiteral("reduced")).toBool()) {
+                labels << row.toMap().value(QStringLiteral("label")).toString();
+            }
+        }
+        return labels.join(u' ').toStdString();
+    };
+    ASSERT_TRUE(fixture.load(path));
+    EXPECT_EQ(detail(*fixture.view, QStringLiteral("Preview of")), QStringLiteral("4000 x 3000"));
+    EXPECT_EQ(marked(), "Dimensions");
+    ASSERT_TRUE(fixture.load(dir.filePath(QStringLiteral("p.jpg"))));
+    EXPECT_EQ(marked(), "");
+}
+
 TEST(ImageView, TheLocationLinksToAMap) {
     QTemporaryDir dir;
     iv::test::JpegOptions options;

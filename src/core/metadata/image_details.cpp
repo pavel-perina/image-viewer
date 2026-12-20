@@ -144,7 +144,7 @@ std::vector<DetailRow> describeImage(const SubimageInfo& subimage) {
     std::vector<DetailRow> rows;
     const auto add = [&](const char* section, const char* label, std::string value, std::string link = {}) {
         if (!value.empty()) {
-            rows.push_back({section, label, std::move(value), std::move(link)});
+            rows.push_back({section, label, std::move(value), std::move(link), false});
         }
     };
 
@@ -153,6 +153,9 @@ std::vector<DetailRow> describeImage(const SubimageInfo& subimage) {
     if (!subimage.levels.empty()) {
         const Size size = displaySize(subimage.levels.front().size, subimage.orientation);
         add(image, "Dimensions", std::format("{} x {}", size.width, size.height));
+        // Some cameras count a few more pixels in the RAW than in the JPEG of full size.
+        constexpr double kFullSize = 0.95;
+        rows.back().reduced = subimage.levels.front().size.width < kFullSize * stored.previewOf.width;
         add(image, "Megapixels", megapixelsText(size));
     }
     if (stored.previewOf.width > 0 && stored.previewOf.height > 0) {
