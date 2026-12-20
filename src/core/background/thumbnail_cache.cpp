@@ -494,6 +494,19 @@ void ThumbnailCache::store(const Key& key, const ImageBuffer& thumbnail) {
     }
 }
 
+void ThumbnailCache::fileTimeChanged(const std::string& path, std::uint64_t size, std::int64_t from, std::int64_t to) {
+    const std::scoped_lock lock(m_impl->mutex);
+    const Statement update = prepare(m_impl->db.get(), "UPDATE thumbnails SET modified = ? WHERE path = ? AND modified = ? AND size = ?");
+    if (!update) {
+        return;
+    }
+    sqlite3_bind_int64(update.get(), 1, to);
+    sqlite3_bind_text(update.get(), 2, path.c_str(), static_cast<int>(path.size()), SQLITE_STATIC);
+    sqlite3_bind_int64(update.get(), 3, from);
+    sqlite3_bind_int64(update.get(), 4, static_cast<std::int64_t>(size));
+    sqlite3_step(update.get());
+}
+
 void ThumbnailCache::trim() {
     const std::scoped_lock lock(m_impl->mutex);
     m_impl->trimLocked();
@@ -532,6 +545,12 @@ bool ThumbnailCache::clear() {
     return deleted;
 }
 
+std::string thumbnailCachePath(const std::filesystem::path& path) { return utf8(path); }
+
+std::int64_t thumbnailCacheTime(std::filesystem::file_time_type time) {
+    return static_cast<std::int64_t>(time.time_since_epoch().count());
+}
+
 Result<ImageBuffer> makeCachedThumbnail(ThumbnailCache* cache, const std::filesystem::path& path, int maxEdge,
                                         std::stop_token stop, const ColorTarget& target) {
     std::optional<ThumbnailCache::Key> key;
@@ -541,8 +560,7 @@ Result<ImageBuffer> makeCachedThumbnail(ThumbnailCache* cache, const std::filesy
         const auto modified = std::filesystem::last_write_time(path, timeError);
         const auto size = std::filesystem::file_size(path, sizeError);
         if (!timeError && !sizeError) {
-            key = ThumbnailCache::Key{utf8(path), maxEdge, colorKey(target),
-                                      static_cast<std::int64_t>(modified.time_since_epoch().count()), size};
+            key = ThumbnailCache::Key{thumbnailCachePath(path), maxEdge, colorKey(target), thumbnailCacheTime(modified), size};
             if (auto found = cache->find(*key)) {
                 return *std::move(found);
             }

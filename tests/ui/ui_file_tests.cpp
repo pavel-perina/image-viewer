@@ -1,4 +1,5 @@
 #include "ui_test_support.h"
+#include "core/background/thumbnail_cache.h"
 
 #include <QScreen>
 #include <QTimeZone>
@@ -138,6 +139,29 @@ TEST(FileOperations, CopiesKeepTheOriginalAndItsTime) {
     f.settle([&] { return QFileInfo::exists(f.otherPath(QStringLiteral("a.jpg"))); });
     EXPECT_TRUE(QFileInfo::exists(f.path(QStringLiteral("a.jpg"))));
     EXPECT_LT(std::abs(QFileInfo(f.otherPath(QStringLiteral("a.jpg"))).lastModified().secsTo(old)), 2);
+}
+
+// Why: photos from a CD, or locked in the camera, are read-only. Their copies took the attribute
+// along, which kept the time from being set, and nobody wants it on a copy. Input: a read-only
+// file ten days old. The truth: the copy has its time and can be written, the original is as it was.
+TEST(FileOperations, CopiesOfReadOnlyFilesKeepTheTimeAndCanBeWritten) {
+    FileOpsFixture f(2);
+    const QString source = f.path(QStringLiteral("a.jpg"));
+    const QDateTime old = QDateTime::currentDateTime().addDays(-10);
+    {
+        QFile file(source);
+        ASSERT_TRUE(file.open(QIODevice::ReadWrite));
+        ASSERT_TRUE(file.setFileTime(old, QFileDevice::FileModificationTime));
+    }
+    const auto writing = QFile::WriteOwner | QFile::WriteUser | QFile::WriteGroup | QFile::WriteOther;
+    ASSERT_TRUE(QFile::setPermissions(source, QFile::permissions(source) & ~writing));
+    f.context.copyTo({source}, f.other.path(), BrowseContext::SkipExisting);
+    const QString copy = f.otherPath(QStringLiteral("a.jpg"));
+    f.settle([&] { return QFileInfo::exists(copy); });
+    EXPECT_LT(std::abs(QFileInfo(copy).lastModified().secsTo(old)), 2);
+    EXPECT_TRUE(QFile::permissions(copy).testFlag(QFile::WriteOwner));
+    EXPECT_FALSE(QFile::permissions(source).testFlag(QFile::WriteOwner));
+    QFile::setPermissions(source, QFile::permissions(source) | QFile::WriteOwner);  // Windows could not remove it
 }
 
 TEST(FileOperations, MovesLeaveTheFolder) {
@@ -860,6 +884,74 @@ TEST(MetadataEdit, CorrectsDriftAndRejectsAFileChangedAfterPreview) {
     ASSERT_FALSE(problems.isEmpty());
     EXPECT_TRUE(problems.front().startsWith(QStringLiteral("last.jpg: "))) << problems.front().toStdString();
     EXPECT_EQ(iv::readFile(QFileInfo(last).filesystemFilePath()), replaced);
+}
+
+// Why: copied or edited photos carry the wrong date, which file managers and backups go by.
+// Input: photos taken at 10:00:30 with an offset of +02:00 and with none, one whose file has that
+// time already, and one with no EXIF; their files dated by now. The truth: the file's time is
+// the photo's moment, by the offset, else by the computer's own zone, else by a zone typed; the
+// bytes stay the same; what needs no change or has no time is left alone, also the cached
+// thumbnail, found under the new time.
+TEST(MetadataEdit, SetsTheFilesTimeToWhenThePhotoWasTaken) {
+    QTemporaryDir folder;
+    const auto file = [&](const char* name) { return folder.filePath(QString::fromLatin1(name)); };
+    const QDateTime withOffset(QDate(2026, 7, 10), QTime(8, 0, 30), QTimeZone::UTC);
+    const QDateTime local(QDate(2026, 7, 10), QTime(10, 0, 30), QTimeZone::systemTimeZone());
+    for (const auto& [name, offset] : {std::pair{"offset.jpg", "+02:00"}, std::pair{"local.jpg", ""}, std::pair{"right.jpg", "+02:00"}}) {
+        auto bytes = iv::test::encodeJpeg(JpegOptions{});
+        ASSERT_EQ(iv::editMetadata(bytes, {iv::MetadataOperation::CaptureTime, {"2026-07-10 10:00:30", offset}, {}}), true);
+        ASSERT_TRUE(iv::writeFileSafely(QFileInfo(file(name)).filesystemFilePath(), bytes, false));
+    }
+    writeJpeg(file("bare.jpg"));
+    {
+        QFile right(file("right.jpg"));
+        ASSERT_TRUE(right.open(QIODevice::ReadWrite));
+        ASSERT_TRUE(right.setFileTime(withOffset.addMSecs(900), QFileDevice::FileModificationTime));
+    }
+    const auto before = iv::readFile(QFileInfo(file("offset.jpg")).filesystemFilePath());
+    const auto bareTime = QFileInfo(file("bare.jpg")).lastModified();
+    iv::ThumbnailCache* cache = iv::ThumbnailProvider::diskCache();
+    ASSERT_NE(cache, nullptr);
+    const auto path = QFileInfo(file("offset.jpg")).filesystemFilePath();
+    const auto key = [&] {
+        return iv::ThumbnailCache::Key{iv::thumbnailCachePath(path), 64, "srgb",
+                                       iv::thumbnailCacheTime(std::filesystem::last_write_time(path)), std::filesystem::file_size(path)};
+    };
+    ASSERT_TRUE(iv::makeCachedThumbnail(cache, path, 64, {}));
+    ASSERT_TRUE(cache->find(key()).has_value());
+
+    BrowseContext context;
+    QSignalSpy preview(&context, &BrowseContext::metadataPreviewReady);
+    QSignalSpy done(&context, &BrowseContext::operationFinished);
+    context.previewMetadataEdit({file("offset.jpg"), file("local.jpg"), file("right.jpg"), file("bare.jpg")}, 0, BrowseContext::SetFileTime, {});
+    ASSERT_TRUE(waitUntil([&] { return preview.count() == 1; }));
+    EXPECT_EQ(preview.front().at(1).toInt(), 2);
+    const auto rows = preview.front().at(0).toList();
+    ASSERT_EQ(rows.size(), 4);
+    EXPECT_EQ(rows.at(1).toMap().value(QStringLiteral("proposed")).toString(), QStringLiteral("2026-07-10 10:00:30"));
+    EXPECT_EQ(rows.at(2).toMap().value(QStringLiteral("status")).toString(), QStringLiteral("No change"));
+    EXPECT_TRUE(rows.at(3).toMap().value(QStringLiteral("noApplicableMetadata")).toBool());
+    context.applyMetadataEdit(true);
+    ASSERT_TRUE(waitUntil([&] { return done.count() == 2; }));
+    EXPECT_TRUE(done.back().at(0).toStringList().isEmpty());
+
+    const auto off = [&](const char* name, const QDateTime& expected) {
+        return std::abs(QFileInfo(file(name)).lastModified().msecsTo(expected));
+    };
+    EXPECT_LT(off("offset.jpg", withOffset), 2000);
+    EXPECT_LT(off("local.jpg", local), 2000);
+    EXPECT_LT(off("right.jpg", withOffset.addMSecs(900)), 2000);
+    EXPECT_LT(off("bare.jpg", bareTime), 2000);
+    EXPECT_EQ(iv::readFile(path), before);
+    EXPECT_FALSE(QFileInfo::exists(file("offset.jpg_original"))) << "the content is the same, so nothing to keep";
+    EXPECT_TRUE(cache->find(key()).has_value()) << "not made again";
+
+    // The camera was left on Tokyo's time.
+    context.previewMetadataEdit({file("local.jpg")}, 0, BrowseContext::SetFileTime, {{QStringLiteral("source"), QStringLiteral("+09:00")}});
+    ASSERT_TRUE(waitUntil([&] { return preview.count() == 2; }));
+    context.applyMetadataEdit();
+    ASSERT_TRUE(waitUntil([&] { return done.count() == 4; }));
+    EXPECT_LT(off("local.jpg", QDateTime(QDate(2026, 7, 10), QTime(1, 0, 30), QTimeZone::UTC)), 2000);
 }
 
 // Geotagging from a recording. A photo's moment is its camera time in its zone, corrected by

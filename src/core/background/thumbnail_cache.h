@@ -34,6 +34,8 @@ public:
 
     std::optional<ImageBuffer> find(const Key& key);
     void store(const Key& key, const ImageBuffer& thumbnail);  // expects Bgrx8
+    // The file's time was set and its content left alone, so its thumbnails still hold.
+    void fileTimeChanged(const std::string& path, std::uint64_t size, std::int64_t from, std::int64_t to);
     void trim();
     // Changes the budget and trims if necessary. Safe from a worker like other cache calls.
     void setMaxBytes(std::uint64_t maxBytes);
@@ -53,6 +55,10 @@ private:
     explicit ThumbnailCache(std::unique_ptr<Impl> impl);
     std::unique_ptr<Impl> m_impl;
 };
+
+// What Key and fileTimeChanged() take for a file and its time.
+std::string thumbnailCachePath(const std::filesystem::path& path);
+std::int64_t thumbnailCacheTime(std::filesystem::file_time_type time);
 
 // makeThumbnail, going through the cache if there is one. Blocks, so call it from a worker.
 Result<ImageBuffer> makeCachedThumbnail(ThumbnailCache* cache, const std::filesystem::path& path, int maxEdge,

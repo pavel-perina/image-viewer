@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <limits>
 
@@ -171,24 +172,43 @@ QString spanText(double seconds) {
     return QObject::tr("%n days", nullptr, static_cast<int>(minutes / (24 * 60)));
 }
 
+// The moment a photo was taken, or nothing, with the reason as the row's problem.
+std::optional<QDateTime> momentTaken(MetadataRow& row, const MetadataOptions& options, const QTimeZone& typed) {
+    const auto zone = cameraZone(options, typed, row.original);
+    if (!zone.isValid()) {
+        row.problem = QObject::tr("Enter a valid camera zone or offset");
+        return {};
+    }
+    const auto clock = cameraTime(row.original);
+    const QDateTime taken(clock.date(), clock.time(), zone, QDateTime::TransitionResolution::Reject);
+    if (!taken.isValid()) {
+        row.problem = QObject::tr("Time is ambiguous or skipped in this zone. Choose an explicit offset.");
+        return {};
+    }
+    return taken;
+}
+
+// The file's time as the photo's moment. FAT, as on camera cards, keeps even seconds only, so
+// less than two apart is the same.
+void placeInTime(MetadataRow& row, const MetadataOptions& options, const QTimeZone& typed) {
+    const auto taken = momentTaken(row, options, typed);
+    if (taken && std::abs(row.fileTime.msecsTo(*taken)) >= 2000) {
+        row.proposedFileTime = *taken;
+        row.changed = true;
+    }
+}
+
 // Where a photo was by the track, or why it is left without a position.
 void placeOnTrack(MetadataRow& row, const MetadataOptions& options, const QTimeZone& typed) {
     if (row.located && !options.replaceLocation) {
         row.problem = QObject::tr("Has a location; kept");
         return;
     }
-    const auto zone = cameraZone(options, typed, row.original);
-    if (!zone.isValid()) {
-        row.problem = QObject::tr("Enter a valid camera zone or offset");
+    const auto taken = momentTaken(row, options, typed);
+    if (!taken) {
         return;
     }
-    const auto clock = cameraTime(row.original);
-    const QDateTime taken(clock.date(), clock.time(), zone, QDateTime::TransitionResolution::Reject);
-    if (!taken.isValid()) {
-        row.problem = QObject::tr("Time is ambiguous or skipped in this zone. Choose an explicit offset.");
-        return;
-    }
-    const double moment = static_cast<double>(taken.toSecsSinceEpoch()) + options.seconds;
+    const double moment = static_cast<double>(taken->toSecsSinceEpoch()) + options.seconds;
     const auto match = options.track->locate(moment);
     switch (match.kind) {
     case TrackMatch::Kind::Matched:
@@ -265,7 +285,8 @@ QList<MetadataRow> readMetadata(const QStringList& paths, int page, MetadataComm
         progress(static_cast<int>(i));
         MetadataRow row;
         row.path = paths[i];
-        row.page = isRemoval ? -1 : paths.size() == 1 ? page : 0;
+        // A file has one time, so it is its first page's.
+        row.page = isRemoval ? -1 : paths.size() == 1 && command != MetadataCommand::SetFileTime ? page : 0;
         row.directory = row.page;
         const auto path = QFileInfo(row.path).filesystemFilePath();
         const auto fail = [&](const QString& problem) {
@@ -276,6 +297,7 @@ QList<MetadataRow> readMetadata(const QStringList& paths, int page, MetadataComm
             fail(QObject::tr("Unsupported file or file unavailable"));
             continue;
         }
+        row.fileTime = QFileInfo(row.path).lastModified(QTimeZone::UTC);
         if (isRemoval) {
             // Nothing to show before Apply, which reports the files it could not change.
             rows.push_back(std::move(row));
@@ -333,6 +355,7 @@ void proposeMetadata(QList<MetadataRow>& rows, const MetadataOptions& options) {
         row.problem = row.fileProblem;
         row.proposed = {};
         row.position.reset();
+        row.proposedFileTime = {};
         row.changed = false;
         if (!row.problem.isEmpty()) {
             continue;
@@ -342,6 +365,10 @@ void proposeMetadata(QList<MetadataRow>& rows, const MetadataOptions& options) {
                 placeOnTrack(row, options, source);
             }
             continue;  // without a track: show the files and their times, change nothing
+        }
+        if (options.command == MetadataCommand::SetFileTime) {
+            placeInTime(row, options, source);
+            continue;
         }
         if (options.command == MetadataCommand::ChangeZone) {
             if (options.targetZone.trimmed().isEmpty()) {
@@ -380,6 +407,17 @@ FileJobResult applyMetadata(const QList<MetadataRow>& rows, MetadataCommand comm
         };
         if (!sameFileVersion(path, row)) {
             report(QObject::tr("File changed after the preview"));
+            continue;
+        }
+        if (command == MetadataCommand::SetFileTime) {
+            // By the difference, as the clock of file times has no one epoch on every system.
+            std::error_code error;
+            fs::last_write_time(path, row.modified + std::chrono::milliseconds(row.fileTime.msecsTo(row.proposedFileTime)), error);
+            if (error) {
+                report(QString::fromStdString(error.message()));
+            } else {
+                result.created << row.path;
+            }
             continue;
         }
         auto bytes = readFile(path);

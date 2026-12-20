@@ -113,7 +113,9 @@ Folders, thumbnails, the file chooser and what is done with files.
   or keep both, and replace sends the old file to the trash first. A file copied onto itself
   gets a free name, and one moved onto itself stays. The question is one `TransferDialog.qml`,
   shared by the browser and the file chooser.
-* Copies keep the modification time, so they still sort by when they were taken.
+* Copies keep the modification time, so they still sort by when they were taken. A copy of a
+  read-only file can be written, as the attribute says where it came from, a CD or a locked photo
+  in a camera, not what the copy is for. A moved file keeps it.
 * Folders can be created, renamed and trashed from the tree, but not yet copied or moved.
 * The folder is watched and scanned again 200 ms after changes stop coming in. F5 does it
   by hand, for network folders that do not report changes.

@@ -661,6 +661,7 @@ ApplicationWindow {
                 enabled: fileActions.idle && fileActions.metadataTargets
                 AppMenuItem { action: fileActions.changeTimeZoneAction }
                 AppMenuItem { action: fileActions.fixTimeDriftAction }
+                AppMenuItem { action: fileActions.setFileTimeAction }
                 AppMenuItem { action: fileActions.addLocationAction }
                 AppMenuItem { action: fileActions.removeGeolocationAction }
                 AppMenuItem { action: fileActions.removeMetadataAction }

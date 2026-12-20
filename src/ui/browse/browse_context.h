@@ -62,7 +62,7 @@ public:
     // Lossless edits of JPEG files, applied to the image as shown.
     enum JpegOperation { RotateClockwise, RotateCounterclockwise, Rotate180, FlipHorizontal, FlipVertical, ApplyOrientation };
     Q_ENUM(JpegOperation)
-    enum MetadataAction { ChangeTimeZone, FixTimeDrift, RemoveGeolocation, RemoveMetadata, AddLocation };
+    enum MetadataAction { ChangeTimeZone, FixTimeDrift, RemoveGeolocation, RemoveMetadata, AddLocation, SetFileTime };
     Q_ENUM(MetadataAction)
 
     explicit BrowseContext(QObject* parent = nullptr);

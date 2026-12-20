@@ -28,6 +28,12 @@ in [viewing.md](viewing.md).
   not shown beside the names: a zone's offset depends on the date, which the conversion
   already handles. Of the abbreviations, CET, EET and WET work and follow summer time; CEST,
   PST and PDT are not zones; EST is a fixed -05:00 all year, not New York's.
+* Set File Date to Time Taken gives the file's modification time the photo's moment, as copying and
+  editing lose it and file managers, backups and our own sorting go by it. The moment is found as
+  for a conversion: a zone typed, else the file's offset, else the computer's zone with the summer
+  time of that day. The content is not written, so no original is kept, and the thumbnails on disk
+  are told of the new time rather than made again. Less than two seconds apart counts as the same,
+  as FAT keeps even seconds only.
 * Time edits target the viewer's TIFF page for a single viewed file and page one in a
   browser selection. Removal covers the top-level TIFF pages. It removes EXIF and XMP,
   and supported descriptive fields, while preserving the color profile and orientation.

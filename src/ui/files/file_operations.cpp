@@ -8,9 +8,9 @@
 #include <QFileInfo>
 #include <QImage>
 #include <QObject>
-#include <QTimeZone>
 
 #include <algorithm>
+#include <filesystem>
 #include <optional>
 #include <type_traits>
 #include <variant>
@@ -36,11 +36,11 @@ bool sameFile(const QFileInfo& a, const QFileInfo& b) {
 QString problem(const QString& name, const QString& reason) { return name + QStringLiteral(": ") + reason; }
 
 // QFile::copy does not keep the time, and a copied photo should still sort by when it was taken.
-void keepModificationTime(const QString& path, const QDateTime& modified) {
-    QFile file(path);
-    if (file.open(QIODevice::ReadWrite)) {
-        file.setFileTime(modified, QFileDevice::FileModificationTime);
-    }
+// Through the standard library, as Qt sets it only on a file opened for writing, and a moved file
+// may be read-only.
+void keepModificationTime(const QString& path, std::filesystem::file_time_type modified) {
+    std::error_code ignored;
+    std::filesystem::last_write_time(QFileInfo(path).filesystemFilePath(), modified, ignored);
 }
 
 FileJobResult transfer(const QStringList& paths, const QString& folder, ConflictPolicy policy, bool move,
@@ -86,13 +86,20 @@ FileJobResult transfer(const QStringList& paths, const QString& folder, Conflict
             }
         }
 
-        const QDateTime modified = source.lastModified(QTimeZone::UTC);
+        std::error_code noTime;
+        const auto modified = std::filesystem::last_write_time(source.filesystemFilePath(), noTime);
         QFile file(path);
         if (!(move ? file.rename(target) : file.copy(target))) {
             result.problems << problem(name, file.errorString());
             continue;
         }
-        keepModificationTime(target, modified);
+        if (!move) {
+            // A copy from a CD or of a locked photo need not be read-only too.
+            QFile::setPermissions(target, QFile::permissions(target) | QFile::WriteOwner | QFile::WriteUser);
+        }
+        if (!noTime) {
+            keepModificationTime(target, modified);
+        }
         result.created << target;
     }
     progress(done);
