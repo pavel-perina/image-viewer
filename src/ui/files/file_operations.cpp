@@ -275,8 +275,9 @@ QString freeFileName(const QString& folder, const QString& name) {
     return freeNames(QDir(folder), QFileInfo(name).completeBaseName(), {name}).front();
 }
 
-GroupingOptions photoGrouping() {
+GroupingOptions photoGrouping(bool joinRawAndJpeg) {
     GroupingOptions options;
+    options.joinRawAndJpeg = joinRawAndJpeg;
     for (const std::string_view extension : supportedExtensions()) {
         options.readable.emplace_back(extension);
     }

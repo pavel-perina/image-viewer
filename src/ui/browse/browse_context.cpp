@@ -7,6 +7,7 @@
 #include <QFileInfo>
 #include <QHash>
 #include <QList>
+#include <QSet>
 #include <QStringList>
 #include <QTimeZone>
 #include <QVariantMap>
@@ -39,28 +40,27 @@ constexpr int kRetryDelayMs = 5000;   // a program writing a file may pause, and
 constexpr qsizetype kMaxWatchedFiles = 100;  // a folder may be full of damaged files
 
 // One entry per photo: the picture shown, and the names of what belongs to it.
-QList<FileEntry> listDirectory(const QString& directory) {
+QList<FileEntry> listDirectory(const QString& directory, bool joinRawAndJpeg) {
     const QFileInfoList infos = QDir(directory).entryInfoList(QDir::Files);
     std::vector<std::string> names;
     names.reserve(static_cast<std::size_t>(infos.size()));
     for (const QFileInfo& info : infos) {
         names.push_back(info.fileName().toStdString());
     }
-    const GroupingOptions grouping = photoGrouping();
     QList<FileEntry> entries;
-    for (const FileGroup& group : groupFiles(names, grouping)) {
-        const auto nameOf = [&](std::size_t file) { return infos[static_cast<qsizetype>(file)].fileName(); };
+    for (const FileGroup& group : groupFiles(names, photoGrouping(joinRawAndJpeg))) {
         const QFileInfo& info = infos[static_cast<qsizetype>(group.pictures.front())];
-        // Not yet: a RAW alone, which nothing can show.
-        if (std::ranges::find(grouping.readable, info.suffix().toLower().toStdString()) == grouping.readable.end()) {
-            continue;
-        }
         FileEntry entry{info.fileName(), info.size(), info.lastModified(QTimeZone::UTC).toMSecsSinceEpoch()};
+        const auto add = [&](std::size_t file) {
+            const QFileInfo& other = infos[static_cast<qsizetype>(file)];
+            entry.others << other.fileName();
+            entry.othersSize += other.size();
+        };
         for (const std::size_t picture : group.pictures | std::views::drop(1)) {
-            entry.others << nameOf(picture);
+            add(picture);
         }
         for (const FileGroup::Companion& companion : group.companions) {
-            entry.others << nameOf(companion.file);
+            add(companion.file);
         }
         entries.append(entry);
     }
@@ -86,6 +86,11 @@ bool readTimes(const QString& directory, QList<FileEntry>& entries, bool fromFil
             return false;
         }
         if (entry.taken) {
+            continue;
+        }
+        // Not read yet, and not to be remembered as having no time once it is.
+        if (isRawFileName(entry.name.toStdString())) {
+            entry.taken = QString();
             continue;
         }
         const QFileInfo info(QDir(directory).filePath(entry.name));
@@ -246,8 +251,8 @@ void BrowseContext::Impl::scan(BrowseContext* owner, const QStringList& toSelect
     queue.cancelGroup(group);
     const std::uint64_t generation = ++scanGeneration;
     queue.submit(group, kScanPriority, [owner, this, generation, toSelect, dir = directory, key = sortKey, down = sortDescending,
-                                        hidden = showHiddenFolders, empty = allEntries.isEmpty()](std::stop_token stop) {
-        QList<FileEntry> entries = listDirectory(dir);
+                                        hidden = showHiddenFolders, join = joinRawAndJpeg, empty = allEntries.isEmpty()](std::stop_token stop) {
+        QList<FileEntry> entries = listDirectory(dir, join);
         const int subfolders = static_cast<int>(QDir(dir).entryList(subfolderFilters(hidden)).size());
         const auto show = [&](const QStringList& select) {
             sortEntries(entries, key, down);
@@ -504,11 +509,17 @@ QString BrowseContext::summary() const {
     // Filtered: "12 of 311 files", the size of those shown.
     const QString count = m_impl->filter.isEmpty() ? QString::number(files.rowCount())
                                                    : tr("%1 of %2").arg(files.rowCount()).arg(all);
+    const int counted = m_impl->filter.isEmpty() ? files.rowCount() : all;
+    const int onDisk = files.photoFileCount();
+    QString kind = counted == 1 ? tr("file") : tr("files");
+    if (onDisk > files.rowCount()) {  // RAWs and sidecars are there too: "12 photos, 31 files"
+        kind = (counted == 1 ? tr("photo, %1 files") : tr("photos, %1 files")).arg(onDisk);
+    }
     QString text = tr("%1 %2 | %3 %4 (%5)")
                        .arg(folders)
                        .arg(folders == 1 ? tr("directory") : tr("directories"))
                        .arg(count)
-                       .arg((m_impl->filter.isEmpty() ? files.rowCount() : all) == 1 ? tr("file") : tr("files"), sizeText(total));
+                       .arg(kind, sizeText(total));
     if (selected > 0) {
         text += tr(" | %1 selected (%2)").arg(selected).arg(sizeText(selectedBytes));
     }
@@ -619,24 +630,74 @@ QStringList BrowseContext::selectedPaths() const {
     return paths;
 }
 
-QStringList BrowseContext::photoFiles(const QStringList& paths) const {
-    const QDir directory(m_impl->directory);
-    QHash<QString, const FileEntry*> entries;
-    for (const FileEntry& entry : std::as_const(m_impl->allEntries)) {
-        if (!entry.others.isEmpty()) {
-            entries.insert(directory.filePath(entry.name), &entry);
+QList<std::pair<QString, const FileEntry*>> BrowseContext::Impl::photosAt(const QStringList& paths) const {
+    const QString folder = directory.endsWith(QLatin1Char('/')) ? directory : directory + QLatin1Char('/');  // "/" has one
+    QSet<QString> names;
+    for (const QString& path : paths) {
+        if (path.startsWith(folder)) {
+            names.insert(path.sliced(folder.size()));
         }
     }
-    QStringList files;
+    QHash<QString, const FileEntry*> found;
+    for (const FileEntry& entry : allEntries) {
+        if (names.contains(entry.name)) {
+            found.insert(folder + entry.name, &entry);
+        }
+    }
+    QList<std::pair<QString, const FileEntry*>> result;
     for (const QString& path : paths) {
+        result.emplace_back(path, found.value(path));
+    }
+    return result;
+}
+
+QStringList BrowseContext::photoFiles(const QStringList& paths) const {
+    const QDir directory(m_impl->directory);
+    QStringList files;
+    for (const auto& [path, entry] : m_impl->photosAt(paths)) {
         files << path;
-        if (const FileEntry* entry = entries.value(path)) {
+        if (entry) {
             for (const QString& name : entry->others) {
                 files << directory.filePath(name);
             }
         }
     }
     files.removeDuplicates();
+    return files;
+}
+
+bool BrowseContext::hasRawAndJpeg(const QStringList& paths) const {
+    return std::ranges::any_of(m_impl->photosAt(paths), [](const auto& photo) {
+        const auto isRaw = [](const QString& name) { return isRawFileName(name.toStdString()); };
+        return photo.second && !isRaw(photo.second->name) && std::ranges::any_of(photo.second->others, isRaw);
+    });
+}
+
+QStringList BrowseContext::photoPart(const QStringList& paths, bool raw, bool onlyFromPairs) const {
+    const QDir directory(m_impl->directory);
+    QStringList files;
+    for (const auto& [path, entry] : m_impl->photosAt(paths)) {
+        if (!entry || (onlyFromPairs && !hasRawAndJpeg({path}))) {
+            continue;
+        }
+        std::vector<std::string> names{entry->name.toStdString()};
+        for (const QString& name : entry->others) {
+            names.push_back(name.toStdString());
+        }
+        for (const FileGroup& group : groupFiles(names, photoGrouping())) {
+            for (const std::size_t picture : group.pictures) {
+                if (isRawFileName(names[picture]) != raw) {
+                    continue;
+                }
+                files << directory.filePath(QString::fromStdString(names[picture]));
+                for (const FileGroup::Companion& companion : group.companions) {
+                    if (companion.picture == picture) {
+                        files << directory.filePath(QString::fromStdString(names[companion.file]));
+                    }
+                }
+            }
+        }
+    }
     return files;
 }
 
@@ -662,7 +723,8 @@ void BrowseContext::retryWhenChanged(const QString& name) {
     Impl& d = *m_impl;
     const auto entry = std::ranges::find(d.allEntries, name, &FileEntry::name);
     const QString path = QDir(d.directory).filePath(name);
-    if (entry == d.allEntries.end() || d.watcher.files().contains(path) || d.watcher.files().size() >= kMaxWatchedFiles) {
+    // A RAW fails every time, as nothing reads it yet.
+    if (entry == d.allEntries.end() || isRawFileName(name.toStdString()) || d.watcher.files().contains(path) || d.watcher.files().size() >= kMaxWatchedFiles) {
         return;
     }
     d.watcher.addPath(path);
@@ -699,6 +761,16 @@ void BrowseContext::setShowHiddenFolders(bool show) {
     if (show != m_impl->showHiddenFolders) {
         m_impl->showHiddenFolders = show;
         emit showHiddenFoldersChanged();
+        refresh();
+    }
+}
+
+bool BrowseContext::joinRawAndJpeg() const { return m_impl->joinRawAndJpeg; }
+
+void BrowseContext::setJoinRawAndJpeg(bool join) {
+    if (join != m_impl->joinRawAndJpeg) {
+        m_impl->joinRawAndJpeg = join;
+        emit joinRawAndJpegChanged();
         refresh();
     }
 }

@@ -262,6 +262,8 @@ SplitView {
                     required marked
                     required thumbnail
                     required selected
+                    required badge
+                    required files
 
                     width: grid.cellWidth
                     height: grid.cellHeight

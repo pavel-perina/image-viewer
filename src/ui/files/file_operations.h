@@ -33,8 +33,8 @@ struct FileJobResult {
     QStringList failed;    // full paths of the files that failed, where the job tells them
 };
 
-// Which files are one photo, for this build: what it can read, with a RAW and its JPEG joined.
-GroupingOptions photoGrouping();
+// Which files are one photo, for this build: what it can read, with a RAW and its JPEG joined or not.
+GroupingOptions photoGrouping(bool joinRawAndJpeg = true);
 
 // Called with the number of files finished. These functions block, so call them from a worker.
 using JobProgress = std::function<void(int done)>;

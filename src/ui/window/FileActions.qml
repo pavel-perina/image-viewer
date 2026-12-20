@@ -35,6 +35,9 @@ Item {
     function targetFiles() {
         return context.photoFiles(targetPaths)
     }
+    // For RAW Only and JPEG Only. The summary is named for when it changes: with every scan, which
+    // may have found a RAW beside the same selection.
+    readonly property bool pairTargets: context.summary !== "" && context.hasRawAndJpeg(targetPaths)
     readonly property bool hasTargets: targetPaths.length > 0
     readonly property bool idle: !context.busy && !toolActive
     // The lossless JPEG tools work only when every target is a JPEG, and not on an image with
@@ -122,9 +125,32 @@ Item {
         transferDialog.transfer(paths, folder, moving)
     }
 
-    function transferToChosen(folder) {
+    function transferTo(folder, moving) {
         rememberFolder(folder)
-        transfer(targetFiles(), folder, folderDialog.moving)
+        transfer(targetFiles(), folder, moving)
+    }
+
+    // Only the RAWs of the photos, or only their JPEGs. Removing passes over photos that do not have
+    // both, so that the other part always stays.
+    function copyPart(raw) {
+        FileClipboard.copyFiles(context.photoPart(targetPaths, raw, false))
+    }
+
+    function trashPart(raw) {
+        const paths = context.photoPart(targetPaths, raw, true)
+        guard(() => context.trash(paths))
+    }
+
+    function deletePart(raw) {
+        askToDelete(context.photoPart(targetPaths, raw, true))
+    }
+
+    function askToDelete(paths) {
+        // Kept from now on, so the selection cannot change what the answer applies to.
+        guard(() => {
+            deleteDialog.paths = paths
+            deleteDialog.open()
+        })
     }
 
     function chooseFolder(moving) {
@@ -327,14 +353,7 @@ Item {
         text: "&Delete Permanently..."
         shortcut: root.fileKeysEnabled ? "Shift+Del" : ""
         enabled: root.idle && root.hasTargets
-        onTriggered: {
-            // Kept from now on, so the selection cannot change what the answer applies to.
-            const paths = root.targetFiles()
-            root.guard(() => {
-                deleteDialog.paths = paths
-                deleteDialog.open()
-            })
-        }
+        onTriggered: root.askToDelete(root.targetFiles())
     }
     Action {
         id: copyToAction
@@ -518,6 +537,8 @@ Item {
         AppMenuItem { action: renameAction }
         AppMenuItem { action: trashAction }
         AppMenuItem { action: deleteAction }
+        PhotoPartMenu { actions: root; raw: true }
+        PhotoPartMenu { actions: root; raw: false }
         MenuSeparator {}
         AppMenuItem { action: saveAction }
         AppMenuItem { action: saveAsAction }
@@ -539,10 +560,7 @@ Item {
                 AppMenuItem {
                     required property string modelData
                     text: modelData
-                    onTriggered: {
-                        root.rememberFolder(modelData)
-                        root.transfer(root.targetPaths, modelData, false)
-                    }
+                    onTriggered: root.transferTo(modelData, false)
                 }
             }
         }
@@ -559,10 +577,7 @@ Item {
                     text: modelData
                     onTriggered: {
                         const folder = modelData
-                        root.guard(() => {
-                            root.rememberFolder(folder)
-                            root.transfer(root.targetPaths, folder, true)
-                        })
+                        root.guard(() => root.transferTo(folder, true))
                     }
                 }
             }
@@ -643,7 +658,7 @@ Item {
         property bool moving: false
         title: moving ? "Move To" : "Copy To"
         mode: "folder"
-        onChosen: (path) => root.transferToChosen(path)
+        onChosen: (path) => root.transferTo(path, folderDialog.moving)
     }
 
     TransferDialog {

@@ -41,6 +41,8 @@ class BrowseContext : public QObject {
     Q_PROPERTY(bool sortDescending READ sortDescending WRITE setSortDescending NOTIFY sortChanged)
     // Hidden folders are counted in the summary too.
     Q_PROPERTY(bool showHiddenFolders READ showHiddenFolders WRITE setShowHiddenFolders NOTIFY showHiddenFoldersChanged)
+    // Whether a RAW and its JPEG are one entry of the list, or one each.
+    Q_PROPERTY(bool joinRawAndJpeg READ joinRawAndJpeg WRITE setJoinRawAndJpeg NOTIFY joinRawAndJpegChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY jobChanged)
     Q_PROPERTY(QString jobName READ jobName NOTIFY jobChanged)
     Q_PROPERTY(int jobDone READ jobDone NOTIFY jobChanged)
@@ -90,6 +92,8 @@ public:
     bool showHiddenFolders() const;
     void setShowHiddenFolders(bool show);
     void setSortDescending(bool descending);
+    bool joinRawAndJpeg() const;
+    void setJoinRawAndJpeg(bool join);
     bool busy() const;  // while a file job runs; another cannot start until it ends
     QString jobName() const;
     int jobDone() const;
@@ -140,6 +144,12 @@ public:
     // As the last scan found them, so that what is asked about is what is then acted on. The jobs
     // below take the files they are given; only rename looks for the rest itself.
     Q_INVOKABLE QStringList photoFiles(const QStringList& paths) const;
+    // Whether any of the photos has both a RAW and a JPEG.
+    Q_INVOKABLE bool hasRawAndJpeg(const QStringList& paths) const;
+    // Only the RAWs of the photos, or only the other pictures, each with the sidecars named after it
+    // in full; those of the photo as a whole are left out. With onlyFromPairs, photos that do not
+    // have both are passed over, so that removing one part never removes a photo.
+    Q_INVOKABLE QStringList photoPart(const QStringList& paths, bool raw, bool onlyFromPairs) const;
 
     // File jobs run in the background and end with operationFinished. The folder is scanned
     // afterwards, and new files in it become the selection.
@@ -214,6 +224,7 @@ signals:
     void selectionChanged();
     void sortChanged();
     void showHiddenFoldersChanged();
+    void joinRawAndJpegChanged();
     void jobChanged();
     void historyChanged();
     void summaryChanged();

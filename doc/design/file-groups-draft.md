@@ -57,8 +57,9 @@ Only files of one folder, compared without regard to case.
 
 * **Copy, Cut, Copy To, Move To, Rename, Trash, Delete and dragging out act on the group.** The
   files are listed one by one on the clipboard, so a file manager pastes them all.
-* **This File Only** is a submenu with copy, trash and delete, as removing just the JPEGs or just
-  the RAWs is common. Trashing the last picture of a group takes the companions of that picture.
+* **RAW Only and JPEG Only** are submenus with copy, trash and delete, as removing just the one or the
+  other is common. Trash and delete pass over photos that do not have both. A part takes the sidecars
+  named after it in full.
 * **Pasting or dropping from elsewhere takes exactly what was given.** When the source folder holds
   more of the same group, a notice says how many files stayed behind. Nothing is added unasked.
 * **A name is free only if it is free for the whole group.** Camera numbers repeat, and Keep Both
@@ -126,7 +127,7 @@ also cut short and with offsets outside the file. Real files stay out of the rep
 
 1. Group rules in core, with their tests
 2. Copy, move, rename and trash act on groups
-3. The badge, the list of files, and This File Only
+3. The badge, the list of files, RAW Only and JPEG Only
 4. Notice when a paste leaves part of a group behind
 5. Reader of RW2 and ARW previews, with orientation and details
 6. RAF

@@ -109,7 +109,7 @@ reuse" in `doc/design/decisions.md`.
   `tone_graph_view`, the graph of exposure and tone with the tones before and after,
   `white_balance_ramps`, the colours under the Temperature and Tint sliders).
 * **`window`:** `Main` (window, menus, dialogs), `BrowserPage`, `ViewerPage`, `FileActions`
-  (what the file menus do), `AboutDialog`, `JpegMenu`, `Screens`, `ViewSettings`; `app_info`,
+  (what the file menus do), `AboutDialog`, `JpegMenu`, `PhotoPartMenu`, `Screens`, `ViewSettings`; `app_info`,
   `display_output` (the window's bits per channel, 10 when asked for, and whether the last
   pass dithers), `program_font`, `key_hold`.
 * **`files`:** `file_operations`, `file_job_runner`, `file_clipboard`, `strip_builder`,

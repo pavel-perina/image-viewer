@@ -128,6 +128,13 @@ Folders, thumbnails, the file chooser and what is done with files.
   there is a different one, and brings what is missing when the others were copied before.
 * Photos of one name from different folders, pasted together, are both brought, the second under a
   free name, whatever the answer: that was about the files there before.
+* One entry of the list is one photo, with a badge for what is beside the picture shown: `RAW`, `XMP`,
+  or `RAW +2`. Its tip and the info panel name the files, and the status line counts both photos and
+  files. A RAW alone is listed too, though nothing shows it yet, so that it is not lost sight of.
+* View > Group RAW and JPEG, on at first, can be turned off; then each is an entry of its own.
+* RAW Only and JPEG Only copy, trash or delete that part of the photos. Removing passes over photos
+  that do not have both, so it never removes a photo whole. Sidecars named after the whole photo
+  stay with what is left.
 * Files pasted or dropped from elsewhere are taken as given, nothing is added to them.
 * Copies keep the modification time, so they still sort by when they were taken. A copy of a
   read-only file can be written, as the attribute says where it came from, a CD or a locked photo

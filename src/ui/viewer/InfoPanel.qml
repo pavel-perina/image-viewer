@@ -10,6 +10,7 @@ Rectangle {
     id: panel
 
     required property ImageView view
+    property var files: []  // the names of the photo's files; listed when there are several
     property bool logScale: Preferences.histogramLogScale
     property bool fitRange: Preferences.histogramFitRange
 
@@ -123,6 +124,22 @@ Rectangle {
                         }
                     }
                 }
+            }
+
+            Label {
+                visible: panel.files.length > 1
+                Layout.topMargin: 8
+                text: "Files"
+                font.bold: true
+                color: Theme.onImage
+            }
+            Label {
+                objectName: "photoFiles"
+                visible: panel.files.length > 1
+                Layout.fillWidth: true
+                text: panel.files.join("\n")
+                color: Theme.onImage
+                wrapMode: Text.WrapAnywhere
             }
         }
     }

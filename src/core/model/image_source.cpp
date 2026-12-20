@@ -24,6 +24,7 @@
 #include "core/formats/png_source.h"
 #include "core/formats/legacy/tga_source.h"
 #include "core/formats/tiff_source.h"
+#include "core/util/file_groups.h"
 #ifdef IV_HAVE_WEBP
 #include "core/formats/webp_source.h"
 #endif
@@ -52,7 +53,8 @@ Result<std::shared_ptr<ImageSource>> openImageSource(const std::filesystem::path
         file.read(reinterpret_cast<char*>(header.data()), static_cast<std::streamsize>(header.size()));
     }
 
-    Result<std::shared_ptr<ImageSource>> source = std::unexpected("unsupported image format");
+    Result<std::shared_ptr<ImageSource>> source = std::unexpected(
+        isRawFileName(path.filename().string()) ? "camera RAW files cannot be shown yet" : "unsupported image format");
     if (isTiff(header)) {
         source = openTiffSource(path);
     } else {

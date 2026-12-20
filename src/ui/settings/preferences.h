@@ -37,6 +37,7 @@ class Preferences : public QObject {
     // Where Adjust lists colour tables (.cube) from, with its subfolders; empty for none.
     Q_PROPERTY(QString colorTablesFolder READ colorTablesFolder WRITE setColorTablesFolder NOTIFY colorTablesFolderChanged)
     Q_PROPERTY(int sortKey READ sortKey WRITE setSortKey NOTIFY sortKeyChanged)
+    Q_PROPERTY(bool joinRawAndJpeg READ joinRawAndJpeg WRITE setJoinRawAndJpeg NOTIFY joinRawAndJpegChanged)
     Q_PROPERTY(bool sortDescending READ sortDescending WRITE setSortDescending NOTIFY sortDescendingChanged)
     Q_PROPERTY(bool askBeforeEditing READ askBeforeEditing WRITE setAskBeforeEditing NOTIFY askBeforeEditingChanged)
     Q_PROPERTY(bool trimEdges READ trimEdges WRITE setTrimEdges NOTIFY trimEdgesChanged)
@@ -101,6 +102,8 @@ public:
     void setColorTablesFolder(QString value);
     int sortKey() const;
     void setSortKey(int value);
+    bool joinRawAndJpeg() const;
+    void setJoinRawAndJpeg(bool value);
     bool sortDescending() const;
     void setSortDescending(bool value);
     bool askBeforeEditing() const;
@@ -141,6 +144,7 @@ signals:
     void displayProfileChanged();
     void colorTablesFolderChanged();
     void sortKeyChanged();
+    void joinRawAndJpegChanged();
     void sortDescendingChanged();
     void askBeforeEditingChanged();
     void trimEdgesChanged();

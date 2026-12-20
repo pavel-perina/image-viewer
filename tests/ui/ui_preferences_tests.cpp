@@ -30,6 +30,7 @@ const QList<Choice> choices{
     {"colorManaged", "Color/enabled", true, false},
     {"displayProfile", "Color/displayProfile", QString(), QStringLiteral("/test/display.icc")},
     {"sortKey", "Browser/sortKey", 0, 2},
+    {"joinRawAndJpeg", "Browser/joinRawAndJpeg", true, false},
     {"sortDescending", "Browser/sortDescending", false, true},
     {"askBeforeEditing", "FileOperations/askBeforeEditing", true, false},
     {"trimEdges", "FileOperations/trimEdges", false, true},

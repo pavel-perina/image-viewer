@@ -14,6 +14,7 @@
 #include <memory>
 #include <mutex>
 
+#include "core/util/file_groups.h"
 #include "core/model/image_buffer.h"
 #include "core/background/thumbnail_cache.h"
 #include "core/background/work_queue.h"
@@ -148,6 +149,9 @@ QQuickImageResponse* ThumbnailProvider::requestImageResponse(const QString& id, 
 QString ThumbnailProvider::failureText(const QString& url) {
     const QString prefix = QStringLiteral("image://") + QLatin1StringView(kProviderId) + QLatin1Char('/');
     const QString id = url.startsWith(prefix) ? url.mid(prefix.size()) : url;
+    if (isRawFileName(QByteArray::fromHex(id.section(QLatin1Char('/'), 0, 0).toLatin1()).toStdString())) {
+        return QStringLiteral("No preview yet");
+    }
     const std::scoped_lock lock(tooLargeMutex);
     return tooLargeIds.contains(id) ? QStringLiteral("File too big") : QStringLiteral("Invalid image file");
 }

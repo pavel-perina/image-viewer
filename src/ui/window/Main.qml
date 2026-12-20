@@ -110,6 +110,7 @@ ApplicationWindow {
     BrowseContext {
         id: context
         showHiddenFolders: Preferences.showHiddenFolders
+        joinRawAndJpeg: Preferences.joinRawAndJpeg
         onEmptied: window.viewing = false
     }
 
@@ -531,6 +532,14 @@ ApplicationWindow {
         }
     }
     Action {
+        id: joinRawAndJpegAction
+        text: "Group RA&W and JPEG"
+        property string keywords: "pair stack join one photo"
+        checkable: true
+        checked: Preferences.joinRawAndJpeg
+        onTriggered: Preferences.joinRawAndJpeg = checked
+    }
+    Action {
         id: hiddenFoldersAction
         text: "Show &Hidden Folders"
         property string keywords: "dotfiles"
@@ -616,6 +625,8 @@ ApplicationWindow {
             AppMenuItem { action: fileActions.deleteAction }
             AppMenuItem { action: fileActions.copyToAction }
             AppMenuItem { action: fileActions.moveToAction }
+            PhotoPartMenu { actions: fileActions; raw: true }
+            PhotoPartMenu { actions: fileActions; raw: false }
             MenuSeparator {}
             AppMenuItem { action: fileActions.newFolderAction }
             AppMenuItem { action: fileActions.openFolderAction }
@@ -690,6 +701,7 @@ ApplicationWindow {
                     }
                 }
             }
+            AppMenuItem { action: joinRawAndJpegAction }
             AppMenuItem { action: hiddenFoldersAction }
             MenuSeparator {}
             // Make Favourite and Leave Out are buttons over the candidate, there only while

@@ -582,6 +582,108 @@ TEST(Photos, AFailedRenameGivesTheNamesBack) {
     EXPECT_EQ(sidecar.created, QStringList{f.path(QStringLiteral("q.JPG"))}) << "a sidecar is not worth undoing it";
 }
 
+// Why: what Del takes has to be seen beforehand. Input: the photo of four files, a RAW alone with a
+// sidecar, a JPEG alone. The truth is the badges, the names behind them and the counts.
+TEST(Photos, ShowWhatBelongsToThem) {
+    PhotoFixture f;
+    f.writeBytes(f.path(QStringLiteral("r.ARW")), 10);
+    f.writeBytes(f.path(QStringLiteral("r.xmp")), 10);
+    f.writeBytes(f.path(QStringLiteral("a.xmp")), 10);
+    f.context.refresh();
+    ASSERT_TRUE(waitUntil([&] { return f.context.fileCount() == 3; }));
+    const auto* files = f.context.files();
+    const auto value = [&](int row, const char* role) { return files->data(files->index(row, 0), files->roleNames().key(role)); };
+    EXPECT_EQ(value(0, "badge").toString(), QStringLiteral("XMP"));
+    EXPECT_EQ(value(1, "badge").toString(), QStringLiteral("RAW +2"));
+    EXPECT_EQ(value(1, "files").toStringList().join(u' '), kPhoto);
+    EXPECT_EQ(value(2, "name").toString(), QStringLiteral("r.ARW")) << "a RAW alone is listed too";
+    EXPECT_EQ(value(2, "badge").toString(), QStringLiteral("RAW +1"));
+    EXPECT_TRUE(f.context.summary().contains(QStringLiteral("3 photos, 8 files"))) << f.context.summary().toStdString();
+
+    // A sidecar written later changes the badge and leaves the thumbnail and the rows alone.
+    QSignalSpy changes(files, &QAbstractItemModel::dataChanged);
+    QSignalSpy resets(files, &QAbstractItemModel::modelReset);
+    ASSERT_TRUE(QFile::remove(f.path(QStringLiteral("a.xmp"))));
+    f.context.refresh();
+    ASSERT_TRUE(waitUntil([&] { return value(0, "badge").toString().isEmpty(); }));
+    EXPECT_EQ(resets.count(), 0);
+    for (const auto& change : changes) {
+        EXPECT_FALSE(change.at(2).value<QList<int>>().contains(files->roleNames().key("thumbnail")));
+    }
+}
+
+// Why: deleting just the JPEGs, or the RAWs not worth keeping, is common, and must never remove a
+// photo there is only one picture of. A sidecar of the whole photo stays with what is left.
+TEST(Photos, CanBeTakenByPart) {
+    PhotoFixture f;
+    f.writeBytes(f.path(QStringLiteral("r.ARW")), 10);
+    f.context.refresh();
+    ASSERT_TRUE(waitUntil([&] { return f.context.fileCount() == 3; }));
+    f.context.selectAll();
+    const QStringList all = f.context.selectedPaths();
+    const auto part = [&](bool raw, bool onlyFromPairs) {
+        QStringList names;
+        for (const QString& path : f.context.photoPart(all, raw, onlyFromPairs)) {
+            names << QFileInfo(path).fileName();
+        }
+        return names.join(u' ').toStdString();
+    };
+    EXPECT_TRUE(f.context.hasRawAndJpeg(all));
+    EXPECT_FALSE(f.context.hasRawAndJpeg({f.path(QStringLiteral("a.jpg")), f.path(QStringLiteral("r.ARW"))}));
+    EXPECT_EQ(part(true, true), "p.RW2 p.RW2.pp3");
+    EXPECT_EQ(part(true, false), "p.RW2 p.RW2.pp3 r.ARW");
+    EXPECT_EQ(part(false, true), "p.JPG");
+    EXPECT_EQ(part(false, false), "a.jpg p.JPG");
+}
+
+// Apart, each is listed and acted on alone; photo.xmp goes with the RAW, for which editors write it.
+TEST(Photos, RawAndJpegCanBeListedApart) {
+    PhotoFixture f;
+    f.context.setJoinRawAndJpeg(false);
+    ASSERT_TRUE(waitUntil([&] { return f.context.fileCount() == 3; }));
+    EXPECT_EQ(f.photo(), QStringList{f.path(QStringLiteral("p.JPG"))});
+    EXPECT_EQ(f.context.photoFiles({f.path(QStringLiteral("p.RW2"))}).size(), 3);
+    f.context.setJoinRawAndJpeg(true);
+    EXPECT_TRUE(waitUntil([&] { return f.photo().size() == 4; }));
+}
+
+// Through the window: the menus act on whole photos or the part asked for. A folder used before, in
+// Copy To, once took the JPEG alone.
+TEST(Photos, TheMenusTakeTheWholePhotoOrThePartAskedFor) {
+    QTemporaryDir target;
+    const auto write = [](const QString& path) {
+        QFile file(path);
+        ASSERT_TRUE(file.open(QIODevice::WriteOnly));
+        file.write("raw");
+    };
+    MainFixture f([&](const QTemporaryDir& dir) {
+        writeJpeg(dir.filePath(QStringLiteral("p.JPG")));
+        write(dir.filePath(QStringLiteral("p.RW2")));
+        write(dir.filePath(QStringLiteral("p.xmp")));
+    }, QString());
+    ASSERT_NE(f.window, nullptr);
+    ASSERT_TRUE(waitUntil([&] { return f.context->fileCount() == 1 && f.context->selectedCount() == 1; }));
+    QObject* actions = f.find(QStringLiteral("fileActions"));
+    ASSERT_NE(actions, nullptr);
+    EXPECT_TRUE(waitUntil([&] { return actions->property("pairTargets").toBool(); }));
+    auto* badge = findNamed(f.window->contentItem(), QStringLiteral("thumbnailBadge"));
+    ASSERT_NE(badge, nullptr);
+    EXPECT_TRUE(badge->isVisible());
+
+    QMetaObject::invokeMethod(actions, "transferTo", Q_ARG(QVariant, target.path()), Q_ARG(QVariant, false));
+    ASSERT_TRUE(waitUntil([&] { return !f.context->busy() && PhotoFixture::listing(target) == QStringLiteral("p.JPG p.RW2 p.xmp"); }));
+
+    QMetaObject::invokeMethod(actions, "deletePart", Q_ARG(QVariant, true));
+    QObject* dialog = f.action(QStringLiteral("permanentDeleteDialog"));
+    ASSERT_NE(dialog, nullptr);
+    ASSERT_TRUE(waitUntil([&] { return dialog->property("opened").toBool(); }));
+    EXPECT_EQ(dialog->property("paths").toStringList(), QStringList{f.dir.filePath(QStringLiteral("p.RW2"))});
+    QMetaObject::invokeMethod(dialog, "accept");
+    ASSERT_TRUE(waitUntil([&] { return !f.context->busy() && PhotoFixture::listing(f.dir) == QStringLiteral("p.JPG p.xmp"); }));
+    EXPECT_TRUE(waitUntil([&] { return !actions->property("pairTargets").toBool(); }));
+    EXPECT_TRUE(f.warnings.isEmpty()) << f.warnings.join(u'|').toStdString();
+}
+
 // With the RAW there too, a copied photo is no longer a single file, and would not paste into a
 // document as a picture.
 TEST(Clipboard, AWholePhotoIsThereAsItsPictureToo) {
