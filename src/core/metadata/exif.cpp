@@ -27,6 +27,8 @@ enum Tag : std::uint32_t {
     ExifIfd = 0x8769,
     GpsIfd = 0x8825,
     Iso = 0x8827,
+    StandardOutputSensitivity = 0x8831,
+    RecommendedExposureIndex = 0x8832,
     DateTimeOriginal = 0x9003,
     OffsetTimeOriginal = 0x9011,
     ExposureBias = 0x9204,
@@ -317,6 +319,10 @@ ExifData parseExif(std::span<const std::uint8_t> app1) {
     std::string dateOriginal;
     std::string offsetOriginal;
     std::uint64_t colorSpace = 0;
+    // The ISO tag holds no more than 65535, which then means "see one of these".
+    constexpr int kIsoLimit = 65535;
+    std::uint32_t outputSensitivity = 0;
+    std::uint32_t exposureIndex = 0;
     std::size_t interopIfd = 0;
     if (exifIfd != 0) {
         reader.forEachEntry(exifIfd, [&](std::size_t entry) {
@@ -352,6 +358,8 @@ ExifData parseExif(std::span<const std::uint8_t> app1) {
                     exif.iso = static_cast<int>(*value);
                 }
                 break;
+            case StandardOutputSensitivity: outputSensitivity = reader.integer(entry).value_or(0); break;
+            case RecommendedExposureIndex:  exposureIndex = reader.integer(entry).value_or(0); break;
             case FocalLength35mm:
                 if (const auto value = reader.integer(entry); value && *value > 0) {
                     exif.focalLength35mm = static_cast<double>(*value);
@@ -360,6 +368,10 @@ ExifData parseExif(std::span<const std::uint8_t> app1) {
             default: break;
             }
         });
+    }
+    if (const std::uint32_t real = exposureIndex ? exposureIndex : outputSensitivity;
+        exif.iso == kIsoLimit && real > kIsoLimit && real <= 1u << 30) {
+        exif.iso = static_cast<int>(real);
     }
     // Design rule for cameras: "R03" marks Adobe RGB, and 1 would mean sRGB.
     if (interopIfd != 0 && colorSpace != 1) {

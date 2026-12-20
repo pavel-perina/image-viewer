@@ -438,6 +438,20 @@ TEST_F(RawPreviews, GiveTheTimeTakenAndForgetWhatCannotBeRead) {
     EXPECT_EQ(known(folder / "q.x3f"), std::nullopt);
 }
 
+// Why: a photo at ISO 102400 was said to be at 65535, the most the old tag holds. Truth: the tag
+// added for larger ones, and the old one when nothing larger is given.
+TEST(Exif, GivesAnIsoTooLargeForItsTag) {
+    const auto isoOf = [](std::uint32_t iso, std::uint32_t index) {
+        RawFile file(42);
+        const std::uint32_t exif = file.appendDirectory({{0x8827, kShort, 1, iso}, {0x8832, kLong, 1, index}});
+        file.directory(16, {{0x8769, kLong, 1, exif}});
+        return parseExif(file.bytes).iso;
+    };
+    EXPECT_EQ(isoOf(65535, 102400), 102400);
+    EXPECT_EQ(isoOf(65535, 0), 65535);
+    EXPECT_EQ(isoOf(400, 102400), 400);
+}
+
 // Files are untrusted: cut short anywhere, pointing outside themselves or in circles, they give an
 // error and nothing is read past the end, which the sanitizers would tell.
 TEST_F(RawPreviews, SurviveDamagedFiles) {
