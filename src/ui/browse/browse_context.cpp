@@ -374,6 +374,9 @@ void BrowseContext::Impl::startJob(BrowseContext* owner, const QString& name, in
             scan(owner, toSelect);
         }
         emit owner->operationFinished(result.problems);
+        if (!result.created.isEmpty() && !result.leftBehind.isEmpty()) {
+            emit owner->filesLeftBehind(result.leftBehind);
+        }
     });
 }
 

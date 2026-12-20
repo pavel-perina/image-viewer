@@ -684,6 +684,62 @@ TEST(Photos, TheMenusTakeTheWholePhotoOrThePartAskedFor) {
     EXPECT_TRUE(f.warnings.isEmpty()) << f.warnings.join(u'|').toStdString();
 }
 
+// Why: a JPEG brought from a file manager leaves its RAW where nobody looks for it again. Input:
+// parts of the photo of four files. Truth: what is missing in the target, and nothing for a whole
+// photo, for files the target has, or for a RAW that is listed as a photo of its own.
+TEST(Photos, TellWhatAPartOfThemLeavesBehind) {
+    PhotoFixture f;
+    const auto rest = [&](const QStringList& names, bool join = true) {
+        QStringList paths;
+        for (const QString& name : names) {
+            paths << f.path(name);
+        }
+        QStringList left;
+        for (const QString& path : iv::restOfPhotos(paths, f.other.path(), join)) {
+            left << QFileInfo(path).fileName();
+        }
+        left.sort();
+        return left.join(u' ').toStdString();
+    };
+    const QString jpeg = QStringLiteral("p.JPG");
+    EXPECT_EQ(rest({jpeg, QStringLiteral("a.jpg")}), "p.RW2 p.RW2.pp3 p.xmp");
+    EXPECT_EQ(rest({QStringLiteral("p.xmp")}), "p.JPG p.RW2 p.RW2.pp3");
+    EXPECT_EQ(rest(kPhoto.split(u' ')), "");
+    EXPECT_EQ(rest({jpeg}, false), "");
+    EXPECT_EQ(rest({QStringLiteral("notes.txt")}), "");
+    f.writeBytes(f.otherPath(QStringLiteral("p.RW2")), 20);
+    EXPECT_EQ(rest({jpeg}), "p.RW2.pp3 p.xmp");
+}
+
+// The same through the window: pasted from elsewhere it is told, after JPEG Only it is not, as that
+// was asked for.
+TEST(Photos, ANoticeTellsWhatAPasteLeftBehind) {
+    PhotoFixture source;
+    MainFixture f(1);
+    ASSERT_NE(f.window, nullptr);
+    iv::FileClipboard clipboard;
+    auto* notice = findNamed(f.window->contentItem(), QStringLiteral("fileNotice"));
+    QObject* actions = f.find(QStringLiteral("fileActions"));
+    ASSERT_NE(notice, nullptr);
+    ASSERT_NE(actions, nullptr);
+    const QString jpeg = source.path(QStringLiteral("p.JPG"));
+    const QString pasted = f.dir.filePath(QStringLiteral("p.JPG"));
+
+    clipboard.copyPart({jpeg});
+    EXPECT_TRUE(clipboard.isChosenPart());
+    QMetaObject::invokeMethod(actions, "paste");
+    ASSERT_TRUE(waitUntil([&] { return QFile::exists(pasted) && !f.context->busy(); }));
+    QCoreApplication::processEvents();
+    EXPECT_FALSE(notice->isVisible());
+
+    ASSERT_TRUE(QFile::remove(pasted));
+    clipboard.copyFiles({jpeg});
+    QMetaObject::invokeMethod(actions, "paste");
+    EXPECT_TRUE(waitUntil([&] { return notice->isVisible(); }));
+    EXPECT_TRUE(notice->property("text").toString().startsWith(QStringLiteral("3 files"))) << notice->property("text").toString().toStdString();
+    EXPECT_TRUE(f.warnings.isEmpty()) << f.warnings.join(u'|').toStdString();
+}
+
 // With the RAW there too, a copied photo is no longer a single file, and would not paste into a
 // document as a picture.
 TEST(Clipboard, AWholePhotoIsThereAsItsPictureToo) {

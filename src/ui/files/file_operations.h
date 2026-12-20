@@ -31,10 +31,15 @@ struct FileJobResult {
     QStringList created;   // full paths of the new files
     QStringList problems;  // one "name: reason" per file that failed
     QStringList failed;    // full paths of the files that failed, where the job tells them
+    QStringList leftBehind;  // after copying or moving, what restOfPhotos said before it
 };
 
 // Which files are one photo, for this build: what it can read, with a RAW and its JPEG joined or not.
 GroupingOptions photoGrouping(bool joinRawAndJpeg = true);
+
+// Files that belong to the photos of those given, are not among them, and are not in the target
+// folder under their names either: the RAW of a JPEG dragged here from a file manager, say.
+QStringList restOfPhotos(const QStringList& paths, const QString& folder, bool joinRawAndJpeg);
 
 // Called with the number of files finished. These functions block, so call them from a worker.
 using JobProgress = std::function<void(int done)>;

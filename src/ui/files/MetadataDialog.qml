@@ -270,6 +270,14 @@ DialogWindow {
         }
 
         Label {
+            objectName: "metadataBesideRaw"
+            visible: dialog.paths.length > 0 && dialog.context.hasRawAndJpeg(dialog.paths)
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            text: "Only the JPEG changes, not the RAW beside it."
+        }
+
+        Label {
             objectName: "metadataChecking"
             visible: dialog.rows.length === 0 && (dialog.pending || dialog.context.busy)
             Layout.fillWidth: true

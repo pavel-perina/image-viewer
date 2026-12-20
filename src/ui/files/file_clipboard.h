@@ -31,6 +31,9 @@ public:
     // when they are one photo, is there also as an image, which arrives a moment later as it has
     // to be decoded.
     Q_INVOKABLE void copyFiles(const QStringList& paths, const QString& picture = {});
+    // Only the RAWs or JPEGs of photos, chosen so: pasting them says nothing of the rest.
+    Q_INVOKABLE void copyPart(const QStringList& paths);
+    Q_INVOKABLE bool isChosenPart() const;
     // Files marked as cut, as file managers mark them: the one that pastes moves them. Without
     // an image, as the files are to go rather than be copied.
     Q_INVOKABLE void cutFiles(const QStringList& paths);
@@ -52,6 +55,7 @@ signals:
     void changed();
 
 private:
+    void copy(const QStringList& paths, const QString& picture, bool part);
     void look();  // asks the clipboard whether something can be pasted
 
     bool m_canPaste = false;

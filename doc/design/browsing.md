@@ -131,11 +131,15 @@ Folders, thumbnails, the file chooser and what is done with files.
 * One entry of the list is one photo, with a badge for what is beside the picture shown: `RAW`, `XMP`,
   or `RAW +2`. Its tip and the info panel name the files, and the status line counts both photos and
   files. A RAW alone is listed too, though nothing shows it yet, so that it is not lost sight of.
+* A JPEG XL stands in for the JPEG when there is none, so that converting does not split the pair.
 * View > Group RAW and JPEG, on at first, can be turned off; then each is an entry of its own.
 * RAW Only and JPEG Only copy, trash or delete that part of the photos. Removing passes over photos
   that do not have both, so it never removes a photo whole. Sidecars named after the whole photo
   stay with what is left.
-* Files pasted or dropped from elsewhere are taken as given, nothing is added to them.
+* Files pasted or dropped from elsewhere are taken as given, nothing is added to them. When the
+  source folder has more of the same photos, a notice says so; not after RAW Only or JPEG Only, as
+  that part was asked for, nor for files the target has already.
+* Turning a JPEG in place, or changing its metadata, leaves its RAW as it is, and the dialogs say so.
 * Copies keep the modification time, so they still sort by when they were taken. A copy of a
   read-only file can be written, as the attribute says where it came from, a CD or a locked photo
   in a camera, not what the copy is for. A moved file keeps it.

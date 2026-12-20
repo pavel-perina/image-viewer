@@ -79,8 +79,12 @@ void BrowseContext::copyTo(const QStringList& paths, const QString& folder, Conf
         return;
     }
     m_impl->startJob(this, tr("Copying"), static_cast<int>(paths.size()),
-                     [paths, folder, policy = toPolicy(conflict)](std::stop_token stop, const JobProgress& progress) {
-                         return copyFiles(paths, folder, policy, stop, progress);
+                     [paths, folder, policy = toPolicy(conflict), join = m_impl->joinRawAndJpeg](
+                         std::stop_token stop, const JobProgress& progress) {
+                         const QStringList rest = restOfPhotos(paths, folder, join);
+                         FileJobResult result = copyFiles(paths, folder, policy, stop, progress);
+                         result.leftBehind = rest;
+                         return result;
                      });
 }
 
@@ -89,8 +93,12 @@ void BrowseContext::moveTo(const QStringList& paths, const QString& folder, Conf
         return;
     }
     m_impl->startJob(this, tr("Moving"), static_cast<int>(paths.size()),
-                     [paths, folder, policy = toPolicy(conflict)](std::stop_token stop, const JobProgress& progress) {
-                         return moveFiles(paths, folder, policy, stop, progress);
+                     [paths, folder, policy = toPolicy(conflict), join = m_impl->joinRawAndJpeg](
+                         std::stop_token stop, const JobProgress& progress) {
+                         const QStringList rest = restOfPhotos(paths, folder, join);
+                         FileJobResult result = moveFiles(paths, folder, policy, stop, progress);
+                         result.leftBehind = rest;
+                         return result;
                      });
 }
 

@@ -25,7 +25,7 @@ struct CompanionRule {
 struct GroupingOptions {
     std::vector<std::string> readable;  // extensions of the pictures this build can show
     std::vector<CompanionRule> companions = {{"xmp"}, {"pp3"}};
-    bool joinRawAndJpeg = true;
+    bool joinRawAndJpeg = true;  // or a JPEG XL, which a JPEG can be converted to
 };
 
 // Files are given by their place in the list of names.
@@ -36,7 +36,8 @@ struct FileGroup {
         std::optional<std::size_t> picture;
         bool operator==(const Companion&) const = default;
     };
-    // At least one. The first is the one to show: one that can be read, a JPEG before a RAW.
+    // At least one. The first is the one to show: one that can be read, a JPEG or
+    // JPEG XL before a RAW.
     std::vector<std::size_t> pictures;
     std::vector<Companion> companions;
     bool operator==(const FileGroup&) const = default;

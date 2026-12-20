@@ -28,6 +28,11 @@ Item {
     property var guard: (proceed) => proceed()
 
     signal saveCancelled()
+    // Something to tell that needs no answer.
+    signal noticed(string text)
+
+    // The files being transferred are a part of their photos the user asked for.
+    property bool partChosen: false
 
     // The large view shows one image, whatever was selected before entering it.
     readonly property var targetPaths: viewing ? (context.currentPath ? [context.currentPath] : []) : context.selectedPaths
@@ -97,6 +102,7 @@ Item {
     function drop(paths, folder, moving) {
         if (!root.idle)
             return
+        partChosen = false
         if (moving)
             root.guard(() => root.transfer(paths, folder, true))
         else
@@ -126,6 +132,7 @@ Item {
     }
 
     function transferTo(folder, moving) {
+        partChosen = false
         rememberFolder(folder)
         transfer(targetFiles(), folder, moving)
     }
@@ -133,7 +140,7 @@ Item {
     // Only the RAWs of the photos, or only their JPEGs. Removing passes over photos that do not have
     // both, so that the other part always stays.
     function copyPart(raw) {
-        FileClipboard.copyFiles(context.photoPart(targetPaths, raw, false))
+        FileClipboard.copyPart(context.photoPart(targetPaths, raw, false))
     }
 
     function trashPart(raw) {
@@ -162,6 +169,7 @@ Item {
     // Files that were cut are moved, and the clipboard emptied, as they are no longer there.
     function paste() {
         const files = FileClipboard.files()
+        partChosen = FileClipboard.isChosenPart()
         if (files.length === 0) {
             context.pasteImage()
         } else if (FileClipboard.isCut()) {
@@ -691,9 +699,11 @@ Item {
         objectName: "jpegEditDialog"
         kind: "question"
         property var paths: []
+        readonly property bool besideRaw: paths.length > 0 && root.context.hasRawAndJpeg(paths)
         property int operation: BrowseContext.RotateClockwise
         text: root.fileCountText(paths, "files") + " will change in place. Nothing is recompressed, so no "
               + "quality is lost, and the EXIF orientation is reset to match."
+              + (besideRaw ? "\n\nOnly the JPEG changes, not the RAW beside it." : "")
         standardButtons: Dialog.Ok | Dialog.Cancel
         extras: [
             CheckBox {
@@ -767,6 +777,14 @@ Item {
                 text += "\n\nand " + (problems.length - limit) + " more"
             problemDialog.text = text
             problemDialog.open()
+        }
+        function onFilesLeftBehind(paths) {
+            if (root.partChosen)
+                return
+            const name = root.folderName(paths[0])
+            root.noticed(paths.length === 1 ? name + " belongs to the same photo and stayed in the source folder."
+                                            : paths.length + " files of the same photos, " + name
+                                              + " and others, stayed in the source folder.")
         }
     }
 }

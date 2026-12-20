@@ -14,7 +14,7 @@ namespace {
 
 GroupingOptions options() {
     GroupingOptions result;
-    result.readable = {"jpg", "jpeg", "png", "tif"};
+    result.readable = {"jpg", "jpeg", "png", "tif", "jxl"};
     return result;
 }
 
@@ -46,6 +46,14 @@ TEST(FileGroups, JoinsARawWithItsJpegAndShowsTheJpeg) {
     // A RAW alone is a photo too, and so is one with a DNG made from it.
     EXPECT_EQ(grouped({"P1.RW2"}), (Lines{"P1.RW2"}));
     EXPECT_EQ(grouped({"P1.RW2", "P1.dng", "P1.jpg"}), (Lines{"P1.jpg + P1.dng + P1.RW2"}));
+}
+
+// Why: converting the JPEG to JPEG XL and trashing it must not split the pair. With both there, only
+// the JPEG joins, as two JPEGs do not either.
+TEST(FileGroups, JoinsARawWithAJpegXlInPlaceOfTheJpeg) {
+    EXPECT_EQ(grouped({"P1.RW2", "P1.jxl", "P1.xmp"}), (Lines{"P1.jxl + P1.RW2 | P1.xmp"}));
+    EXPECT_EQ(grouped({"P1.RW2", "P1.jxl", "P1.jpg"}), (Lines{"P1.jxl", "P1.jpg + P1.RW2"}));
+    EXPECT_EQ(grouped({"P1.jxl", "P1.jpg"}), (Lines{"P1.jxl", "P1.jpg"}));
 }
 
 // With the joining turned off, each picture is moved alone, and a sidecar must still go somewhere:

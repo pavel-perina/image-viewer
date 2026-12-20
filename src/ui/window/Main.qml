@@ -126,6 +126,7 @@ ApplicationWindow {
         toolActive: window.toolActive
         fileKeysEnabled: window.viewing || browserPage.filesFocused
         onSaveCancelled: window.pendingLeave = null
+        onNoticed: (text) => fileNotice.show("info", text)
     }
 
     Connections {
@@ -959,6 +960,15 @@ ApplicationWindow {
             guard: window.leaveImage
             onFileMenuRequested: fileActions.fileMenu.popup()
         }
+    }
+
+    Notice {
+        id: fileNotice
+        objectName: "fileNotice"
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 16
+        maxTextWidth: Math.min(560, parent.width - 80)
     }
 
     AppFileChooser {

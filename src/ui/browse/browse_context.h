@@ -231,6 +231,9 @@ signals:
     // The last image of the directory went away (not hidden by the filter).
     void emptied();
     void operationFinished(const QStringList& problems);
+    // Files of photos just copied or moved that were not among those given, and stayed where they
+    // are. Comes after operationFinished.
+    void filesLeftBehind(const QStringList& paths);
     // A folder from createFolder now exists. Comes just before its operationFinished.
     void folderCreated(const QString& path);
     // These files have new contents, so whatever shows them should load them again.

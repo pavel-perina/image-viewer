@@ -29,13 +29,14 @@ constexpr int kClipboardImageEdge = 16384;
 // How file managers mark files cut rather than copied, so that the one that pastes moves them.
 constexpr const char* kKdeCut = "application/x-kde-cutselection";
 constexpr const char* kGnomeFiles = "x-special/gnome-copied-files";
+constexpr const char* kChosenPart = "application/x-imageviewer-part";  // of ours alone
 #ifdef Q_OS_WIN
 constexpr const char* kWindowsDropEffect = "application/x-qt-windows-mime;value=\"Preferred DropEffect\"";
 constexpr quint32 kDropEffectCopy = 1;
 constexpr quint32 kDropEffectMove = 2;
 #endif
 
-QMimeData* filesMimeData(const QStringList& paths, bool cut = false) {
+QMimeData* filesMimeData(const QStringList& paths, bool cut = false, bool part = false) {
     auto* mime = new QMimeData;
     QList<QUrl> urls;
     QByteArray gnomeFiles = cut ? "cut" : "copy";
@@ -48,6 +49,9 @@ QMimeData* filesMimeData(const QStringList& paths, bool cut = false) {
     mime->setData(QString::fromLatin1(kGnomeFiles), gnomeFiles);
     if (cut) {
         mime->setData(QString::fromLatin1(kKdeCut), "1");
+    }
+    if (part) {
+        mime->setData(QString::fromLatin1(kChosenPart), "1");
     }
 #ifdef Q_OS_WIN
     // A DWORD, as Explorer writes it.
@@ -70,12 +74,21 @@ FileClipboard::~FileClipboard() {
     m_queue.waitGroup(m_group);
 }
 
-void FileClipboard::copyFiles(const QStringList& paths, const QString& picture) {
+void FileClipboard::copyFiles(const QStringList& paths, const QString& picture) { copy(paths, picture, false); }
+
+void FileClipboard::copyPart(const QStringList& paths) { copy(paths, {}, true); }
+
+bool FileClipboard::isChosenPart() const {
+    const QMimeData* mime = QGuiApplication::clipboard()->mimeData();
+    return mime && mime->hasFormat(QString::fromLatin1(kChosenPart));
+}
+
+void FileClipboard::copy(const QStringList& paths, const QString& picture, bool part) {
     if (paths.isEmpty()) {
         return;
     }
     QClipboard* clipboard = QGuiApplication::clipboard();
-    QMimeData* mime = filesMimeData(paths);
+    QMimeData* mime = filesMimeData(paths, false, part);
     clipboard->setMimeData(mime);
     const QString shown = paths.size() == 1 ? paths.front() : picture;
     if (shown.isEmpty()) {
@@ -83,17 +96,17 @@ void FileClipboard::copyFiles(const QStringList& paths, const QString& picture) 
     }
     // Decoded here rather than when asked for, as a clipboard manager asks at once, and that
     // would stop the main thread. Colours are converted to sRGB, which is what others assume.
-    m_queue.submit(m_group, kDecodePriority, [this, mime, paths, shown](std::stop_token stop) {
+    m_queue.submit(m_group, kDecodePriority, [this, mime, paths, shown, part](std::stop_token stop) {
         const auto image = makeThumbnail(QFileInfo(shown).filesystemFilePath(), kClipboardImageEdge, stop);
         if (!image) {
             return;  // it still is on the clipboard as a file
         }
         QImage pixels = toQImage(flattened(*image));  // not every program pastes alpha
-        QMetaObject::invokeMethod(this, [mime, paths, pixels = std::move(pixels)] {
+        QMetaObject::invokeMethod(this, [mime, paths, part, pixels = std::move(pixels)] {
             QClipboard* board = QGuiApplication::clipboard();
             // The pointer is only compared: if anything else was copied since, it is gone.
             if (board->mimeData() == mime) {
-                QMimeData* withImage = filesMimeData(paths);
+                QMimeData* withImage = filesMimeData(paths, false, part);
                 withImage->setImageData(pixels);
                 board->setMimeData(withImage);
             }

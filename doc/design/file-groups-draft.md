@@ -41,7 +41,8 @@ Only files of one folder, compared without regard to case.
   `.hdr` is also a picture format (Radiance), so the extension alone never decides.
 * `photo.xmp` beside both `photo.jpg` and `photo.RW2` belongs to the group, `photo.RW2.xmp` to the
   RAW. The more exact rule wins.
-* Pictures pair only as RAW with JPEG. `trip.png` and `trip.tif` may be different pictures, and
+* Pictures pair only as RAW with JPEG, or with JPEG XL when there is no JPEG, as one can be converted
+  to the other. `trip.png` and `trip.tif` may be different pictures, and
   `photo_edit.jpg` is one of its own.
 * Two RAW files of one stem, such as a DNG made from an RW2, both join. Of two JPEGs, `photo.jpg` and
   `photo.jpeg`, only the first does, as hiding the other would look as if it was lost.
@@ -89,8 +90,8 @@ library.
 
 | Format | Structure | Files to try it on |
 | --- | --- | --- |
-| RW2 (Panasonic) | TIFF with its own magic number, JPEG in a tag | several cameras |
-| ARW (Sony) | TIFF | RX100, A6xxx |
+| RW2 (Panasonic) | TIFF with its own magic number, JPEG in a tag; newer cameras have a second one of full size | G5, G80, G9 II, GF1 |
+| ARW (Sony) | TIFF | A6000 |
 | RAF (Fujifilm) | own header pointing at the JPEG | X100V |
 | CRW (older Canon) | CIFF, not TIFF at all | G6, last or never |
 

@@ -40,6 +40,7 @@ struct Name {
     std::string_view extension;
     bool raw = false;
     bool jpeg = false;
+    bool jxl = false;  // what a JPEG becomes when converted without loss
     bool readable = false;
     bool isPicture() const { return raw || readable; }
 };
@@ -72,6 +73,7 @@ std::vector<FileGroup> groupFiles(std::span<const std::string> names, const Grou
         file.extension = extensionOf(file.full);
         file.raw = isRawExtension(file.extension);
         file.jpeg = isJpegExtension(file.extension);
+        file.jxl = file.extension == "jxl";
         file.readable = std::ranges::find(options.readable, file.extension) != options.readable.end();
         const auto rule = std::ranges::find(options.companions, file.extension, &CompanionRule::extension);
         if (rule != options.companions.end()) {
@@ -82,7 +84,7 @@ std::vector<FileGroup> groupFiles(std::span<const std::string> names, const Grou
     }
 
     // The order within a stem: what is joined is shown by its first, and the first RAW, else JPEG,
-    // else by name, gets a companion that several could claim.
+    // else JPEG XL, else by name, gets a companion that several could claim.
     std::unordered_map<std::string_view, std::vector<std::size_t>> byStem;
     std::unordered_map<std::string, std::size_t> byJoined;
     std::unordered_map<std::string_view, std::size_t> byName;
@@ -95,7 +97,7 @@ std::vector<FileGroup> groupFiles(std::span<const std::string> names, const Grou
     }
     for (auto& [stem, members] : byStem) {
         std::ranges::sort(members, {}, [&](std::size_t i) {
-            return std::tuple(!files[i].raw, !files[i].jpeg, std::string_view(files[i].full), i);
+            return std::tuple(!files[i].raw, !files[i].jpeg, !files[i].jxl, std::string_view(files[i].full), i);
         });
     }
 
@@ -131,21 +133,22 @@ std::vector<FileGroup> groupFiles(std::span<const std::string> names, const Grou
         }
         FileGroup group{{i}, {}};
         const auto same = byStem.find(files[i].stem);
-        if (options.joinRawAndJpeg && (files[i].raw || files[i].jpeg) && same != byStem.end() &&
+        if (options.joinRawAndJpeg && (files[i].raw || files[i].jpeg || files[i].jxl) && same != byStem.end() &&
             files[same->second.front()].raw) {
-            // Every RAW, and the first JPEG: another one of this name is a different picture.
+            // Every RAW, and the first JPEG, or JPEG XL without one: another is a different picture.
             std::vector<std::size_t> joined;
-            bool hasJpeg = false;
+            bool hasFinished = false;
             for (const std::size_t member : same->second) {
-                if (files[member].raw || (files[member].jpeg && !hasJpeg)) {
-                    hasJpeg = hasJpeg || files[member].jpeg;
+                const bool finished = files[member].jpeg || files[member].jxl;
+                if (files[member].raw || (finished && !hasFinished)) {
+                    hasFinished = hasFinished || finished;
                     joined.push_back(member);
                 }
             }
             if (std::ranges::find(joined, i) != joined.end()) {
                 group.pictures = std::move(joined);
                 std::ranges::stable_sort(group.pictures, {}, [&](std::size_t member) {
-                    return std::tuple(!files[member].readable, !files[member].jpeg);
+                    return std::tuple(!files[member].readable, files[member].raw);
                 });
             }
         }

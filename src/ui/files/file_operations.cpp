@@ -284,6 +284,46 @@ GroupingOptions photoGrouping(bool joinRawAndJpeg) {
     return options;
 }
 
+QStringList restOfPhotos(const QStringList& paths, const QString& folder, bool joinRawAndJpeg) {
+    QHash<QString, QSet<QString>> given;  // names by folder
+    for (const QString& path : paths) {
+        const QFileInfo info(path);
+        given[info.absolutePath()].insert(info.fileName());
+    }
+    const QDir target(folder);
+    const GroupingOptions grouping = photoGrouping(joinRawAndJpeg);
+    QStringList rest;
+    for (const auto& [source, chosen] : std::as_const(given).asKeyValueRange()) {
+        const QDir directory(source);
+        if (directory == target) {
+            continue;
+        }
+        std::vector<std::string> names;
+        for (const QString& name : directory.entryList(QDir::Files)) {
+            names.push_back(name.toStdString());
+        }
+        for (const FileGroup& group : groupFiles(names, grouping)) {
+            QStringList members;
+            for (const std::size_t picture : group.pictures) {
+                members << QString::fromStdString(names[picture]);
+            }
+            for (const FileGroup::Companion& companion : group.companions) {
+                members << QString::fromStdString(names[companion.file]);
+            }
+            const auto isGiven = [&](const QString& name) { return chosen.contains(name); };
+            if (std::ranges::none_of(members, isGiven)) {
+                continue;
+            }
+            for (const QString& name : std::as_const(members)) {
+                if (!isGiven(name) && !QFileInfo::exists(target.filePath(name))) {
+                    rest << directory.filePath(name);
+                }
+            }
+        }
+    }
+    return rest;
+}
+
 int countConflicts(const QStringList& paths, const QString& folder) {
     const QDir directory(folder);
     int count = 0;
