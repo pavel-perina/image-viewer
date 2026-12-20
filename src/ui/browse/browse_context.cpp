@@ -88,11 +88,6 @@ bool readTimes(const QString& directory, QList<FileEntry>& entries, bool fromFil
         if (entry.taken) {
             continue;
         }
-        // Not read yet, and not to be remembered as having no time once it is.
-        if (isRawFileName(entry.name.toStdString())) {
-            entry.taken = QString();
-            continue;
-        }
         const QFileInfo info(QDir(directory).filePath(entry.name));
         const auto path = info.filesystemFilePath();
         std::optional<std::string> taken;
@@ -726,8 +721,7 @@ void BrowseContext::retryWhenChanged(const QString& name) {
     Impl& d = *m_impl;
     const auto entry = std::ranges::find(d.allEntries, name, &FileEntry::name);
     const QString path = QDir(d.directory).filePath(name);
-    // A RAW fails every time, as nothing reads it yet.
-    if (entry == d.allEntries.end() || isRawFileName(name.toStdString()) || d.watcher.files().contains(path) || d.watcher.files().size() >= kMaxWatchedFiles) {
+    if (entry == d.allEntries.end() || d.watcher.files().contains(path) || d.watcher.files().size() >= kMaxWatchedFiles) {
         return;
     }
     d.watcher.addPath(path);

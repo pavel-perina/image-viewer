@@ -29,7 +29,7 @@ Remove a line when it is done.
 
 ## Larger, see [plans](design/plans.md)
 
-- [ ] Previews of camera RAW files
+- [ ] Previews of more camera RAW files: CR2, CR3, NEF, ORF, DNG, CRW
 - [ ] [Batch Export](design/batch-export-draft.md) and batch rename
 - [ ] Copy Adjustments, Paste Adjustments to the selected pictures (plans.md, Batch processing)
 - [ ] Animation in GIF, WebP, AVIF and JPEG XL

@@ -24,7 +24,7 @@ public:
     QQuickImageResponse* requestImageResponse(const QString& id, const QSize& requestedSize) override;
 
     // What a cell shows where its thumbnail failed: "File too big" for a picture refused for
-    // its size alone, "No preview yet" for a camera RAW, "Invalid image file" otherwise. Takes the address the Image was given;
+    // its size alone, "No preview" for a camera RAW, "Invalid image file" otherwise. Takes the address the Image was given;
     // known as soon as the Image reports the error.
     static QString failureText(const QString& url);
 

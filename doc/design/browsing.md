@@ -130,7 +130,7 @@ Folders, thumbnails, the file chooser and what is done with files.
   free name, whatever the answer: that was about the files there before.
 * One entry of the list is one photo, with a badge for what is beside the picture shown: `RAW`, `XMP`,
   or `RAW +2`. Its tip and the info panel name the files, and the status line counts both photos and
-  files. A RAW alone is listed too, though nothing shows it yet, so that it is not lost sight of.
+  files. A RAW alone is listed too, even one nothing can show, so that it is not lost sight of.
 * A JPEG XL stands in for the JPEG when there is none, so that converting does not split the pair.
 * View > Group RAW and JPEG, on at first, can be turned off; then each is an entry of its own.
 * RAW Only and JPEG Only copy, trash or delete that part of the photos. Removing passes over photos

@@ -102,7 +102,12 @@ check them with.
   1920 × 1440 of 4592 × 3448". The largest JPEG in the file is taken.
 * **Orientation:** the preview may carry its own EXIF orientation, or only the RAW may. Use the
   preview's if it has one, otherwise the RAW's, never both. Each format is to be checked with an
-  upright photo. A preview with black bars is cropped to the RAW's proportions.
+  upright photo.
+* **What was found:** Panasonic's smaller JPEG, 1920 pixels wide, has full EXIF, lens included. The G9 II
+  adds one of full size without any, so it is described by the EXIF of the smaller. Sony's, 1616 × 1080,
+  has none and takes the RAW's own tags. Neither has black bars, so nothing is cropped.
+* The largest JPEG is told by its frame, not its length, and only a frame that can be shown counts: a DNG
+  keeps the RAW data itself as a lossless JPEG.
 * EXIF comes from the RAW, so Date Taken and the details work as for a JPEG.
 * Reading is bounded: offsets and lengths are checked against the file, and only the preview is
   read, not the 20 to 60 MB around it.

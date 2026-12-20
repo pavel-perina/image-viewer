@@ -150,7 +150,7 @@ QString ThumbnailProvider::failureText(const QString& url) {
     const QString prefix = QStringLiteral("image://") + QLatin1StringView(kProviderId) + QLatin1Char('/');
     const QString id = url.startsWith(prefix) ? url.mid(prefix.size()) : url;
     if (isRawFileName(QByteArray::fromHex(id.section(QLatin1Char('/'), 0, 0).toLatin1()).toStdString())) {
-        return QStringLiteral("No preview yet");
+        return QStringLiteral("No preview");
     }
     const std::scoped_lock lock(tooLargeMutex);
     return tooLargeIds.contains(id) ? QStringLiteral("File too big") : QStringLiteral("Invalid image file");

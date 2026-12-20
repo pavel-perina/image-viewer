@@ -26,6 +26,7 @@ add_executable(iv_core_tests
     core/decompress_tests.cpp
     core/format_tests.cpp
     core/legacy_format_tests.cpp
+    core/raw_preview_tests.cpp
     core/info_tests.cpp
     core/jpeg_transform_tests.cpp
     core/writer_tests.cpp

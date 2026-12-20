@@ -31,7 +31,7 @@ reuse" in `doc/design/decisions.md`.
   `whole_image_source`, `shared_image` (one opened file for all the views showing it), `bands.h`,
   `canvas`, `strip_layout`.
 * **`formats`:** `jpeg_source`, `tiff_source`, `png_source`, `webp_source`, `avif_source`,
-  `jxl_source`; `libraries` (the codecs this build has, for About).
+  `jxl_source`, `raw_preview` (the JPEG a camera stored in its RAW); `libraries` (the codecs this build has, for About).
   * **`legacy`:** read only, without a library: `bmp_source`, `gif_source`, `tga_source`,
     `netpbm_source`, over `decompress` (LZW, RLE) and `byte_reader.h`.
 * **`metadata`:** `exif`, `xmp`, `image_details`, `exif_directories` (read and update TIFF

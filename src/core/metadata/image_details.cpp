@@ -155,6 +155,10 @@ std::vector<DetailRow> describeImage(const SubimageInfo& subimage) {
         add(image, "Dimensions", std::format("{} x {}", size.width, size.height));
         add(image, "Megapixels", megapixelsText(size));
     }
+    if (stored.previewOf.width > 0 && stored.previewOf.height > 0) {
+        const Size size = displaySize(stored.previewOf, subimage.orientation);
+        add(image, "Preview of", std::format("{} x {}", size.width, size.height));
+    }
     add(image, "Format", stored.container);
     add(image, "Software", subimage.exif.software);
     add(image, "Bit depth", depthText(stored));
