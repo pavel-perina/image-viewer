@@ -93,10 +93,13 @@ library.
 | RW2 (Panasonic) | TIFF with its own magic number, JPEG in a tag; newer cameras have a second one of full size | G5, G80, G9 II, GF1 |
 | ARW (Sony) | TIFF | A6000 |
 | RAF (Fujifilm) | own header pointing at the JPEG | X100V |
-| CRW (older Canon) | CIFF, not TIFF at all | G6, last or never |
+| NEF (Nikon), 3FR (Hasselblad), DNG | TIFF | Z5 II, X2D II, GR IV, Leica |
+| ORF (Olympus) | TIFF with its own magic number, the larger JPEG behind the maker note | OM-1, OM-5, PEN-F |
+| CR3 (Canon) | boxes as in MP4: the full JPEG is a track, the tags three TIFF structures | R1, R8 II |
+| CRW (older Canon) | heaps within heaps, without EXIF; only camera and date are taken | G6 |
 
-CR2, NEF, ORF, PEF and DNG are TIFF as well and should follow cheaply, once there are files to
-check them with.
+CR2, PEF and others built as a TIFF go through the same reader, but are offered as readable only once
+there are files to check them with.
 
 * **The preview is sharp but smaller,** often 2 to 5 Mpx. The details give both sizes: "Preview
   1920 × 1440 of 4592 × 3448". The largest JPEG in the file is taken.

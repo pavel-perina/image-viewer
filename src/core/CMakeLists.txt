@@ -55,6 +55,7 @@ add_library(iv_core STATIC
     metadata/metadata_edit.h
     save/file_io.cpp
     save/file_io.h
+    formats/raw_canon.cpp
     formats/raw_container.cpp
     formats/raw_container.h
     formats/raw_preview.cpp

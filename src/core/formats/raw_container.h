@@ -85,4 +85,8 @@ private:
 // A RAW built as a TIFF, which most are.
 RawContents readTiffLike(RawFile& file, const Bytes& header);
 
+// Canon's newer format, boxes as in MP4, and its older one.
+RawContents readCr3(RawFile& file);
+RawContents readCrw(RawFile& file, const Bytes& header);
+
 }  // namespace iv::raw

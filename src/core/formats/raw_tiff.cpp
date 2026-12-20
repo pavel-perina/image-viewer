@@ -1,6 +1,7 @@
 #include "core/formats/raw_container.h"
 
 #include <algorithm>
+#include <string_view>
 
 namespace iv::raw {
 
@@ -28,7 +29,16 @@ enum Tag : std::uint32_t {
     JpegOffset = 0x0201,
     JpegLength = 0x0202,
     ExifIfd = 0x8769,
+    MakerNote = 0x927C,
     DefaultCropSize = 0xC620,
+
+    // In Olympus's maker note, and in its directories.
+    OlympusCameraSettings = 0x2020,
+    OlympusImageProcessing = 0x2040,
+    OlympusPreviewStart = 0x0101,
+    OlympusPreviewLength = 0x0102,
+    OlympusCropWidth = 0x0614,
+    OlympusCropHeight = 0x0615,
     PixelXDimension = 0xA002,
     PixelYDimension = 0xA003,
 };
@@ -75,15 +85,17 @@ private:
         return readNumber(bytes, at, width, m_little);
     }
 
-    void directory(std::uint64_t at) {
+    // The entries of a directory, whose offsets and place count from the base. Nothing if damaged.
+    std::vector<Entry> entriesAt(std::uint64_t base, std::uint64_t offset) const {
+        const std::uint64_t at = base + offset;
         const Bytes countBytes = m_file.read(at, 2);
         if (countBytes.size() != 2) {
-            return;
+            return {};
         }
         const std::size_t count = number(countBytes, 0, 2);
         const Bytes bytes = m_file.read(at + 2, count * 12);
         if (count > kMaxEntries || bytes.size() != count * 12) {
-            return;
+            return {};
         }
         std::vector<Entry> entries;
         for (std::size_t i = 0; i < count; ++i) {
@@ -91,17 +103,54 @@ private:
             Entry entry{number(bytes, e, 2), number(bytes, e + 2, 2), number(bytes, e + 4, 4), 0, 0};
             const std::uint64_t unit = entry.type == 3 ? 2 : entry.type == 4 || entry.type == 13 ? 4 : entry.type == 5 ? 8 : 1;
             entry.value = number(bytes, e + 8, unit == 2 ? 2 : 4);
-            entry.at = entry.count * unit <= 4 ? at + 2 + e + 8 : number(bytes, e + 8, 4);
+            entry.at = entry.count * unit <= 4 ? at + 2 + e + 8 : base + number(bytes, e + 8, 4);
             entries.push_back(entry);
         }
-        const auto valueOf = [&](std::uint32_t tag) -> std::uint32_t {
-            const auto entry = std::ranges::find(entries, tag, &Entry::tag);
-            return entry != entries.end() && entry->count == 1 ? entry->value : 0;
+        return entries;
+    }
+
+    static std::uint32_t valueIn(const std::vector<Entry>& entries, std::uint32_t tag) {
+        const auto entry = std::ranges::find(entries, tag, &Entry::tag);
+        return entry != entries.end() && entry->count == 1 ? entry->value : 0;
+    }
+
+    // Olympus keeps its larger JPEG behind the maker note, a TIFF structure of its own after a
+    // signature, where every offset counts from the note's start.
+    void olympusNote(std::uint64_t note) {
+        constexpr std::string_view kOlympus{"OLYMPUS\0II\x03\0", 12};
+        constexpr std::string_view kOmSystem{"OM SYSTEM\0\0\0II\x04\0", 16};
+        const Bytes start = m_file.read(note, kOmSystem.size());
+        const auto startsWith = [&](std::string_view signature) {
+            return start.size() >= signature.size() && std::equal(signature.begin(), signature.end(), start.begin());
         };
-        const auto sizeOf = [&](std::uint32_t width, std::uint32_t height) {
-            constexpr std::uint32_t kMaxEdge = 1u << 20;
-            return width <= kMaxEdge && height <= kMaxEdge ? Size{static_cast<int>(width), static_cast<int>(height)} : Size{};
-        };
+        const std::size_t first = startsWith(kOmSystem) ? kOmSystem.size() : startsWith(kOlympus) ? kOlympus.size() : 0;
+        if (first == 0 || !m_little) {
+            return;
+        }
+        const auto entries = entriesAt(note, first);
+        if (const std::uint32_t settings = valueIn(entries, OlympusCameraSettings)) {
+            const auto inner = entriesAt(note, settings);
+            if (const std::uint32_t preview = valueIn(inner, OlympusPreviewStart)) {
+                add(note + preview, valueIn(inner, OlympusPreviewLength));
+            }
+        }
+        if (const std::uint32_t processing = valueIn(entries, OlympusImageProcessing)) {
+            const auto inner = entriesAt(note, processing);
+            m_cropped = sizeOf(valueIn(inner, OlympusCropWidth), valueIn(inner, OlympusCropHeight));
+        }
+    }
+
+    static Size sizeOf(std::uint32_t width, std::uint32_t height) {
+        constexpr std::uint32_t kMaxEdge = 1u << 20;
+        return width <= kMaxEdge && height <= kMaxEdge ? Size{static_cast<int>(width), static_cast<int>(height)} : Size{};
+    }
+
+    void directory(std::uint64_t at) {
+        const std::vector<Entry> entries = entriesAt(0, at);
+        if (entries.empty()) {
+            return;
+        }
+        const auto valueOf = [&](std::uint32_t tag) { return valueIn(entries, tag); };
 
         for (const std::uint32_t tag : {JpgFromRaw, JpgFromRaw2}) {
             const auto entry = std::ranges::find(entries, tag, &Entry::tag);
@@ -140,6 +189,9 @@ private:
             m_largest = picture;
         }
 
+        if (const auto note = std::ranges::find(entries, MakerNote, &Entry::tag); note != entries.end() && note->count > 16) {
+            olympusNote(note->at);
+        }
         m_pending.push_back(valueOf(ExifIfd));
         if (const auto subs = std::ranges::find(entries, SubIfds, &Entry::tag); subs != entries.end()) {
             const std::size_t subCount = std::min<std::size_t>(subs->count, kMaxSubDirectories);
@@ -148,7 +200,7 @@ private:
                 m_pending.push_back(number(offsets, i, 4));
             }
         }
-        if (const Bytes next = m_file.read(at + 2 + count * 12, 4); next.size() == 4) {
+        if (const Bytes next = m_file.read(at + 2 + entries.size() * 12, 4); next.size() == 4) {
             m_pending.push_back(number(next, 0, 4));
         }
     }

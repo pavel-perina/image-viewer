@@ -25,7 +25,7 @@ struct RawPreview {
     Size fullSize;          // of the photo the camera would make from the RAW, as stored; or empty
 };
 
-// Whether the file is to be read by readRawPreview. RW2 and RAF tell themselves by their header; others look
+// Whether the file is to be read by readRawPreview. Some formats tell themselves by their header; others look
 // like any TIFF there, so for those the name decides.
 bool hasRawPreview(std::span<const std::uint8_t> header, const std::filesystem::path& path);
 

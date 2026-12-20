@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <optional>
+#include <span>
 #include <string_view>
 #include <utility>
 
@@ -18,7 +20,6 @@ namespace {
 
 using namespace raw;
 
-constexpr std::uint32_t kRw2Magic = 0x55;
 constexpr std::string_view kRafMagic = "FUJIFILMCCD-RAW ";
 
 // Fujifilm's file starts with a list of its parts, big-endian whatever the camera: the JPEG, which
@@ -53,8 +54,37 @@ RawContents readRaf(RawFile& file) {
     return found;
 }
 
-bool isRaf(std::span<const std::uint8_t> header) {
-    return header.size() >= kRafMagic.size() && std::equal(kRafMagic.begin(), kRafMagic.end(), header.begin());
+// The format by the first bytes: kRafMagic.size() of them are enough for any.
+enum class Kind { TiffLike, Raf, Cr3, Crw };
+
+std::optional<Kind> kindOf(std::span<const std::uint8_t> header) {
+    const auto has = [&](std::size_t at, std::string_view text) {
+        return header.size() >= at + text.size() && std::equal(text.begin(), text.end(), header.begin() + static_cast<std::ptrdiff_t>(at));
+    };
+    if (has(0, kRafMagic)) {
+        return Kind::Raf;
+    }
+    if (has(4, "ftypcrx ")) {
+        return Kind::Cr3;
+    }
+    if (has(0, "II") && has(6, "HEAPCCDR")) {
+        return Kind::Crw;
+    }
+    // TIFF with another number: Panasonic, and Olympus.
+    if (has(0, std::string_view("IIU\0", 4)) || has(0, "IIRO") || has(0, "IIRS") || has(0, "MMOR")) {
+        return Kind::TiffLike;
+    }
+    return std::nullopt;
+}
+
+RawContents readContents(RawFile& file, const Bytes& header) {
+    switch (kindOf(header).value_or(Kind::TiffLike)) {
+    case Kind::Raf: return readRaf(file);
+    case Kind::Cr3: return readCr3(file);
+    case Kind::Crw: return readCrw(file, header);
+    case Kind::TiffLike: break;
+    }
+    return readTiffLike(file, header);
 }
 
 // The JPEG as its source reads it, with what the RAW adds to its description.
@@ -78,8 +108,7 @@ private:
 }  // namespace
 
 bool hasRawPreview(std::span<const std::uint8_t> header, const std::filesystem::path& path) {
-    const bool rw2 = header.size() >= 4 && header[0] == 'I' && header[1] == 'I' && header[2] == kRw2Magic && header[3] == 0;
-    return rw2 || isRaf(header) || (isTiff(header) && isRawFileName(path.filename().string()));
+    return kindOf(header) || (isTiff(header) && isRawFileName(path.filename().string()));
 }
 
 Result<RawPreview> readRawPreview(const std::filesystem::path& path) {
@@ -91,7 +120,7 @@ Result<RawPreview> readRawPreview(const std::filesystem::path& path) {
     if (header.size() != kRafMagic.size()) {
         return std::unexpected("camera RAW file is cut short");
     }
-    RawContents found = isRaf(header) ? readRaf(file) : readTiffLike(file, header);
+    RawContents found = readContents(file, header);
     const auto area = [](const EmbeddedJpeg& jpeg) { return static_cast<std::int64_t>(jpeg.size.width) * jpeg.size.height; };
     std::ranges::stable_sort(found.jpegs, std::ranges::greater(), area);
     if (found.jpegs.empty()) {

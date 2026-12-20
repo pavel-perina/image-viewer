@@ -32,7 +32,7 @@ reuse" in `doc/design/decisions.md`.
   `canvas`, `strip_layout`.
 * **`formats`:** `jpeg_source`, `tiff_source`, `png_source`, `webp_source`, `avif_source`,
   `jxl_source`, `raw_preview` (the JPEG a camera stored in its RAW, found in `raw_container`,
-  `raw_tiff`); `libraries` (the codecs this build has, for About).
+  `raw_tiff`, `raw_canon`); `libraries` (the codecs this build has, for About).
   * **`legacy`:** read only, without a library: `bmp_source`, `gif_source`, `tga_source`,
     `netpbm_source`, over `decompress` (LZW, RLE) and `byte_reader.h`.
 * **`metadata`:** `exif`, `xmp`, `image_details`, `exif_directories` (read and update TIFF

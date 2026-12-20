@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <initializer_list>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -259,6 +260,148 @@ TEST_F(RawPreviews, TurnByTheRawWhenTheJpegDoesNotSay) {
     ASSERT_TRUE(source) << source.error();
     EXPECT_EQ((*source)->subimages().front().exif.lens, "LUMIX");
     EXPECT_EQ((*source)->subimages().front().orientation, Orientation::Rotate270CW);
+}
+
+// Olympus has its larger JPEG behind the maker note, with offsets from the note's start, as seen in
+// files of an OM-5; the JPEG has no EXIF. Truth: it, not the thumbnail, and the crop said there.
+TEST_F(RawPreviews, OfAnOrfAreFoundBehindTheMakerNote) {
+    RawFile note(42);  // only to put bytes together: the note's offsets are from its start
+    const std::string_view signature("OM SYSTEM\0\0\0II\x04\0", 16);
+    std::ranges::copy(signature, note.bytes.begin());
+    const Bytes jpeg = jpegOf(160, 120, kRed);
+    const std::uint32_t settings = note.appendDirectory(
+        {{0x100, kLong, 1, 1}, {0x101, kLong, 1, note.append(jpeg)}, {0x102, kLong, 1, static_cast<std::uint32_t>(jpeg.size())}});
+    const std::uint32_t processing = note.appendDirectory({{0x614, kLong, 1, 5184}, {0x615, kLong, 1, 3888}});
+    note.directory(16, {{0x2020, 13, 1, settings}, {0x2040, 13, 1, processing}});
+
+    RawFile file(0x4F52);  // "RO"
+    const std::uint32_t exif = file.appendDirectory(
+        {{0x927C, kUndefined, static_cast<std::uint32_t>(note.bytes.size()), file.append(note.bytes)}});
+    file.directory(16, {{0x100, kLong, 1, 5240}, {0x101, kLong, 1, 3912}, {0x112, kShort, 1, 8}, {0x8769, kLong, 1, exif}});
+    const auto source = open("o.ORF", file.bytes);
+    ASSERT_TRUE(source) << source.error();
+    const SubimageInfo& info = (*source)->subimages().front();
+    EXPECT_EQ(info.levels.front().size, (Size{160, 120}));
+    EXPECT_EQ(info.orientation, Orientation::Rotate270CW);
+    EXPECT_EQ(info.stored.previewOf, (Size{5184, 3888}));
+    EXPECT_TRUE(isRed(**source));
+    for (std::size_t length = 0; length < file.bytes.size(); length += 11) {
+        (void)open("cut.orf", Bytes(file.bytes.begin(), file.bytes.begin() + static_cast<std::ptrdiff_t>(length)));
+    }
+}
+
+void putBig(Bytes& bytes, unsigned width, std::uint64_t value) {
+    for (unsigned i = 0; i < width; ++i) {
+        bytes.push_back(static_cast<std::uint8_t>(value >> (8 * (width - 1 - i))));
+    }
+}
+
+Bytes box(std::string_view name, std::initializer_list<Bytes> parts) {
+    Bytes inside;
+    for (const Bytes& part : parts) {
+        inside.insert(inside.end(), part.begin(), part.end());
+    }
+    Bytes bytes;
+    putBig(bytes, 4, inside.size() + 8);
+    bytes.insert(bytes.end(), name.begin(), name.end());
+    bytes.insert(bytes.end(), inside.begin(), inside.end());
+    return bytes;
+}
+
+// CR3, as seen in files of an R1: the tags in TIFF structures of their own inside a box of Canon's,
+// and the JPEG as the only sample of a track, beside a track of RAW data, which is no JPEG.
+TEST_F(RawPreviews, OfACr3AreATrackWithTagsInBoxes) {
+    const Bytes jpeg = jpegOf(120, 80, kRed);
+    const Bytes raw(5000, 0x55);
+    RawFile first(42);
+    first.directory(16, {{0x100, kShort, 1, 6000}, {0x101, kShort, 1, 4000}, {0x112, kShort, 1, 8}});
+    RawFile photo(42);
+    const Bytes date{'2', '0', '2', '4', ':', '0', '6', ':', '2', '7', ' ', '2', '2', ':', '4', '0', ':', '5', '4', 0};
+    photo.directory(16, {{0x9003, 2, 20, photo.append(date)}, {0x8827, kShort, 1, 640}});
+
+    const auto track = [](std::uint64_t at, std::uint64_t size) {
+        Bytes sizes;
+        putBig(sizes, 4, 0);
+        putBig(sizes, 4, 0);
+        putBig(sizes, 4, 1);
+        putBig(sizes, 4, size);
+        Bytes offsets;
+        putBig(offsets, 4, 0);
+        putBig(offsets, 4, 1);
+        putBig(offsets, 8, at);
+        return box("trak", {box("mdia", {box("minf", {box("stbl", {box("stsz", {sizes}), box("co64", {offsets})})})})});
+    };
+    const Bytes uuid{0x85, 0xc0, 0xb6, 0x87, 0x82, 0x0f, 0x11, 0xe0, 0x81, 0x11, 0xf4, 0xce, 0x46, 0x2b, 0x6a, 0x48};
+    const auto head = [&](std::uint64_t at) {
+        Bytes bytes = box("ftyp", {Bytes{'c', 'r', 'x', ' ', 0, 0, 0, 1}});
+        const Bytes moov = box("moov", {box("uuid", {uuid, box("CMT1", {first.bytes}), box("CMT2", {photo.bytes})}),
+                                        track(at, raw.size()), track(at + raw.size(), jpeg.size())});
+        bytes.insert(bytes.end(), moov.begin(), moov.end());
+        return bytes;
+    };
+    Bytes file = head(head(0).size() + 8);
+    const Bytes data = box("mdat", {raw, jpeg});
+    file.insert(file.end(), data.begin(), data.end());
+
+    const auto source = open("c.CR3", file);
+    ASSERT_TRUE(source) << source.error();
+    const SubimageInfo& info = (*source)->subimages().front();
+    EXPECT_EQ(info.levels.front().size, (Size{120, 80}));
+    EXPECT_EQ(info.orientation, Orientation::Rotate270CW);
+    EXPECT_EQ(info.exif.dateTaken, "2024-06-27 22:40:54");
+    EXPECT_EQ(info.exif.iso, 640);
+    EXPECT_EQ(info.stored.previewOf, (Size{6000, 4000}));
+    EXPECT_TRUE(isRed(**source));
+    for (std::size_t length = 0; length < file.size(); length += 17) {
+        (void)open("cut.cr3", Bytes(file.begin(), file.begin() + static_cast<std::ptrdiff_t>(length)));
+    }
+}
+
+// A heap of a CRW: the data, then a directory of tag, length and place, then where that starts.
+Bytes heap(const std::vector<std::pair<std::uint32_t, Bytes>>& items) {
+    Bytes bytes;
+    std::vector<std::uint32_t> places;
+    for (const auto& [tag, data] : items) {
+        places.push_back(static_cast<std::uint32_t>(bytes.size()));
+        bytes.insert(bytes.end(), data.begin(), data.end());
+    }
+    const auto directory = static_cast<std::uint32_t>(bytes.size());
+    put(bytes, bytes.size(), 2, static_cast<std::uint32_t>(items.size()));
+    for (std::size_t i = 0; i < items.size(); ++i) {
+        put(bytes, bytes.size(), 2, items[i].first);
+        put(bytes, bytes.size(), 4, static_cast<std::uint32_t>(items[i].second.size()));
+        put(bytes, bytes.size(), 4, places[i]);
+    }
+    put(bytes, bytes.size(), 4, directory);
+    return bytes;
+}
+
+// CRW, of a PowerShot G6: nothing in it is EXIF, so camera, time and turn come from Canon's tags.
+TEST_F(RawPreviews, OfACrwAreInItsHeapWithCameraAndTime) {
+    Bytes info;
+    put(info, 0, 4, 3072);
+    put(info, 4, 4, 2304);
+    put(info, 12, 4, 270);
+    Bytes time;
+    put(time, 0, 4, 1200238602);  // 2008-01-13 15:36:42, by the camera's clock
+    const std::string_view names("Canon\0Canon PowerShot G6\0", 26);
+    const Bytes tags = heap({{0x080A, Bytes(names.begin(), names.end())}, {0x1810, info}, {0x180E, time}});
+    const Bytes body = heap({{0x2007, jpegOf(96, 72, kRed)}, {0x300A, tags}});
+    Bytes file{'I', 'I', 26, 0, 0, 0, 'H', 'E', 'A', 'P', 'C', 'C', 'D', 'R'};
+    file.resize(26);
+    file.insert(file.end(), body.begin(), body.end());
+
+    const auto source = open("c.crw", file);
+    ASSERT_TRUE(source) << source.error();
+    const SubimageInfo& found = (*source)->subimages().front();
+    EXPECT_EQ(found.levels.front().size, (Size{96, 72}));
+    EXPECT_EQ(found.orientation, Orientation::Rotate270CW);
+    EXPECT_EQ(found.exif.model, "Canon PowerShot G6");
+    EXPECT_EQ(found.exif.dateTaken, "2008-01-13 15:36:42");
+    EXPECT_EQ(found.stored.previewOf, (Size{3072, 2304}));
+    for (std::size_t length = 0; length < file.size(); length += 7) {
+        (void)open("cut.crw", Bytes(file.begin(), file.begin() + static_cast<std::ptrdiff_t>(length)));
+    }
 }
 
 // A DNG keeps the RAW itself as a lossless JPEG, the largest in the file and not a picture. Input: a
