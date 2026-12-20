@@ -79,8 +79,12 @@ void BrowseContext::copyTo(const QStringList& paths, const QString& folder, Conf
         return;
     }
     m_impl->startJob(this, tr("Copying"), static_cast<int>(paths.size()),
-                     [paths, folder, policy = toPolicy(conflict)](std::stop_token stop, const JobProgress& progress) {
-                         return copyFiles(paths, folder, policy, stop, progress);
+                     [paths, folder, policy = toPolicy(conflict), join = m_impl->joinRawAndJpeg](
+                         std::stop_token stop, const JobProgress& progress) {
+                         const QStringList rest = restOfPhotos(paths, folder, join);
+                         FileJobResult result = copyFiles(paths, folder, policy, stop, progress);
+                         result.leftBehind = rest;
+                         return result;
                      });
 }
 
@@ -89,8 +93,12 @@ void BrowseContext::moveTo(const QStringList& paths, const QString& folder, Conf
         return;
     }
     m_impl->startJob(this, tr("Moving"), static_cast<int>(paths.size()),
-                     [paths, folder, policy = toPolicy(conflict)](std::stop_token stop, const JobProgress& progress) {
-                         return moveFiles(paths, folder, policy, stop, progress);
+                     [paths, folder, policy = toPolicy(conflict), join = m_impl->joinRawAndJpeg](
+                         std::stop_token stop, const JobProgress& progress) {
+                         const QStringList rest = restOfPhotos(paths, folder, join);
+                         FileJobResult result = moveFiles(paths, folder, policy, stop, progress);
+                         result.leftBehind = rest;
+                         return result;
                      });
 }
 
@@ -114,12 +122,21 @@ QString BrowseContext::rename(const QString& path, const QString& newName) {
     if (QString problem = fileNameProblem(newName); !problem.isEmpty()) {
         return problem;
     }
-    // Only the case differs: on some file systems that is the same name, and still a rename.
-    const bool caseOnly = newName.compare(info.fileName(), Qt::CaseInsensitive) == 0;
-    if (!caseOnly && QFileInfo::exists(info.dir().filePath(newName))) {
-        return tr("%1 already exists.").arg(newName);
-    }
     const bool isFolder = info.isDir();
+    QStringList names;
+    for (const QString& file : isFolder ? QStringList{path} : photoFiles({path})) {
+        names << QFileInfo(file).fileName();
+    }
+    const Renames renames = photoRenames(names, newName);
+    QSet<QString> taken;
+    for (const auto& [from, to] : renames) {
+        // Only the case differs: on some file systems that is the same name, and still a rename.
+        const bool caseOnly = to.compare(from, Qt::CaseInsensitive) == 0;
+        if (taken.contains(to.toLower()) || (!caseOnly && QFileInfo::exists(info.dir().filePath(to)))) {
+            return tr("%1 already exists.").arg(to);
+        }
+        taken.insert(to.toLower());
+    }
     const QString oldPath = info.absoluteFilePath();
     const QString newPath = info.dir().filePath(newName);
     Impl::Done done;
@@ -142,7 +159,8 @@ QString BrowseContext::rename(const QString& path, const QString& newName) {
             }
         };
     }
-    m_impl->startJob(this, tr("Renaming"), 1, [path, newName](std::stop_token, const JobProgress&) { return renamePath(path, newName); },
+    m_impl->startJob(this, tr("Renaming"), 1,
+                     [folder = info.absolutePath(), renames](std::stop_token, const JobProgress&) { return renameFiles(folder, renames); },
                      std::move(done));
     return {};
 }

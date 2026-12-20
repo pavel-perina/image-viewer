@@ -31,7 +31,8 @@ reuse" in `doc/design/decisions.md`.
   `whole_image_source`, `shared_image` (one opened file for all the views showing it), `bands.h`,
   `canvas`, `strip_layout`.
 * **`formats`:** `jpeg_source`, `tiff_source`, `png_source`, `webp_source`, `avif_source`,
-  `jxl_source`; `libraries` (the codecs this build has, for About).
+  `jxl_source`, `raw_preview` (the JPEG a camera stored in its RAW, found in `raw_container`,
+  `raw_tiff`, `raw_canon`); `libraries` (the codecs this build has, for About).
   * **`legacy`:** read only, without a library: `bmp_source`, `gif_source`, `tga_source`,
     `netpbm_source`, over `decompress` (LZW, RLE) and `byte_reader.h`.
 * **`metadata`:** `exif`, `xmp`, `image_details`, `exif_directories` (read and update TIFF
@@ -55,7 +56,8 @@ reuse" in `doc/design/decisions.md`.
   letters, fzf style, with its marks `'exact ^start end$ !not`), `font_families` (one entry
   per typeface, without its styles), `palette` (the interface's colours, worked out from a
   hue), `color_choice` (what a colour chooser needs: a colour in Oklab's polar
-  form, and what each slider passes through).
+  form, and what each slider passes through), `file_groups` (which files are one photo: a RAW, its
+  JPEG and their sidecars, by name).
 
 ## kit
 
@@ -108,7 +110,7 @@ reuse" in `doc/design/decisions.md`.
   `tone_graph_view`, the graph of exposure and tone with the tones before and after,
   `white_balance_ramps`, the colours under the Temperature and Tint sliders).
 * **`window`:** `Main` (window, menus, dialogs), `BrowserPage`, `ViewerPage`, `FileActions`
-  (what the file menus do), `AboutDialog`, `JpegMenu`, `Screens`, `ViewSettings`; `app_info`,
+  (what the file menus do), `AboutDialog`, `JpegMenu`, `PhotoPartMenu`, `Screens`, `ViewSettings`; `app_info`,
   `display_output` (the window's bits per channel, 10 when asked for, and whether the last
   pass dithers), `program_font`, `key_hold`.
 * **`files`:** `file_operations`, `file_job_runner`, `file_clipboard`, `strip_builder`,

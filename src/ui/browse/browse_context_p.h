@@ -11,6 +11,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <utility>
 #include <vector>
 
 #include "core/background/work_queue.h"
@@ -44,6 +45,7 @@ struct BrowseContext::Impl {
     SortKey sortKey = SortByName;
     bool sortDescending = false;
     bool showHiddenFolders = false;
+    bool joinRawAndJpeg = true;
     int currentIndex = -1;
     int anchor = -1;  // where a range selection starts
     QList<HistoryEntry> backStack;
@@ -61,6 +63,9 @@ struct BrowseContext::Impl {
     FileJobRunner jobs;  // goes on when moving to another directory; last, so it stops first
 
     std::size_t rowCount() const { return files.selected().size(); }
+
+    // Each path with its entry of the last scan, or null.
+    QList<std::pair<QString, const FileEntry*>> photosAt(const QStringList& paths) const;
 
     void selectOnly(BrowseContext* owner, int index);
     void apply(BrowseContext* owner, const std::vector<char>& selected);

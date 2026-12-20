@@ -119,6 +119,7 @@ qt_add_qml_module(iv_ui
         viewer/ImageScrollBars.qml
         viewer/ImageSurface.qml
         window/JpegMenu.qml
+        window/PhotoPartMenu.qml
         files/MetadataDialog.qml
         viewer/InfoPanel.qml
         window/Main.qml

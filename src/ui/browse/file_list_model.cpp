@@ -1,12 +1,32 @@
 #include "ui/browse/file_list_model.h"
 
+#include <QFileInfo>
 #include <QSet>
 
+#include <algorithm>
 #include <utility>
 
+#include "core/util/file_groups.h"
 #include "ui/browse/thumbnail_provider.h"
 
 namespace iv {
+
+namespace {
+
+// A RAW is named first, as it is what one looks for; the rest is counted.
+QString badgeOf(const FileEntry& entry) {
+    const auto isRaw = [](const QString& name) { return isRawFileName(name.toStdString()); };
+    const bool shownIsRaw = isRaw(entry.name);
+    if (entry.others.isEmpty() && !shownIsRaw) {
+        return {};
+    }
+    const bool raw = shownIsRaw || std::ranges::any_of(entry.others, isRaw);
+    const QString first = raw ? QStringLiteral("RAW") : QFileInfo(entry.others.front()).suffix().toUpper();
+    const qsizetype more = entry.others.size() - (shownIsRaw ? 0 : 1);
+    return more > 0 ? QStringLiteral("%1 +%2").arg(first).arg(more) : first;
+}
+
+}  // namespace
 
 int FileListModel::find(const QString& name) const {
     for (int row = 0; row < rowCount(); ++row) {
@@ -75,7 +95,11 @@ bool FileListModel::update(const QList<FileEntry>& entries) {
             changed = true;
         } else if (m_entries.at(row).modified != entry.modified || m_entries.at(row).size != entry.size) {
             m_entries[row] = entry;
-            emit dataChanged(index(row), index(row), {ThumbnailRole});
+            emit dataChanged(index(row), index(row), {ThumbnailRole, BadgeRole, FilesRole});
+            changed = true;
+        } else if (m_entries.at(row).others != entry.others || m_entries.at(row).othersSize != entry.othersSize) {
+            m_entries[row] = entry;
+            emit dataChanged(index(row), index(row), {BadgeRole, FilesRole});  // the thumbnail stays
             changed = true;
         }
     }
@@ -127,13 +151,26 @@ QVariant FileListModel::data(const QModelIndex& index, int role) const {
         return m_selected[static_cast<std::size_t>(index.row())] != 0;
     case MarkedRole:
         return m_marks.value(entry.name);
+    case BadgeRole:
+        return badgeOf(entry);
+    case FilesRole:
+        return QStringList{entry.name} + entry.others;
     default:
         return {};
     }
 }
 
 QHash<int, QByteArray> FileListModel::roleNames() const {
-    return {{NameRole, "name"}, {PathRole, "path"}, {ThumbnailRole, "thumbnail"}, {SelectedRole, "selected"}, {MarkedRole, "marked"}};
+    return {{NameRole, "name"}, {PathRole, "path"}, {ThumbnailRole, "thumbnail"}, {SelectedRole, "selected"}, {MarkedRole, "marked"},
+            {BadgeRole, "badge"}, {FilesRole, "files"}};
+}
+
+int FileListModel::photoFileCount() const {
+    int count = rowCount();
+    for (const FileEntry& entry : m_entries) {
+        count += static_cast<int>(entry.others.size());
+    }
+    return count;
 }
 
 void FileListModel::setMarks(const QHash<QString, QString>& marks) {

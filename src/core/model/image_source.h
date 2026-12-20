@@ -51,6 +51,7 @@ struct StoredFormat {
     bool floatSamples = false;
     bool signedSamples = false;
     int storedLevels = 1;  // resolutions present in the file; scaled JPEG decoding does not count
+    Size previewOf;  // the stored size of the photo a camera RAW holds, when only its preview is read
     bool animated = false;  // has more frames, of which only the first is shown so far
 };
 

@@ -28,9 +28,21 @@ Item {
     property var guard: (proceed) => proceed()
 
     signal saveCancelled()
+    // Something to tell that needs no answer.
+    signal noticed(string text)
+
+    // The files being transferred are a part of their photos the user asked for.
+    property bool partChosen: false
 
     // The large view shows one image, whatever was selected before entering it.
     readonly property var targetPaths: viewing ? (context.currentPath ? [context.currentPath] : []) : context.selectedPaths
+    // The same with the rest of each photo, its RAW and sidecars, for what is done to the files.
+    function targetFiles() {
+        return context.photoFiles(targetPaths)
+    }
+    // For RAW Only and JPEG Only. The summary is named for when it changes: with every scan, which
+    // may have found a RAW beside the same selection.
+    readonly property bool pairTargets: context.summary !== "" && context.hasRawAndJpeg(targetPaths)
     readonly property bool hasTargets: targetPaths.length > 0
     readonly property bool idle: !context.busy && !toolActive
     // The lossless JPEG tools work only when every target is a JPEG, and not on an image with
@@ -90,6 +102,7 @@ Item {
     function drop(paths, folder, moving) {
         if (!root.idle)
             return
+        partChosen = false
         if (moving)
             root.guard(() => root.transfer(paths, folder, true))
         else
@@ -118,9 +131,33 @@ Item {
         transferDialog.transfer(paths, folder, moving)
     }
 
-    function transferToChosen(folder) {
+    function transferTo(folder, moving) {
+        partChosen = false
         rememberFolder(folder)
-        transfer(targetPaths, folder, folderDialog.moving)
+        transfer(targetFiles(), folder, moving)
+    }
+
+    // Only the RAWs of the photos, or only their JPEGs. Removing passes over photos that do not have
+    // both, so that the other part always stays.
+    function copyPart(raw) {
+        FileClipboard.copyPart(context.photoPart(targetPaths, raw, false))
+    }
+
+    function trashPart(raw) {
+        const paths = context.photoPart(targetPaths, raw, true)
+        guard(() => context.trash(paths))
+    }
+
+    function deletePart(raw) {
+        askToDelete(context.photoPart(targetPaths, raw, true))
+    }
+
+    function askToDelete(paths) {
+        // Kept from now on, so the selection cannot change what the answer applies to.
+        guard(() => {
+            deleteDialog.paths = paths
+            deleteDialog.open()
+        })
     }
 
     function chooseFolder(moving) {
@@ -132,6 +169,7 @@ Item {
     // Files that were cut are moved, and the clipboard emptied, as they are no longer there.
     function paste() {
         const files = FileClipboard.files()
+        partChosen = FileClipboard.isChosenPart()
         if (files.length === 0) {
             context.pasteImage()
         } else if (FileClipboard.isCut()) {
@@ -314,7 +352,7 @@ Item {
         shortcut: root.fileKeysEnabled ? "Del" : ""
         enabled: root.idle && root.hasTargets
         onTriggered: {
-            const paths = root.targetPaths
+            const paths = root.targetFiles()
             root.guard(() => root.context.trash(paths))
         }
     }
@@ -323,14 +361,7 @@ Item {
         text: "&Delete Permanently..."
         shortcut: root.fileKeysEnabled ? "Shift+Del" : ""
         enabled: root.idle && root.hasTargets
-        onTriggered: {
-            // Kept from now on, so the selection cannot change what the answer applies to.
-            const paths = root.targetPaths
-            root.guard(() => {
-                deleteDialog.paths = paths
-                deleteDialog.open()
-            })
-        }
+        onTriggered: root.askToDelete(root.targetFiles())
     }
     Action {
         id: copyToAction
@@ -382,14 +413,14 @@ Item {
         text: "&Copy"
         shortcut: StandardKey.Copy
         enabled: root.hasTargets && !root.copyTakenByTool
-        onTriggered: FileClipboard.copyFiles(root.targetPaths)
+        onTriggered: FileClipboard.copyFiles(root.targetFiles(), root.targetPaths.length === 1 ? root.targetPaths[0] : "")
     }
     Action {
         id: cutAction
         text: "Cu&t"
         shortcut: StandardKey.Cut
         enabled: root.idle && root.hasTargets
-        onTriggered: FileClipboard.cutFiles(root.targetPaths)
+        onTriggered: FileClipboard.cutFiles(root.targetFiles())
     }
     Action {
         id: pasteAction
@@ -514,6 +545,8 @@ Item {
         AppMenuItem { action: renameAction }
         AppMenuItem { action: trashAction }
         AppMenuItem { action: deleteAction }
+        PhotoPartMenu { actions: root; raw: true }
+        PhotoPartMenu { actions: root; raw: false }
         MenuSeparator {}
         AppMenuItem { action: saveAction }
         AppMenuItem { action: saveAsAction }
@@ -535,10 +568,7 @@ Item {
                 AppMenuItem {
                     required property string modelData
                     text: modelData
-                    onTriggered: {
-                        root.rememberFolder(modelData)
-                        root.transfer(root.targetPaths, modelData, false)
-                    }
+                    onTriggered: root.transferTo(modelData, false)
                 }
             }
         }
@@ -555,10 +585,7 @@ Item {
                     text: modelData
                     onTriggered: {
                         const folder = modelData
-                        root.guard(() => {
-                            root.rememberFolder(folder)
-                            root.transfer(root.targetPaths, folder, true)
-                        })
+                        root.guard(() => root.transferTo(folder, true))
                     }
                 }
             }
@@ -639,7 +666,7 @@ Item {
         property bool moving: false
         title: moving ? "Move To" : "Copy To"
         mode: "folder"
-        onChosen: (path) => root.transferToChosen(path)
+        onChosen: (path) => root.transferTo(path, folderDialog.moving)
     }
 
     TransferDialog {
@@ -672,9 +699,11 @@ Item {
         objectName: "jpegEditDialog"
         kind: "question"
         property var paths: []
+        readonly property bool besideRaw: paths.length > 0 && root.context.hasRawAndJpeg(paths)
         property int operation: BrowseContext.RotateClockwise
         text: root.fileCountText(paths, "files") + " will change in place. Nothing is recompressed, so no "
               + "quality is lost, and the EXIF orientation is reset to match."
+              + (besideRaw ? "\n\nOnly the JPEG changes, not the RAW beside it." : "")
         standardButtons: Dialog.Ok | Dialog.Cancel
         extras: [
             CheckBox {
@@ -748,6 +777,14 @@ Item {
                 text += "\n\nand " + (problems.length - limit) + " more"
             problemDialog.text = text
             problemDialog.open()
+        }
+        function onFilesLeftBehind(paths) {
+            if (root.partChosen)
+                return
+            const name = root.folderName(paths[0])
+            root.noticed(paths.length === 1 ? name + " belongs to the same photo and stayed in the source folder."
+                                            : paths.length + " files of the same photos, " + name
+                                              + " and others, stayed in the source folder.")
         }
     }
 }

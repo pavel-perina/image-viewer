@@ -26,6 +26,7 @@ struct Preferences::Impl {
     QString displayProfile = QString();
     QString colorTablesFolder = QString();
     int sortKey = 0;
+    bool joinRawAndJpeg = true;
     bool sortDescending = false;
     bool askBeforeEditing = true;
     bool trimEdges = false;
@@ -93,6 +94,10 @@ Preferences::Preferences(std::unique_ptr<QSettings> settings, QObject* parent)
     {
         const int value = m_impl->settings->value(QStringLiteral("Browser/sortKey"), 0).toInt();
         if (value >= 0 && value <= 4) m_impl->sortKey = value;
+    }
+    {
+        const bool value = m_impl->settings->value(QStringLiteral("Browser/joinRawAndJpeg"), true).toBool();
+        m_impl->joinRawAndJpeg = value;
     }
     {
         const bool value = m_impl->settings->value(QStringLiteral("Browser/sortDescending"), false).toBool();
@@ -298,6 +303,15 @@ void Preferences::setSortKey(int value) {
     m_impl->sortKey = value;
     m_impl->settings->setValue(QStringLiteral("Browser/sortKey"), value);
     emit sortKeyChanged();
+}
+
+bool Preferences::joinRawAndJpeg() const { return m_impl->joinRawAndJpeg; }
+
+void Preferences::setJoinRawAndJpeg(bool value) {
+    if (m_impl->joinRawAndJpeg == value) return;
+    m_impl->joinRawAndJpeg = value;
+    m_impl->settings->setValue(QStringLiteral("Browser/joinRawAndJpeg"), value);
+    emit joinRawAndJpegChanged();
 }
 
 bool Preferences::sortDescending() const { return m_impl->sortDescending; }

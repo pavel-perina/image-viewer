@@ -26,6 +26,7 @@ add_executable(iv_core_tests
     core/decompress_tests.cpp
     core/format_tests.cpp
     core/legacy_format_tests.cpp
+    core/raw_preview_tests.cpp
     core/info_tests.cpp
     core/jpeg_transform_tests.cpp
     core/writer_tests.cpp
@@ -35,6 +36,7 @@ add_executable(iv_core_tests
     core/shape_tests.cpp
     core/layer_tests.cpp
     core/coverage_tests.cpp
+    core/file_groups_tests.cpp
     core/fuzzy_match_tests.cpp
     core/palette_tests.cpp
     core/font_families_tests.cpp

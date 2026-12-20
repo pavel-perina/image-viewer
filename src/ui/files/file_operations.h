@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QList>
 #include <QString>
 #include <QStringList>
 #include <QVariantMap>
@@ -7,6 +8,9 @@
 #include <functional>
 #include <memory>
 #include <stop_token>
+#include <utility>
+
+#include "core/util/file_groups.h"
 
 class QDateTime;
 class QImage;
@@ -27,7 +31,15 @@ struct FileJobResult {
     QStringList created;   // full paths of the new files
     QStringList problems;  // one "name: reason" per file that failed
     QStringList failed;    // full paths of the files that failed, where the job tells them
+    QStringList leftBehind;  // after copying or moving, what restOfPhotos said before it
 };
+
+// Which files are one photo, for this build: what it can read, with a RAW and its JPEG joined or not.
+GroupingOptions photoGrouping(bool joinRawAndJpeg = true);
+
+// Files that belong to the photos of those given, are not among them, and are not in the target
+// folder under their names either: the RAW of a JPEG dragged here from a file manager, say.
+QStringList restOfPhotos(const QStringList& paths, const QString& folder, bool joinRawAndJpeg);
 
 // Called with the number of files finished. These functions block, so call them from a worker.
 using JobProgress = std::function<void(int done)>;
@@ -47,6 +59,12 @@ FileJobResult trashFiles(const QStringList& paths, std::stop_token stop, const J
 // Removes files for good, bypassing the trash. Files only, so a folder is reported as a problem.
 FileJobResult deleteFiles(const QStringList& paths, std::stop_token stop, const JobProgress& progress);
 
+// Files that are one photo, a RAW, its JPEG and their sidecars, are transferred together. When the
+// RAW or the JPEG fails, neither is transferred; a sidecar that fails is only reported. The policy
+// applies to them as one: KeepBoth gives them a name free for all, and Skip leaves them out when
+// the target has a different file under any of their names. Those it has already, of the same time
+// and size, are passed over, so that what is missing is brought.
+// Photos of one name from different folders, given together, are all brought, whatever the policy.
 // A file copied onto itself gets a free name, and one moved onto itself stays where it is,
 // whatever the policy. An interrupted copy leaves no partial file behind.
 FileJobResult copyFiles(const QStringList& paths, const QString& folder, ConflictPolicy policy, std::stop_token stop,
@@ -54,8 +72,13 @@ FileJobResult copyFiles(const QStringList& paths, const QString& folder, Conflic
 FileJobResult moveFiles(const QStringList& paths, const QString& folder, ConflictPolicy policy, std::stop_token stop,
                         const JobProgress& progress);
 
-// Works for files and folders, and never replaces an existing one.
-FileJobResult renamePath(const QString& path, const QString& newName);
+// Old and new names of the files of a photo when its picture, the first, is renamed: the others get
+// the new stem and keep what follows it, which says whose they are.
+using Renames = QList<std::pair<QString, QString>>;
+Renames photoRenames(const QStringList& names, const QString& newName);
+// Files or a folder, never replacing an existing one. When a picture fails, those already renamed
+// get their names back; a sidecar that fails is only reported.
+FileJobResult renameFiles(const QString& folder, const Renames& renames);
 FileJobResult createFolder(const QString& parent, const QString& name);
 
 // Turns or mirrors JPEG files in place without loss, as jpeg_transform.h describes. created

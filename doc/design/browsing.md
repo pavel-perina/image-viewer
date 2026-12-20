@@ -119,6 +119,27 @@ Folders, thumbnails, the file chooser and what is done with files.
   or keep both, and replace sends the old file to the trash first. A file copied onto itself
   gets a free name, and one moved onto itself stays. The question is one `TransferDialog.qml`,
   shared by the browser and the file chooser.
+* The files of one photo, a RAW, its JPEG and their sidecars, go together: copying, moving, renaming
+  and trashing the picture shown takes them all. Which they are is told by their names
+  (`core/util/file_groups`). When its RAW or JPEG cannot be moved, copied
+  or renamed, what was done is put back; a sidecar that fails is only reported, as the photo is
+  worth more than its settings. The answer on a conflict applies to it as one: Keep Both gives all its files one free name, as camera numbers
+  repeat and a JPEG would end up beside another photo's RAW. Skip leaves the photo out when a file
+  there is a different one, and brings what is missing when the others were copied before.
+* Photos of one name from different folders, pasted together, are both brought, the second under a
+  free name, whatever the answer: that was about the files there before.
+* One entry of the list is one photo, with a badge for what is beside the picture shown: `RAW`, `XMP`,
+  or `RAW +2`. Its tip and the info panel name the files, and the status line counts both photos and
+  files. A RAW alone is listed too, even one nothing can show, so that it is not lost sight of.
+* A JPEG XL stands in for the JPEG when there is none, so that converting does not split the pair.
+* View > Group RAW and JPEG, on at first, can be turned off; then each is an entry of its own.
+* RAW Only and JPEG Only copy, trash or delete that part of the photos. Removing passes over photos
+  that do not have both, so it never removes a photo whole. Sidecars named after the whole photo
+  stay with what is left.
+* Files pasted or dropped from elsewhere are taken as given, nothing is added to them. When the
+  source folder has more of the same photos, a notice says so; not after RAW Only or JPEG Only, as
+  that part was asked for, nor for files the target has already.
+* Turning a JPEG in place, or changing its metadata, leaves its RAW as it is, and the dialogs say so.
 * Copies keep the modification time, so they still sort by when they were taken. A copy of a
   read-only file can be written, as the attribute says where it came from, a CD or a locked photo
   in a camera, not what the copy is for. A moved file keeps it.

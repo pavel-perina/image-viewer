@@ -15,6 +15,7 @@ namespace iv {
 struct ExifData {
     bool present = false;  // whether a valid block was found at all
     Orientation orientation = Orientation::Normal;
+    bool hasOrientation = false;  // whether it was there
     std::string make;
     std::string model;
     std::string lens;

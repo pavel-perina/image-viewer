@@ -2,6 +2,7 @@
 #include "core/background/thumbnail_cache.h"
 
 #include <QScreen>
+#include <QStorageInfo>
 #include <QTimeZone>
 #include <QXmlStreamReader>
 
@@ -390,6 +391,364 @@ TEST(FileOperations, SortsByWhenPhotosWereTaken) {
         other.openPath(f.context.directory());
         EXPECT_TRUE(waitUntil([&] { return order(other) == QStringLiteral("ceadb"); })) << known << order(other).toStdString();
     }
+}
+
+namespace {
+
+// A photo p of a JPEG, its RAW and two sidecars, with another photo and a text file beside it.
+// The files other than the JPEGs hold only bytes, as nothing reads them.
+struct PhotoFixture : FileOpsFixture {
+    PhotoFixture() : FileOpsFixture(1) {
+        writeJpeg(path(QStringLiteral("p.JPG")));
+        writeBytes(path(QStringLiteral("p.RW2")), 20);
+        writeBytes(path(QStringLiteral("p.RW2.pp3")), 21);
+        writeBytes(path(QStringLiteral("p.xmp")), 22);
+        writeBytes(path(QStringLiteral("notes.txt")), 23);
+        context.refresh();
+        EXPECT_TRUE(waitUntil([&] { return context.fileCount() == 2 && photo().size() == 4; }));
+    }
+    QStringList photo() const { return context.photoFiles({path(QStringLiteral("p.JPG"))}); }
+    // What a folder holds, in the order of plain names.
+    static QString listing(const QTemporaryDir& folder) {
+        return QDir(folder.path()).entryList(QDir::Files, QDir::Name).join(u' ');
+    }
+};
+
+const QString kPhoto = QStringLiteral("p.JPG p.RW2 p.RW2.pp3 p.xmp");
+
+}  // namespace
+
+// Why: a RAW and sidecars left behind when their JPEG is moved or trashed are as good as lost, as
+// the browser does not show them. The truth is what is in the folders afterwards.
+TEST(Photos, AreCopiedMovedAndDeletedWhole) {
+    PhotoFixture f;
+    f.context.copyTo(f.photo(), f.other.path(), BrowseContext::SkipExisting);
+    f.settle([&] { return PhotoFixture::listing(f.other) == kPhoto; });
+    EXPECT_EQ(FileOpsFixture::size(f.otherPath(QStringLiteral("p.RW2.pp3"))), 21);
+
+    QTemporaryDir third;
+    f.context.moveTo(f.photo(), third.path(), BrowseContext::SkipExisting);
+    f.settle([&] { return f.context.fileCount() == 1; });
+    EXPECT_EQ(PhotoFixture::listing(third), kPhoto);
+    EXPECT_EQ(PhotoFixture::listing(f.dir), QStringLiteral("a.jpg notes.txt"));
+
+    f.context.openPath(third.path());
+    ASSERT_TRUE(waitUntil([&] { return f.photo().size() == 1 && f.context.fileCount() == 1; }));
+    f.context.deletePermanently(f.context.photoFiles(f.context.selectedPaths()));
+    f.settle([&] { return f.context.fileCount() == 0; });
+    EXPECT_EQ(PhotoFixture::listing(third), QString());
+    EXPECT_TRUE(f.problems.isEmpty()) << f.problems.join(u'|').toStdString();
+}
+
+// Why: camera numbers repeat. With a free name looked for file by file, a copied JPEG became
+// "p (1).JPG" while its RAW kept the name, next to the other photo's JPEG. Input: a target with
+// another p.RW2 alone. The truth: one new name for all four.
+TEST(Photos, KeepBothFindsOneNameForTheWhole) {
+    PhotoFixture f;
+    f.writeBytes(f.otherPath(QStringLiteral("p.RW2")), 5);
+    f.writeBytes(f.otherPath(QStringLiteral("p (1).xmp")), 6);
+    EXPECT_EQ(f.context.conflictCount(f.photo(), f.other.path()), 1);
+    f.context.copyTo(f.photo(), f.other.path(), BrowseContext::KeepBoth);
+    const QString expected = QStringLiteral("p (1).xmp p (2).JPG p (2).RW2 p (2).RW2.pp3 p (2).xmp p.RW2");
+    f.settle([&] { return PhotoFixture::listing(f.other) == expected; });
+    EXPECT_EQ(PhotoFixture::listing(f.other).toStdString(), expected.toStdString());
+    EXPECT_EQ(FileOpsFixture::size(f.otherPath(QStringLiteral("p.RW2"))), 5);
+
+    // Copied onto itself it gets a name the same way.
+    f.context.copyTo(f.photo(), f.dir.path(), BrowseContext::SkipExisting);
+    f.settle([&] { return f.context.fileCount() == 3; });
+    EXPECT_EQ(PhotoFixture::listing(f.dir), QStringLiteral("a.jpg notes.txt p (1).JPG p (1).RW2 p (1).RW2.pp3 p (1).xmp ") + kPhoto);
+}
+
+// Skip must not put a JPEG beside another photo's RAW, yet bring the RAWs of photos whose JPEGs
+// were copied before, which is how a card is copied in two goes.
+TEST(Photos, SkipBringsWhatIsMissingButNeverMixesTwoPhotos) {
+    PhotoFixture f;
+    f.writeBytes(f.otherPath(QStringLiteral("p.RW2")), 5);
+    f.context.copyTo(f.photo(), f.other.path(), BrowseContext::SkipExisting);
+    f.settle([&] { return true; });
+    EXPECT_EQ(PhotoFixture::listing(f.other), QStringLiteral("p.RW2"));
+
+    ASSERT_TRUE(QFile::remove(f.otherPath(QStringLiteral("p.RW2"))));
+    f.context.copyTo({f.path(QStringLiteral("p.JPG"))}, f.other.path(), BrowseContext::SkipExisting);
+    f.settle([&] { return PhotoFixture::listing(f.other) == QStringLiteral("p.JPG"); });
+    f.context.copyTo(f.photo(), f.other.path(), BrowseContext::SkipExisting);
+    f.settle([&] { return PhotoFixture::listing(f.other) == kPhoto; });
+    EXPECT_EQ(PhotoFixture::listing(f.other), kPhoto);
+}
+
+// Why: two cameras, or two folders of a card, give the same numbers. Nothing in the target was in
+// the way beforehand, so nothing was asked, and the second photo was left out without a word; with
+// Replace it would send the first to the trash. Truth: both are there, each whole.
+TEST(Photos, OfOneNameFromTwoFoldersAreBothBrought) {
+    for (const auto policy : {iv::ConflictPolicy::Skip, iv::ConflictPolicy::Replace}) {
+        PhotoFixture f;
+        QTemporaryDir second;
+        f.writeBytes(second.filePath(QStringLiteral("p.JPG")), 7);
+        f.writeBytes(second.filePath(QStringLiteral("p.RW2")), 8);
+        const QStringList both{f.path(QStringLiteral("p.JPG")), second.filePath(QStringLiteral("p.JPG")),
+                               f.path(QStringLiteral("p.RW2")), second.filePath(QStringLiteral("p.RW2"))};
+        const auto result = iv::copyFiles(both, f.other.path(), policy, {}, [](int) {});
+        EXPECT_TRUE(result.problems.isEmpty()) << result.problems.join(u'|').toStdString();
+        EXPECT_EQ(PhotoFixture::listing(f.other), QStringLiteral("p (1).JPG p (1).RW2 p.JPG p.RW2"));
+        EXPECT_EQ(FileOpsFixture::size(f.otherPath(QStringLiteral("p (1).JPG"))), 7);
+        EXPECT_EQ(FileOpsFixture::size(f.otherPath(QStringLiteral("p (1).RW2"))), 8);
+    }
+}
+
+// Why: a JPEG in one folder and its RAW in another is worse than a move that did not happen, while
+// for a lost sidecar the photo need not stay behind. Input: lists naming a file that is gone.
+TEST(Photos, AreLeftWhereTheyWereWhenAPictureFailsButNotForASidecar) {
+    const auto transfer = [](const QStringList& paths, const PhotoFixture& f, bool move) {
+        return move ? iv::moveFiles(paths, f.other.path(), iv::ConflictPolicy::Skip, {}, [](int) {})
+                    : iv::copyFiles(paths, f.other.path(), iv::ConflictPolicy::Skip, {}, [](int) {});
+    };
+    for (const bool move : {false, true}) {
+        PhotoFixture f;
+        const QStringList photo = f.photo();
+        ASSERT_TRUE(QFile::remove(f.path(QStringLiteral("p.RW2"))));
+        auto result = transfer(photo + QStringList{f.path(QStringLiteral("a.jpg"))}, f, move);
+        EXPECT_EQ(result.problems.size(), 1) << result.problems.join(u'|').toStdString();
+        EXPECT_EQ(PhotoFixture::listing(f.other), QStringLiteral("a.jpg")) << "the next photo is not held up, move " << move;
+        EXPECT_TRUE(QFileInfo::exists(f.path(QStringLiteral("p.JPG"))));
+
+        f.writeBytes(f.path(QStringLiteral("p.RW2")), 20);
+        ASSERT_TRUE(QFile::remove(f.path(QStringLiteral("p.RW2.pp3"))));
+        result = transfer(photo, f, move);
+        EXPECT_EQ(result.problems.size(), 1) << result.problems.join(u'|').toStdString();
+        EXPECT_EQ(PhotoFixture::listing(f.other), QStringLiteral("a.jpg p.JPG p.RW2 p.xmp"));
+        EXPECT_EQ(QFileInfo::exists(f.path(QStringLiteral("p.JPG"))), !move);
+    }
+}
+
+// Between disks a move copies and removes, which is another path through the code. Needs a second
+// file system, which Linux has in memory.
+TEST(Photos, MoveBetweenDisksAndKeepTheirTimes) {
+    PhotoFixture f;
+    QTemporaryDir elsewhere(QStringLiteral("/dev/shm/iv-photos-XXXXXX"));
+    if (!elsewhere.isValid() || QStorageInfo(elsewhere.path()).rootPath() == QStorageInfo(f.dir.path()).rootPath()) {
+        GTEST_SKIP() << "no second file system";
+    }
+    const QDateTime old = QDateTime::currentDateTime().addDays(-10);
+    {
+        QFile file(f.path(QStringLiteral("p.RW2")));
+        ASSERT_TRUE(file.open(QIODevice::ReadWrite));
+        ASSERT_TRUE(file.setFileTime(old, QFileDevice::FileModificationTime));
+    }
+    const QStringList photo = f.photo();
+    const QStringList broken = photo + QStringList{f.path(QStringLiteral("p.dng"))};  // not there, so nothing may move
+    EXPECT_EQ(iv::moveFiles(broken, elsewhere.path(), iv::ConflictPolicy::Skip, {}, [](int) {}).problems.size(), 1);
+    EXPECT_EQ(PhotoFixture::listing(elsewhere), QString());
+    EXPECT_EQ(PhotoFixture::listing(f.dir), QStringLiteral("a.jpg notes.txt ") + kPhoto);
+
+    EXPECT_TRUE(iv::moveFiles(photo, elsewhere.path(), iv::ConflictPolicy::Skip, {}, [](int) {}).problems.isEmpty());
+    EXPECT_EQ(PhotoFixture::listing(elsewhere), kPhoto);
+    EXPECT_EQ(PhotoFixture::listing(f.dir), QStringLiteral("a.jpg notes.txt"));
+    EXPECT_LT(std::abs(QFileInfo(elsewhere.filePath(QStringLiteral("p.RW2"))).lastModified().secsTo(old)), 2);
+}
+
+// Why: a sidecar is found by its name, so a rename of the picture alone cuts it off. A name that
+// any of the files cannot have is refused before the first is touched.
+TEST(Photos, AreRenamedWhole) {
+    PhotoFixture f;
+    const QString p = f.path(QStringLiteral("p.JPG"));
+    f.writeBytes(f.path(QStringLiteral("trip.xmp")), 3);
+    EXPECT_TRUE(f.context.rename(p, QStringLiteral("trip.JPG")).contains(QStringLiteral("trip.xmp")));
+    EXPECT_FALSE(f.context.rename(p, QStringLiteral("other.RW2")).isEmpty()) << "two files would get one name";
+    EXPECT_EQ(PhotoFixture::listing(f.dir), QStringLiteral("a.jpg notes.txt ") + kPhoto + QStringLiteral(" trip.xmp"));
+
+    EXPECT_TRUE(f.context.rename(p, QStringLiteral("sea.JPG")).isEmpty());
+    f.settle([&] { return f.context.currentName() == QStringLiteral("sea.JPG"); });
+    EXPECT_EQ(PhotoFixture::listing(f.dir), QStringLiteral("a.jpg notes.txt sea.JPG sea.RW2 sea.RW2.pp3 sea.xmp trip.xmp"));
+
+    // Only the extension: what is named after the whole name follows it, the rest stays.
+    const iv::Renames renames = iv::photoRenames({QStringLiteral("p.JPG"), QStringLiteral("p.RW2"), QStringLiteral("p.JPG.xmp")},
+                                                 QStringLiteral("p.jpeg"));
+    EXPECT_EQ(renames, (iv::Renames{{QStringLiteral("p.JPG"), QStringLiteral("p.jpeg")},
+                                    {QStringLiteral("p.JPG.xmp"), QStringLiteral("p.jpeg.xmp")}}));
+}
+
+TEST(Photos, AFailedRenameGivesTheNamesBack) {
+    PhotoFixture f;
+    const iv::FileJobResult result = iv::renameFiles(
+        f.dir.path(), {{QStringLiteral("p.JPG"), QStringLiteral("q.JPG")}, {QStringLiteral("gone.RW2"), QStringLiteral("q.RW2")}});
+    EXPECT_EQ(result.problems.size(), 1);
+    EXPECT_TRUE(result.created.isEmpty());
+    EXPECT_EQ(PhotoFixture::listing(f.dir), QStringLiteral("a.jpg notes.txt ") + kPhoto);
+
+    const iv::FileJobResult sidecar = iv::renameFiles(
+        f.dir.path(), {{QStringLiteral("p.JPG"), QStringLiteral("q.JPG")}, {QStringLiteral("gone.xmp"), QStringLiteral("q.xmp")}});
+    EXPECT_EQ(sidecar.problems.size(), 1);
+    EXPECT_EQ(sidecar.created, QStringList{f.path(QStringLiteral("q.JPG"))}) << "a sidecar is not worth undoing it";
+}
+
+// Why: what Del takes has to be seen beforehand. Input: the photo of four files, a RAW alone with a
+// sidecar, a JPEG alone. The truth is the badges, the names behind them and the counts.
+TEST(Photos, ShowWhatBelongsToThem) {
+    PhotoFixture f;
+    f.writeBytes(f.path(QStringLiteral("r.ARW")), 10);
+    f.writeBytes(f.path(QStringLiteral("r.xmp")), 10);
+    f.writeBytes(f.path(QStringLiteral("a.xmp")), 10);
+    f.context.refresh();
+    ASSERT_TRUE(waitUntil([&] { return f.context.fileCount() == 3; }));
+    const auto* files = f.context.files();
+    const auto value = [&](int row, const char* role) { return files->data(files->index(row, 0), files->roleNames().key(role)); };
+    EXPECT_EQ(value(0, "badge").toString(), QStringLiteral("XMP"));
+    EXPECT_EQ(value(1, "badge").toString(), QStringLiteral("RAW +2"));
+    EXPECT_EQ(value(1, "files").toStringList().join(u' '), kPhoto);
+    EXPECT_EQ(value(2, "name").toString(), QStringLiteral("r.ARW")) << "a RAW alone is listed too";
+    EXPECT_EQ(value(2, "badge").toString(), QStringLiteral("RAW +1"));
+    EXPECT_TRUE(f.context.summary().contains(QStringLiteral("3 photos, 8 files"))) << f.context.summary().toStdString();
+
+    // A sidecar written later changes the badge and leaves the thumbnail and the rows alone.
+    QSignalSpy changes(files, &QAbstractItemModel::dataChanged);
+    QSignalSpy resets(files, &QAbstractItemModel::modelReset);
+    ASSERT_TRUE(QFile::remove(f.path(QStringLiteral("a.xmp"))));
+    f.context.refresh();
+    ASSERT_TRUE(waitUntil([&] { return value(0, "badge").toString().isEmpty(); }));
+    EXPECT_EQ(resets.count(), 0);
+    for (const auto& change : changes) {
+        EXPECT_FALSE(change.at(2).value<QList<int>>().contains(files->roleNames().key("thumbnail")));
+    }
+}
+
+// Why: deleting just the JPEGs, or the RAWs not worth keeping, is common, and must never remove a
+// photo there is only one picture of. A sidecar of the whole photo stays with what is left.
+TEST(Photos, CanBeTakenByPart) {
+    PhotoFixture f;
+    f.writeBytes(f.path(QStringLiteral("r.ARW")), 10);
+    f.context.refresh();
+    ASSERT_TRUE(waitUntil([&] { return f.context.fileCount() == 3; }));
+    f.context.selectAll();
+    const QStringList all = f.context.selectedPaths();
+    const auto part = [&](bool raw, bool onlyFromPairs) {
+        QStringList names;
+        for (const QString& path : f.context.photoPart(all, raw, onlyFromPairs)) {
+            names << QFileInfo(path).fileName();
+        }
+        return names.join(u' ').toStdString();
+    };
+    EXPECT_TRUE(f.context.hasRawAndJpeg(all));
+    EXPECT_FALSE(f.context.hasRawAndJpeg({f.path(QStringLiteral("a.jpg")), f.path(QStringLiteral("r.ARW"))}));
+    EXPECT_EQ(part(true, true), "p.RW2 p.RW2.pp3");
+    EXPECT_EQ(part(true, false), "p.RW2 p.RW2.pp3 r.ARW");
+    EXPECT_EQ(part(false, true), "p.JPG");
+    EXPECT_EQ(part(false, false), "a.jpg p.JPG");
+}
+
+// Apart, each is listed and acted on alone; photo.xmp goes with the RAW, for which editors write it.
+TEST(Photos, RawAndJpegCanBeListedApart) {
+    PhotoFixture f;
+    f.context.setJoinRawAndJpeg(false);
+    ASSERT_TRUE(waitUntil([&] { return f.context.fileCount() == 3; }));
+    EXPECT_EQ(f.photo(), QStringList{f.path(QStringLiteral("p.JPG"))});
+    EXPECT_EQ(f.context.photoFiles({f.path(QStringLiteral("p.RW2"))}).size(), 3);
+    f.context.setJoinRawAndJpeg(true);
+    EXPECT_TRUE(waitUntil([&] { return f.photo().size() == 4; }));
+}
+
+// Through the window: the menus act on whole photos or the part asked for. A folder used before, in
+// Copy To, once took the JPEG alone.
+TEST(Photos, TheMenusTakeTheWholePhotoOrThePartAskedFor) {
+    QTemporaryDir target;
+    const auto write = [](const QString& path) {
+        QFile file(path);
+        ASSERT_TRUE(file.open(QIODevice::WriteOnly));
+        file.write("raw");
+    };
+    MainFixture f([&](const QTemporaryDir& dir) {
+        writeJpeg(dir.filePath(QStringLiteral("p.JPG")));
+        write(dir.filePath(QStringLiteral("p.RW2")));
+        write(dir.filePath(QStringLiteral("p.xmp")));
+    }, QString());
+    ASSERT_NE(f.window, nullptr);
+    ASSERT_TRUE(waitUntil([&] { return f.context->fileCount() == 1 && f.context->selectedCount() == 1; }));
+    QObject* actions = f.find(QStringLiteral("fileActions"));
+    ASSERT_NE(actions, nullptr);
+    EXPECT_TRUE(waitUntil([&] { return actions->property("pairTargets").toBool(); }));
+    auto* badge = findNamed(f.window->contentItem(), QStringLiteral("thumbnailBadge"));
+    ASSERT_NE(badge, nullptr);
+    EXPECT_TRUE(badge->isVisible());
+
+    QMetaObject::invokeMethod(actions, "transferTo", Q_ARG(QVariant, target.path()), Q_ARG(QVariant, false));
+    ASSERT_TRUE(waitUntil([&] { return !f.context->busy() && PhotoFixture::listing(target) == QStringLiteral("p.JPG p.RW2 p.xmp"); }));
+
+    QMetaObject::invokeMethod(actions, "deletePart", Q_ARG(QVariant, true));
+    QObject* dialog = f.action(QStringLiteral("permanentDeleteDialog"));
+    ASSERT_NE(dialog, nullptr);
+    ASSERT_TRUE(waitUntil([&] { return dialog->property("opened").toBool(); }));
+    EXPECT_EQ(dialog->property("paths").toStringList(), QStringList{f.dir.filePath(QStringLiteral("p.RW2"))});
+    QMetaObject::invokeMethod(dialog, "accept");
+    ASSERT_TRUE(waitUntil([&] { return !f.context->busy() && PhotoFixture::listing(f.dir) == QStringLiteral("p.JPG p.xmp"); }));
+    EXPECT_TRUE(waitUntil([&] { return !actions->property("pairTargets").toBool(); }));
+    EXPECT_TRUE(f.warnings.isEmpty()) << f.warnings.join(u'|').toStdString();
+}
+
+// Why: a JPEG brought from a file manager leaves its RAW where nobody looks for it again. Input:
+// parts of the photo of four files. Truth: what is missing in the target, and nothing for a whole
+// photo, for files the target has, or for a RAW that is listed as a photo of its own.
+TEST(Photos, TellWhatAPartOfThemLeavesBehind) {
+    PhotoFixture f;
+    const auto rest = [&](const QStringList& names, bool join = true) {
+        QStringList paths;
+        for (const QString& name : names) {
+            paths << f.path(name);
+        }
+        QStringList left;
+        for (const QString& path : iv::restOfPhotos(paths, f.other.path(), join)) {
+            left << QFileInfo(path).fileName();
+        }
+        left.sort();
+        return left.join(u' ').toStdString();
+    };
+    const QString jpeg = QStringLiteral("p.JPG");
+    EXPECT_EQ(rest({jpeg, QStringLiteral("a.jpg")}), "p.RW2 p.RW2.pp3 p.xmp");
+    EXPECT_EQ(rest({QStringLiteral("p.xmp")}), "p.JPG p.RW2 p.RW2.pp3");
+    EXPECT_EQ(rest(kPhoto.split(u' ')), "");
+    EXPECT_EQ(rest({jpeg}, false), "");
+    EXPECT_EQ(rest({QStringLiteral("notes.txt")}), "");
+    f.writeBytes(f.otherPath(QStringLiteral("p.RW2")), 20);
+    EXPECT_EQ(rest({jpeg}), "p.RW2.pp3 p.xmp");
+}
+
+// The same through the window: pasted from elsewhere it is told, after JPEG Only it is not, as that
+// was asked for.
+TEST(Photos, ANoticeTellsWhatAPasteLeftBehind) {
+    PhotoFixture source;
+    MainFixture f(1);
+    ASSERT_NE(f.window, nullptr);
+    iv::FileClipboard clipboard;
+    auto* notice = findNamed(f.window->contentItem(), QStringLiteral("fileNotice"));
+    QObject* actions = f.find(QStringLiteral("fileActions"));
+    ASSERT_NE(notice, nullptr);
+    ASSERT_NE(actions, nullptr);
+    const QString jpeg = source.path(QStringLiteral("p.JPG"));
+    const QString pasted = f.dir.filePath(QStringLiteral("p.JPG"));
+
+    clipboard.copyPart({jpeg});
+    EXPECT_TRUE(clipboard.isChosenPart());
+    QMetaObject::invokeMethod(actions, "paste");
+    ASSERT_TRUE(waitUntil([&] { return QFile::exists(pasted) && !f.context->busy(); }));
+    QCoreApplication::processEvents();
+    EXPECT_FALSE(notice->isVisible());
+
+    ASSERT_TRUE(QFile::remove(pasted));
+    clipboard.copyFiles({jpeg});
+    QMetaObject::invokeMethod(actions, "paste");
+    EXPECT_TRUE(waitUntil([&] { return notice->isVisible(); }));
+    EXPECT_TRUE(notice->property("text").toString().startsWith(QStringLiteral("3 files"))) << notice->property("text").toString().toStdString();
+    EXPECT_TRUE(f.warnings.isEmpty()) << f.warnings.join(u'|').toStdString();
+}
+
+// With the RAW there too, a copied photo is no longer a single file, and would not paste into a
+// document as a picture.
+TEST(Clipboard, AWholePhotoIsThereAsItsPictureToo) {
+    PhotoFixture f;
+    iv::FileClipboard clipboard;
+    const QStringList photo = f.photo();
+    clipboard.copyFiles(photo, f.path(QStringLiteral("p.JPG")));
+    EXPECT_TRUE(waitUntil([] { return QGuiApplication::clipboard()->mimeData()->hasImage(); }));
+    EXPECT_EQ(clipboard.files(), photo);
 }
 
 TEST(Clipboard, FilesReachTheClipboardAndASingleOneAlsoAsAnImage) {

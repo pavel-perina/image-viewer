@@ -613,6 +613,10 @@ Rectangle {
     InfoPanel {
         id: panel
         view: surface.view
+        // Named by the summary too, which changes with every scan. Not while another picture is shown,
+        // as when comparing.
+        files: page.context.summary !== "" && surface.view.source === page.context.currentPath
+               ? page.context.photoFiles([page.context.currentPath]).map(path => path.substring(path.lastIndexOf("/") + 1)) : []
         anchors.top: parent.top
         anchors.bottom: parent.bottom
         // Slid by how far it is in, not by x, so that it keeps to the edge as the window is

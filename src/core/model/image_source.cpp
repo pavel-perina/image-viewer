@@ -22,8 +22,10 @@
 #endif
 #include "core/model/overview_source.h"
 #include "core/formats/png_source.h"
+#include "core/formats/raw_preview.h"
 #include "core/formats/legacy/tga_source.h"
 #include "core/formats/tiff_source.h"
+#include "core/util/file_groups.h"
 #ifdef IV_HAVE_WEBP
 #include "core/formats/webp_source.h"
 #endif
@@ -52,8 +54,23 @@ Result<std::shared_ptr<ImageSource>> openImageSource(const std::filesystem::path
         file.read(reinterpret_cast<char*>(header.data()), static_cast<std::streamsize>(header.size()));
     }
 
-    Result<std::shared_ptr<ImageSource>> source = std::unexpected("unsupported image format");
-    if (isTiff(header)) {
+    Result<std::shared_ptr<ImageSource>> source = std::unexpected(
+        isRawFileName(path.filename().string()) ? "this camera RAW format cannot be shown yet" : "unsupported image format");
+    if (hasRawPreview(header, path)) {
+        auto pass = DiskGate::global().enter(path, priority, stop);
+        if (!pass) {
+            return std::unexpected("cancelled");
+        }
+        auto preview = readRawPreview(path);
+        pass.reset();
+        if (preview) {
+            source = openRawPreview(std::move(*preview));
+        } else if (isTiff(header) && hasExtension(path, "dng")) {
+            source = openTiffSource(path);  // some hold a finished picture, like any TIFF
+        } else {
+            return std::unexpected(preview.error());
+        }
+    } else if (isTiff(header)) {
         source = openTiffSource(path);
     } else {
         // These formats need their whole file in memory anyway, to decode it.
@@ -117,6 +134,7 @@ std::span<const std::string_view> supportedExtensions() {
         "jpg", "jpeg", "jpe", "jfif", "tif", "tiff", "bmp", "dib",
         "pbm", "pgm", "ppm", "pnm", "pam", "pfm", "tga", "gif",
         "png",
+        "3fr", "arw", "cr2", "cr3", "crw", "dng", "nef", "orf", "ori", "raf", "rw2", "rwl",  // camera RAW: the preview in it
 #ifdef IV_HAVE_WEBP
         "webp",
 #endif

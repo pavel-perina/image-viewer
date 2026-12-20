@@ -55,6 +55,14 @@ add_library(iv_core STATIC
     metadata/metadata_edit.h
     save/file_io.cpp
     save/file_io.h
+    formats/raw_canon.cpp
+    formats/raw_container.cpp
+    formats/raw_container.h
+    formats/raw_preview.cpp
+    formats/raw_preview.h
+    formats/raw_tiff.cpp
+    util/file_groups.cpp
+    util/file_groups.h
     util/font_families.cpp
     util/font_families.h
     util/fuzzy_match.cpp

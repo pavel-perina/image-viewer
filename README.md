@@ -24,8 +24,8 @@ What it does well:
 * **Nothing changes behind your back.** Edits change nothing on disk until you save, and the
   program makes no network connections.
 
-What it does not do, at least for now: organise a catalogue of photos, read camera raw files, or
-play videos.
+What it does not do, at least for now: organise a catalogue of photos, develop camera raw files (it
+shows the JPEG the camera stored in them), or play videos.
 
 ## Why another viewer / simple editor
 
@@ -152,7 +152,7 @@ data (EXIF, XMP) and the colour profile; the GPS position can be left out.
 | BMP | ✓ | | |
 | TGA | ✓ | | |
 | Netpbm (PBM, PGM, PPM, PAM, PFM) | ✓ | | |
-| Camera raw | | | Not yet |
+| Camera raw: RW2, RWL, ARW, RAF, NEF, ORF, CR2, CR3, CRW, DNG, 3FR | ✓ | | The JPEG the camera stored in it, not the raw data |
 
 WebP, AVIF and JPEG XL are optional when building; each library found adds its format.
 

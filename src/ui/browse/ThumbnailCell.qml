@@ -12,6 +12,8 @@ Item {
     property string name
     property string marked      // the name with what a filter matched marked, or empty
     property string thumbnail   // an image://thumbnails/ address, from the model
+    property string badge       // what there is beside the picture, such as "RAW +1", or empty
+    property var files: []      // the names of all the photo's files, for the badge's tip
     property bool selected
     property bool current       // framed, as the image shown large, chosen or not
     property bool keysHere: true  // the list has the keys; paler highlight while not
@@ -67,6 +69,30 @@ Item {
         objectName: "thumbnailFailure"
         visible: thumbnailImage.status === Image.Error
         text: visible ? ThumbnailStore.failureText(cell.thumbnail) : ""
+    }
+
+    // In the corner of the cell rather than of the picture, so that badges line up from one to the next.
+    Rectangle {
+        objectName: "thumbnailBadge"
+        visible: cell.badge !== ""
+        anchors.right: thumbnailArea.right
+        anchors.top: thumbnailArea.top
+        width: badgeText.implicitWidth + 8
+        height: badgeText.implicitHeight + 2
+        radius: Theme.controlRadius - 1
+        color: Theme.badge
+
+        Label {
+            id: badgeText
+            anchors.centerIn: parent
+            text: cell.badge
+            color: Theme.onImage
+            font.pointSize: Theme.smallSize
+        }
+        HoverHandler { id: badgeHover }
+        ToolTip.visible: badgeHover.hovered
+        ToolTip.delay: 600
+        ToolTip.text: cell.files.join("\n")
     }
 
     Label {

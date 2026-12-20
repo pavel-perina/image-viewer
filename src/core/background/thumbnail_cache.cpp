@@ -24,6 +24,7 @@
 #include "core/background/thumbnail.h"
 #include "core/edit/image_ops.h"
 #include "core/metadata/metadata_edit.h"
+#include "core/util/file_groups.h"
 
 namespace iv {
 
@@ -654,6 +655,8 @@ std::optional<std::string> cachedCaptureTime(ThumbnailCache* cache, const std::f
             }
         } else if (const auto source = openImageSource(path, ReadPriority::Background, stop)) {
             taken = (*source)->subimages()[0].exif.dateTaken;
+        } else if (isRawFileName(path.filename().string())) {
+            return "";  // a later version may read it
         }
     } catch (const std::bad_alloc&) {
         return "";
