@@ -5,7 +5,7 @@
 
 ; The extensions the program reads, as supportedExtensions() in src/core/model/image_source.cpp lists
 ; them. Formats.TheWindowsInstallerOffersWhatItReads keeps the two the same.
-#dim Ext[29]
+#dim Ext[31]
 #define Ext[0] "jpg"
 #define Ext[1] "jpeg"
 #define Ext[2] "jpe"
@@ -35,6 +35,8 @@
 #define Ext[26] "orf"
 #define Ext[27] "cr3"
 #define Ext[28] "crw"
+#define Ext[29] "cr2"
+#define Ext[30] "rwl"
 
 [Setup]
 ; Identifies the product to Windows across versions. Never change it.

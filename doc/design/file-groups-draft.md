@@ -91,14 +91,15 @@ library.
 | Format | Structure | Files to try it on |
 | --- | --- | --- |
 | RW2 (Panasonic) | TIFF with its own magic number, JPEG in a tag; newer cameras have a second one of full size | G5, G80, G9 II, GF1 |
-| ARW (Sony) | TIFF | A6000 |
+| ARW (Sony) | TIFF; newer cameras have a JPEG of full size | A6000, A7 V, RX10 V |
+| RWL (Leica compacts) | an RW2 under another name | D-LUX (Typ 109) |
 | RAF (Fujifilm) | own header pointing at the JPEG | X100V |
-| NEF (Nikon), 3FR (Hasselblad), DNG | TIFF | Z5 II, X2D II, GR IV, Leica |
+| NEF (Nikon), CR2 (Canon), 3FR (Hasselblad), DNG | TIFF | Z5 II, SL2, X2D II, GR IV, Leica |
 | ORF (Olympus) | TIFF with its own magic number, the larger JPEG behind the maker note | OM-1, OM-5, PEN-F |
 | CR3 (Canon) | boxes as in MP4: the full JPEG is a track, the tags three TIFF structures | R1, R8 II |
 | CRW (older Canon) | heaps within heaps, without EXIF; only camera and date are taken | G6 |
 
-CR2, PEF and others built as a TIFF go through the same reader, but are offered as readable only once
+PEF and others built as a TIFF go through the same reader, but are offered as readable only once
 there are files to check them with.
 
 * **The preview is sharp but smaller,** often 2 to 5 Mpx. The details give both sizes: "Preview
@@ -112,6 +113,7 @@ there are files to check them with.
   own EXIF. None has black bars, so nothing is cropped.
 * Directories may be anywhere: a Ricoh DNG has them after the picture data, 31 MB into the file. Only they
   and the values they point to are read, and put together into a block of EXIF.
+* Some have no JPEG at all, as the RAW of a Leica D-LUX 3 of 2007. Only the JPEG beside them can be shown.
 * The size of the photo is the one inside the sensor's borders, or DNG's crop, where the file tells it.
 * The largest JPEG is told by its frame, not its length, and only a frame that can be shown counts: a DNG
   keeps the RAW data itself as a lossless JPEG.
