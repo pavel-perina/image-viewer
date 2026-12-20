@@ -20,6 +20,7 @@ struct JpegOptions {
     std::vector<std::uint8_t> iccProfile{};
     std::string xmp{};  // a packet, written after the XMP prefix in its own APP1 block
     bool progressive = false;
+    bool lossless = false;  // the JPEG of 1993 that predicts each pixel, kept in RGB
     std::function<Rgb(int x, int y)> pixel = [](int, int) { return Rgb{128, 128, 128}; };
 };
 

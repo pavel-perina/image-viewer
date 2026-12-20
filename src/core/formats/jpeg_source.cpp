@@ -322,7 +322,9 @@ Result<std::shared_ptr<ImageSource>> openJpegSource(std::vector<std::uint8_t> by
     }
 
     info.stored.container = "JPEG";
-    info.stored.compression = cinfo.progressive_mode ? "JPEG progressive, lossy" : "JPEG, lossy";
+    // Only a lossless scan starts above zero here without being progressive: it is the predictor's number.
+    const bool lossless = !cinfo.progressive_mode && cinfo.Ss > 0;
+    info.stored.compression = lossless ? "JPEG, lossless" : cinfo.progressive_mode ? "JPEG progressive, lossy" : "JPEG, lossy";
     switch (cinfo.jpeg_color_space) {
     case JCS_GRAYSCALE: info.stored.colorModel = "Grayscale"; break;
     case JCS_YCbCr:     info.stored.colorModel = "YCbCr"; break;

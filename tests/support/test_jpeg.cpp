@@ -33,6 +33,10 @@ std::vector<std::uint8_t> encodeJpeg(const JpegOptions& options) {
     if (options.progressive) {
         jpeg_simple_progression(&cinfo);
     }
+    if (options.lossless) {
+        jpeg_set_colorspace(&cinfo, JCS_RGB);
+        jpeg_enable_lossless(&cinfo, 1, 0);
+    }
     jpeg_start_compress(&cinfo, TRUE);
 
     if (!options.exif.empty()) {

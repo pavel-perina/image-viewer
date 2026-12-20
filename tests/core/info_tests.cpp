@@ -285,6 +285,36 @@ TEST(Exif, CleansTextAndDates) {
     EXPECT_EQ(normalizeExifDate("yesterday"), "");
 }
 
+// Why: libjpeg cannot decode a lossless JPEG at a reduced size, which previews ask it for. Input: a
+// gradient stored without loss. Truth: the pixels written, the name of the compression, and a rough
+// level of the size asked for.
+TEST(Details, ALosslessJpegIsExactAndSaidToBe) {
+    const auto path = tempFile("lossless.jpg");
+    test::JpegOptions options;
+    options.width = 640;
+    options.height = 400;
+    options.lossless = true;
+    options.pixel = [](int x, int y) { return test::Rgb{static_cast<std::uint8_t>(x / 3), static_cast<std::uint8_t>(y / 2), 77}; };
+    test::writeFile(path, test::encodeJpeg(options));
+
+    const auto source = openImageSource(path);
+    ASSERT_TRUE(source.has_value()) << source.error();
+    EXPECT_EQ(valueOf(describeImage((*source)->subimages()[0]), "Compression"), "JPEG, lossless");
+    const auto tile = (*source)->readTile({}, {});
+    ASSERT_TRUE(tile) << tile.error();
+    const auto* pixel = reinterpret_cast<const std::uint8_t*>(tile->row(200)) + 150 * 4;  // BGRX
+    EXPECT_EQ(pixel[0], 77);
+    EXPECT_EQ(pixel[1], 100);
+    EXPECT_EQ(pixel[2], 50);
+
+    const auto rough = (*source)->roughLevel(0, {80, 50}, {});
+    ASSERT_TRUE(rough) << rough.error();
+    EXPECT_EQ(rough->size(), (Size{80, 50}));
+    const auto* small = reinterpret_cast<const std::uint8_t*>(rough->row(25)) + 40 * 4;
+    EXPECT_NEAR(small[2], 324 / 3, 2);
+    EXPECT_NEAR(small[1], 204 / 2, 2);
+}
+
 TEST(Details, DescribesAJpegWithSubsamplingAndCamera) {
     const auto path = tempFile("details.jpg");
     test::JpegOptions options;
