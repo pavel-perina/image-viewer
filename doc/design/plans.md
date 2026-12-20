@@ -35,14 +35,12 @@ here.
 
 ## Batch processing
 
-* A chain of steps for the selected pictures, such as resize, adjust, change metadata, then save in a
-  format, with names made of a prefix, a suffix, a counter or the date. Perhaps kept as recipes.
-* It offers the processing the program has. Edits are values without a reference to a picture, so they
-  can be repeated; for turns of JPEGs it could choose the lossless tools.
-* **First step: Copy Adjustments and Paste Adjustments.** Copy takes the adjustments of the picture
+* [Batch Export](batch-export-draft.md) makes copies of the selection with one set of rules for
+  size, optional frame, format, metadata and naming. Renaming originals is a separate file operation.
+* **Copy Adjustments and Paste Adjustments.** Copy takes the adjustments of the picture
   shown; Paste applies them to the selected thumbnails and saves each by a rule chosen once:
   overwrite, or a suffix, or another folder. A series shot together then looks alike.
-* **A batch carries resolved values only.** Whatever is measured from a picture is measured once and
+* **Copy Adjustments carries resolved values only.** Whatever is measured from a picture is measured once and
   kept, never measured again per picture, or pictures of one series would drift apart: the display
   range of Auto contrast, a white balance from Pick gray, the radius found by Sharpen's Auto, the
   airlight of Haze. Per-pixel adjustments then give the same output for the same input in every
@@ -139,3 +137,23 @@ For extensibility, and so that filters and formats can be prototyped without reb
   namespace, PNG chunk or JPEG marker, get its bytes and return entries. They only read.
 * **Decoders** map onto `ImageSource`, and add extensions and metadata blocks.
 * Commands on a selection of files are built in first; an API can be cut from them once several exist.
+
+## Low priority ideas
+
+### Compose screenshots for documentation
+
+A manual often needs one illustration showing a window, a detail from another screenshot
+and a line connecting the two. Image Strip handles a row or column. Placing the detail over
+an unused corner of the window and lining up two controls to the pixel still takes a trip
+to a drawing program. Even a small rescale blurs the text and one-pixel rules.
+
+* Paste a screen region or a captured window onto a canvas, or drop in files. Keep each
+  picture movable and separately croppable until applied. Use the existing annotations
+  for lines, arrows and labels. Fit the canvas to the result and copy it or save as PNG.
+* Keep original pixels at integer positions. Nudge by one pixel with the arrow keys or
+  ten with Shift, snap to edges and centres, and show a pixel grid at high zoom.
+* A Windows screenshot can carry bits of the desktop around rounded corners and through
+  a translucent one-pixel side border. They show up as a fringe on a different background.
+  Let the user crop away the old shadow, set a corner radius to make an antialiased alpha
+  mask and redraw the thin border in a sampled colour. Frame can then give all the windows
+  in a manual the same shadow.
