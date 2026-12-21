@@ -21,6 +21,12 @@ Item {
     property alias showsCamera: compareSplitter.showsCamera
     property bool sharp: true
     readonly property bool showingSideBySide: comparing && sideBySide
+    // Side by side, one over the other where that shows the pictures larger, as panoramas are.
+    readonly property bool stacked: showingSideBySide && stacksLarger(width, height, surface.view.imageWidth,
+                                                                      surface.view.imageHeight, surface.fitMargin)
+    function stacksLarger(roomWidth, roomHeight, imageWidth, imageHeight, margin) {
+        return imageWidth > 0 && imageHeight > 0 && surface.view.stacksLarger(roomWidth, roomHeight, 2)
+    }
     // The picture on a surround of its own with a margin around it, to judge it against; otherwise
     // it has the whole room, on the window's dark gray.
     property bool staged: false
@@ -46,10 +52,9 @@ Item {
     ImageSurface {
         id: otherSurface
         objectName: "otherSurface"
-        anchors.left: parent.left
-        anchors.top: parent.top
-        anchors.bottom: parent.bottom
-        width: comparison.showingSideBySide ? surface.x - 2 : comparison.width
+        // Half the room less the parting of 2 pixels, or all of it under the main picture.
+        width: comparison.showingSideBySide && !comparison.stacked ? surface.x - 2 : comparison.width
+        height: comparison.stacked ? surface.y - 2 : comparison.height
         visible: comparison.comparing
         scrollBarsVisible: comparison.showingSideBySide
         sharp: comparison.sharp
@@ -61,11 +66,11 @@ Item {
 
     ImageSurface {
         id: surface
-        anchors.top: parent.top
-        anchors.bottom: parent.bottom
-        // Side by side it takes the right half, less half of the parting of 2 pixels.
-        x: comparison.showingSideBySide ? Math.round((comparison.width + 2) / 2) : 0
+        // Side by side it takes the right or the lower half.
+        x: comparison.showingSideBySide && !comparison.stacked ? Math.round((comparison.width + 2) / 2) : 0
+        y: comparison.stacked ? Math.round((comparison.height + 2) / 2) : 0
         width: comparison.width - x
+        height: comparison.height - y
         sharp: comparison.sharp
         fitMargin: comparison.staged ? comparison.margin : 0
         frameWidth: comparison.staged ? comparison.frameWidth : 0
@@ -80,6 +85,7 @@ Item {
         first: otherSurface
         second: surface
         sideBySide: comparison.showingSideBySide
+        stacked: comparison.stacked
         active: comparison.comparing && otherSurface.view.status === ImageView.Ready
                 && surface.view.status === ImageView.Ready
                 && otherSurface.view.imageWidth === surface.view.imageWidth

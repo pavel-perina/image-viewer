@@ -83,6 +83,11 @@ private:
     double m_shiftY = 0;
 };
 
+// Whether two pictures of one size, shown each in half of a room, come out larger one over the
+// other than next to each other: halves parted by `parting`, each fitted with `margin` on every side.
+// Next to each other when both are the same, as screens are wider than tall.
+bool stackedIsLarger(double roomWidth, double roomHeight, Size image, double parting, double margin);
+
 // The zoom `steps` rungs away on a ladder of three per doubling, 2^(k/3): each step is the
 // same, x1.26, and every third lands exactly on 25, 50, 100, 200 or 400%. From a zoom between
 // rungs, one step up is the next rung above it and one down the next below.

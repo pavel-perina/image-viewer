@@ -247,6 +247,22 @@ TEST(Viewport, AFitMarginIsKeptOnlyWhileFitted) {
     EXPECT_DOUBLE_EQ(vp.zoom(), 1.0);
 }
 
+// Why: side by side, pictures are put next to each other or one over the other, whichever shows them
+// larger. Input: a wide room with pictures of 3:2 and a panorama, a tall room, a tie, and a margin.
+// Truth: the scales worked out by hand.
+TEST(Viewport, SideBySideStacksOnlyWhenThatIsLarger) {
+    EXPECT_FALSE(stackedIsLarger(1600, 900, {3000, 2000}, 2, 0));  // 0.266 beside, 0.225 stacked
+    EXPECT_TRUE(stackedIsLarger(1600, 900, {6000, 1500}, 2, 0));   // 0.133 beside, 0.266 stacked
+    EXPECT_TRUE(stackedIsLarger(900, 1600, {3000, 2000}, 2, 0));
+    EXPECT_FALSE(stackedIsLarger(1002, 1002, {1000, 1000}, 2, 0)) << "a tie stays next to each other";
+    // 900 x 1000 with a square: 0.45 beside, 0.5 stacked; with a margin of 100, 0.25 and 0.3.
+    EXPECT_TRUE(stackedIsLarger(900, 1000, {1000, 1000}, 0, 0));
+    EXPECT_TRUE(stackedIsLarger(900, 1000, {1000, 1000}, 0, 100));
+    // 1000 x 900 the other way: 0.5 beside, 0.45 stacked; with the margin, 0.3 and 0.25.
+    EXPECT_FALSE(stackedIsLarger(1000, 900, {1000, 1000}, 0, 100));
+    EXPECT_FALSE(stackedIsLarger(0, 0, {}, 2, 0));
+}
+
 TEST(Viewport, ResizingKeepsFittingUntilTheUserZooms) {
     Viewport vp;
     vp.setImageSize({1000, 1000});

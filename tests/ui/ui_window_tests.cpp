@@ -1114,6 +1114,32 @@ TEST(Compare, SideBySideGivesEachPictureHalfTheRoom) {
     }
 }
 
+// Panoramas side by side are larger one over the other. Inputs: two pictures of 400 x 100 in the
+// window of the comparison tests, about as wide as tall. Truth: the second view below the first,
+// each half the height, the line across between them, and the second's label at its own top.
+TEST(Compare, SideBySideStacksPanoramas) {
+    QTemporaryDir dir;
+    const QString a = writeGradient(dir, QStringLiteral("a.jpg"), 400, 100, false);
+    const QString b = writeGradient(dir, QStringLiteral("b.jpg"), 400, 100, true);
+    ComparePage f(a);
+    ASSERT_TRUE(settled(f.image));
+    f.page->setProperty("sideBySide", true);
+    QMetaObject::invokeMethod(f.page, "compareSelected", Q_ARG(QVariant, QVariant(QStringList{a, b})));
+    ASSERT_TRUE(waitUntil([&] { return f.active(); }));
+    auto* top = f.page->findChild<QQuickItem*>(QStringLiteral("otherSurface"));
+    const QRectF lower = f.image->mapRectToScene(QRectF(0, 0, f.image->width(), f.image->height()));
+    const QRectF upper = top->mapRectToScene(QRectF(0, 0, top->width(), top->height()));
+    EXPECT_LE(upper.bottom(), lower.top()) << "over it";
+    EXPECT_NEAR(upper.height(), lower.height(), 1.0);
+    EXPECT_NEAR(upper.width(), lower.width(), 1.0);
+    auto* line = f.page->findChild<QQuickItem*>(QStringLiteral("compareStackedLine"));
+    ASSERT_NE(line, nullptr);
+    EXPECT_TRUE(line->isVisible());
+    auto* label = f.page->findChild<QQuickItem*>(QStringLiteral("compareSecondLabel"));
+    EXPECT_GE(label->mapToScene({0, 0}).y(), lower.top());
+    f.page->setProperty("sideBySide", false);
+}
+
 // K and N are not in the menu, only buttons over the candidate, yet their keys work while
 // comparing. Input: three of the four test files, as with two K would do nothing. Truth: the favourite after K.
 TEST(Compare, TheKeysWorkWithoutAMenuLine) {

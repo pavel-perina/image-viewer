@@ -101,10 +101,6 @@ Each can be built alone, in about this order. What exists is in [adjust-colours.
 * **Made to be reused:** the comparison is one component for before and after and for files, and the
   stage of one picture another; in the end the viewer too, once its surface takes its settings from
   outside.
-* **A fainter line between before and after,** to try: more transparent, so that it hides less of the
-  picture where both meet, while its handle stays easy to find.
-* **Side by side by shape:** the two pictures next to each other or one over the other, whichever shows
-  them larger. A rule in C++, for comparing files too.
 * **Open: transparency with a margin.** The squares of Viewing, or the chosen surround showing through
   where the picture is transparent, as an icon will look on a page of that colour.
 * **Photos against small pictures:** the margin, the surround and the frame are for editing photos,

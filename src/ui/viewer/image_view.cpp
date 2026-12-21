@@ -1830,6 +1830,10 @@ QPointF ImageView::imageToItem(QPointF point) const {
     return {(point.x() * vp.zoom() + vp.offsetX()) / dpr, (point.y() * vp.zoom() + vp.offsetY()) / dpr};
 }
 
+bool ImageView::stacksLarger(double roomWidth, double roomHeight, double parting) const {
+    return stackedIsLarger(roomWidth, roomHeight, {imageWidth(), imageHeight()}, parting, m_impl->fitMargin);
+}
+
 QPointF ImageView::itemToImage(QPointF point) const {
     const auto& vp = m_impl->viewport;
     const double dpr = m_impl->devicePixelRatio();

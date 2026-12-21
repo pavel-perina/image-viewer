@@ -262,6 +262,9 @@ public:
 
     // Between pixel coordinates of the image as shown, upright and edited, and item coordinates.
     Q_INVOKABLE QPointF imageToItem(QPointF point) const;
+    // Whether this picture and another of its size, side by side in a room of this many item
+    // pixels, come out larger one over the other, with this view's margin.
+    Q_INVOKABLE bool stacksLarger(double roomWidth, double roomHeight, double parting) const;
     Q_INVOKABLE QPointF itemToImage(QPointF point) const;
 
     // Keeps a rectangle of the image as shown.

@@ -107,7 +107,9 @@ change nothing useful. The first press of a double click does this too, for that
   half the room instead, the favourite or Before on the left, still zooming and scrolling
   together; the choice is remembered. It is an alternative, as over each other shows small
   differences at one place best and side by side the whole of both. It still asks for pictures of
-  one size, so that the views can stay linked pixel for pixel. Before and After has the button
+  one size, so that the views can stay linked pixel for pixel. Where the two come out larger one over the other,
+  as panoramas do, they are stacked, the first on top (`stackedIsLarger`, which keeps them next to
+  each other on a tie). Before and After has the button
   too, in Adjust as well, as a line deep in the menu is not found; it goes while Original is held.
 * A drag with Shift moves one picture alone, to line up two taken a little apart, as a series
   from the hand is. The two then move together again, that far apart, kept in image pixels so
@@ -119,6 +121,8 @@ change nothing useful. The first press of a double click does this too, for that
   as frames of a series differ mostly there; more would be the info panel's job. Not for Before
   and After, which is one picture.
 * Make Favourite is hidden with one candidate, where it would only swap the sides.
+* The line is half transparent, so that it hides little of the pictures where they meet; its grip
+  stays solid.
 * The line is a fraction of the view's width, so it stays where it is while zooming and
   scrolling. Both views zoom and scroll together whichever one is used: `ImageView.linkedView`
   copies the viewport each way while both show pictures of the same size, and a view that

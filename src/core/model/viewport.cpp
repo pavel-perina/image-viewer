@@ -88,6 +88,18 @@ void Viewport::zoomSteps(int steps, double viewX, double viewY) {
     }
 }
 
+bool stackedIsLarger(double roomWidth, double roomHeight, Size image, double parting, double margin) {
+    if (image.width <= 0 || image.height <= 0) {
+        return false;
+    }
+    const auto fit = [&](double width, double height) {
+        return std::min(std::max(0.0, width - 2 * margin) / image.width, std::max(0.0, height - 2 * margin) / image.height);
+    };
+    const double beside = fit((roomWidth - parting) / 2, roomHeight);
+    const double stacked = fit(roomWidth, (roomHeight - parting) / 2);
+    return stacked > beside;
+}
+
 double zoomStep(double zoom, int steps) {
     if (zoom <= 0 || steps == 0) {
         return zoom;

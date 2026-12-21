@@ -6,8 +6,8 @@ import ImageViewer
 // shows left of it and the second, on top, right of it. While active their views zoom and scroll
 // together. The line stays at its place in the window, whatever the zoom. Place it over the
 // second surface, with the first under it at the same place.
-// Side by side, each surface is given half the room, with the first on the left, and the line
-// only parts them; place it over both.
+// Side by side, each surface is given half the room, with the first on the left or on top, and the
+// line only parts them; place it over both.
 Item {
     id: splitter
 
@@ -23,10 +23,14 @@ Item {
     property string firstLabel: "Before"
     property string secondLabel: "After"
     property bool sideBySide: false
+    property bool stacked: false  // side by side, one over the other
+    // The line hides the least of the pictures where they meet, and its grip still shows.
+    property real lineOpacity: 0.5
     // Each picture's focal length and exposure under its label, for pictures of a series.
     property bool showsCamera: false
     // Where the labels end, for what goes below them.
-    readonly property real labelsBottom: secondTag.y + secondTag.height
+    // Where the labels end below the top of the second picture, for what goes below them.
+    readonly property real labelsBottom: secondTag.y - second.y + secondTag.height
 
     readonly property real lineX: sideBySide ? first.width : lineAtPosition
     readonly property real lineAtPosition: {
@@ -56,24 +60,36 @@ Item {
         objectName: "compareFirstLabel"
         x: 8
         y: 8
-        visible: text !== "" && splitter.lineX > width + 16
+        visible: text !== "" && (splitter.stacked || splitter.lineX > width + 16)
         text: splitter.tagText(splitter.firstLabel, splitter.first.view.cameraSummary)
     }
     Tag {
         id: secondTag
         objectName: "compareSecondLabel"
         x: splitter.width - width - 8
-        y: 8
+        y: splitter.second.y + 8
         horizontalAlignment: Text.AlignRight
-        visible: text !== "" && (!splitter.firstOnly || splitter.sideBySide) && splitter.width - splitter.lineX > width + 16
+        visible: text !== "" && (!splitter.firstOnly || splitter.sideBySide)
+                 && (splitter.stacked || splitter.width - splitter.lineX > width + 16)
         text: splitter.tagText(splitter.secondLabel, splitter.second.view.cameraSummary)
+    }
+
+    // One over the other, a line across between them.
+    Rectangle {
+        objectName: "compareStackedLine"
+        visible: splitter.stacked
+        y: splitter.second.y - 2
+        width: splitter.width
+        height: 2
+        color: Theme.onImage
+        opacity: splitter.lineOpacity
     }
 
     // The line, with a grip in the middle; it alone takes the mouse.
     Item {
         id: handle
         objectName: "compareHandle"
-        visible: !splitter.firstOnly
+        visible: !splitter.firstOnly && !splitter.stacked
         enabled: !splitter.sideBySide
         x: splitter.lineX - width / 2
         width: 16
@@ -84,7 +100,7 @@ Item {
             width: 2
             height: parent.height
             color: Theme.onImage
-            opacity: 0.85
+            opacity: splitter.lineOpacity
         }
         Rectangle {
             anchors.centerIn: parent
