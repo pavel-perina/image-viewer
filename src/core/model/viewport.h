@@ -20,6 +20,10 @@ public:
     void setImageSize(Size size);
     void setViewSize(double width, double height);
     void setFitMode(FitMode mode);
+    // Room left around the image when it is fitted, in device pixels on each side. Only fitting
+    // keeps it: zoomed in, the image still fills the whole view.
+    void setFitMargin(double margin);
+    double fitMargin() const { return m_fitMargin; }
 
     // Multiplies the zoom, keeping the given view position over the same image point. A
     // step that would cross 100% stops there, so that scale is easy to land on.
@@ -70,6 +74,7 @@ private:
     Size m_image;
     double m_viewWidth = 0;
     double m_viewHeight = 0;
+    double m_fitMargin = 0;
     FitMode m_fitMode = FitMode::ShrinkToFit;
     double m_zoom = 1;
     double m_offsetX = 0;  // without the shift
@@ -77,6 +82,11 @@ private:
     double m_shiftX = 0;
     double m_shiftY = 0;
 };
+
+// Whether two pictures of one size, shown each in half of a room, come out larger one over the
+// other than next to each other: halves parted by `parting`, each fitted with `margin` on every side.
+// Next to each other when both are the same, as screens are wider than tall.
+bool stackedIsLarger(double roomWidth, double roomHeight, Size image, double parting, double margin);
 
 // The zoom `steps` rungs away on a ladder of three per doubling, 2^(k/3): each step is the
 // same, x1.26, and every third lands exactly on 25, 50, 100, 200 or 400%. From a zoom between

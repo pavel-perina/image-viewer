@@ -220,6 +220,49 @@ TEST(Viewport, ShrinkToFitDoesNotEnlarge) {
     EXPECT_DOUBLE_EQ(vp.zoom(), 0.5);
 }
 
+// Why: while editing, the picture is fitted with a margin of the chosen surround around it, but
+// zoomed in it still uses the whole view. Input: 2000 x 1000 in a view of 1000 x 1000 with a margin
+// of 100. Truth: the zoom and corner worked out by hand.
+TEST(Viewport, AFitMarginIsKeptOnlyWhileFitted) {
+    Viewport vp;
+    vp.setViewSize(1000, 1000);
+    vp.setImageSize({2000, 1000});
+    vp.setFitMargin(100);
+    EXPECT_DOUBLE_EQ(vp.zoom(), 0.4);  // 800 of 2000
+    EXPECT_DOUBLE_EQ(vp.offsetX(), 100);
+    EXPECT_DOUBLE_EQ(vp.offsetY(), 300);
+    EXPECT_TRUE(vp.showsWholeImage());
+
+    vp.zoomBy(2.0, 500, 500);  // 1600 wide: panning reaches the view's edge, not the margin's
+    vp.panBy(-10000, 0);
+    EXPECT_DOUBLE_EQ(vp.offsetX(), 1000 - 1600);
+
+    // A small picture is not enlarged, and a margin wider than the view leaves it a pixel.
+    vp.setImageSize({100, 50});
+    vp.setFitMode(FitMode::ShrinkToFit);
+    EXPECT_DOUBLE_EQ(vp.zoom(), 1.0);
+    vp.setFitMargin(600);
+    EXPECT_DOUBLE_EQ(vp.zoom(), 0.01);
+    vp.setFitMargin(0);
+    EXPECT_DOUBLE_EQ(vp.zoom(), 1.0);
+}
+
+// Why: side by side, pictures are put next to each other or one over the other, whichever shows them
+// larger. Input: a wide room with pictures of 3:2 and a panorama, a tall room, a tie, and a margin.
+// Truth: the scales worked out by hand.
+TEST(Viewport, SideBySideStacksOnlyWhenThatIsLarger) {
+    EXPECT_FALSE(stackedIsLarger(1600, 900, {3000, 2000}, 2, 0));  // 0.266 beside, 0.225 stacked
+    EXPECT_TRUE(stackedIsLarger(1600, 900, {6000, 1500}, 2, 0));   // 0.133 beside, 0.266 stacked
+    EXPECT_TRUE(stackedIsLarger(900, 1600, {3000, 2000}, 2, 0));
+    EXPECT_FALSE(stackedIsLarger(1002, 1002, {1000, 1000}, 2, 0)) << "a tie stays next to each other";
+    // 900 x 1000 with a square: 0.45 beside, 0.5 stacked; with a margin of 100, 0.25 and 0.3.
+    EXPECT_TRUE(stackedIsLarger(900, 1000, {1000, 1000}, 0, 0));
+    EXPECT_TRUE(stackedIsLarger(900, 1000, {1000, 1000}, 0, 100));
+    // 1000 x 900 the other way: 0.5 beside, 0.45 stacked; with the margin, 0.3 and 0.25.
+    EXPECT_FALSE(stackedIsLarger(1000, 900, {1000, 1000}, 0, 100));
+    EXPECT_FALSE(stackedIsLarger(0, 0, {}, 2, 0));
+}
+
 TEST(Viewport, ResizingKeepsFittingUntilTheUserZooms) {
     Viewport vp;
     vp.setImageSize({1000, 1000});

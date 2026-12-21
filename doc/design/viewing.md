@@ -80,21 +80,61 @@ change nothing useful. The first press of a double click does this too, for that
   topographic and national maps to choose from, instead of the viewer picking one service.
   Opening a link sends the position to that site, and only on a click.
 
+## The surround
+
+* Where the look of a picture is judged, in Adjust and while pictures are compared, it can be shown
+  on black, middle gray (L* 50) or white with a margin of about a centimetre, from the screen's real
+  size, so that enough of the surround lies around it to judge it against; or on the whole room, the
+  first choice. View > Surround chooses, remembered. Viewing has it only with View > Surround > Also
+  While Viewing, as icons and parts of screenshots are better without a frame, and the choice is by
+  mode, not guessed from the picture. The tools of shape (Crop, Straighten, Annotate, Resize) and
+  Probe never have it: they judge no colour, and the margin would take their room and push the grips
+  at the picture's edge inward. Against black a picture
+  looks lighter and more contrasty than it is (ISO 3664 and ISO 12646 answer with a neutral gray), so
+  exposure set there comes out too dark and flat.
+* The margin is kept only while the picture is fitted (`Viewport::setFitMargin`): zoomed in, it
+  still uses the whole view. Around it a line of so many pixels, white or black on white, as a white
+  to compare with, and a light shadow outside the line, a quarter dark next to it and gone in 7
+  pixels, lighter at the corners as a blurred rectangle is (`Theme.pictureShadowDarkness`), so that it
+  lifts the picture without a dark band around it. Both are one small texture drawn in eight parts,
+  the sides stretched (`PictureEdge`), and both are drawn from where the view says the picture is
+  (`ImageView.imageRect`). The panel will offer what turns out to be liked.
+
+* **The bar while editing:** while a tool is open, the window's bar holds no other tools, which
+  cannot be started then anyway, only the zoom. In Adjust it holds what helps to judge the
+  result: how before and after are compared
+  (one picture, over each other, side by side, of which one always holds, and Original while held,
+  with one picture), and what
+  the picture is shown on (the surround from a menu, the line and the shadow, offered with a margin).
+  Zoom and full screen stay. They are two groups apart, `CompareModeButtons` and `SurroundButtons`,
+  each knowing only what it acts on, so that either can go elsewhere, such as a menu that slides out.
+  The buttons over the picture for before and after are not shown then, as the bar has them.
+
 ## Comparing
 
 * Two pictures of the same size are shown one each side of a vertical line that can be
-  dragged, both from View > Compare: Before and After (B) for an edited image, and Compare
-  Selected for two or more images chosen in the browser. Holding O, or the toolbar's Original,
-  shows the picture before editing alone while held.
-* The menu holds what starts a comparison and the choice of layout. Make Favourite and Leave Out
-  are only buttons over the candidate, with their keys, as they mean nothing outside a
-  comparison and would sit greyed out in the menu.
-* Side by Side, in View > Compare and a button over the right picture, puts each picture in
+  dragged: Before and After (B, a button of the tool bar) for an edited image, and View > Compare
+  Selected for two or more images chosen in the browser, its name saying that they are to be
+  selected first. Holding O, or the toolbar's Original, shows the picture before editing alone
+  while held.
+* How to compare is the same three buttons everywhere (`CompareModeButtons`): one picture, over
+  each other, side by side, of which one always holds. In Adjust they are in the bar, over a
+  comparison in the buttons over the right picture. One for before and after ends it; for files it
+  shows the candidate alone, named, to step through the candidates at full size, the comparison
+  going on, and holding O or the eye beside the buttons shows the favourite instead, as Original
+  does for an edit: flipping between two at one place shows small differences best. It is the line
+  at the left edge (`CompareSplitter.secondOnly`), so the favourite stays loaded under it.
+  The menu has none of it, nor Make Favourite and Leave Out, as they mean nothing outside a
+  comparison and would sit greyed out there. Before and After is not in the menu either, so not in the command
+  palette, which reads the menu: it means something in one place only, by an edited picture, where
+  its key and buttons are.
+* Side by side puts each picture in
   half the room instead, the favourite or Before on the left, still zooming and scrolling
   together; the choice is remembered. It is an alternative, as over each other shows small
   differences at one place best and side by side the whole of both. It still asks for pictures of
-  one size, so that the views can stay linked pixel for pixel. Before and After has the button
-  too, in Adjust as well, as a line deep in the menu is not found; it goes while Original is held.
+  one size, so that the views can stay linked pixel for pixel. Where the two come out larger one over the other,
+  as panoramas do, they are stacked, the first on top (`stackedIsLarger`, which keeps them next to
+  each other on a tie).
 * A drag with Shift moves one picture alone, to line up two taken a little apart, as a series
   from the hand is. The two then move together again, that far apart, kept in image pixels so
   that it holds at any zoom. Line Up Again among the buttons, another candidate or the end of the
@@ -105,6 +145,8 @@ change nothing useful. The first press of a double click does this too, for that
   as frames of a series differ mostly there; more would be the info panel's job. Not for Before
   and After, which is one picture.
 * Make Favourite is hidden with one candidate, where it would only swap the sides.
+* The line is half transparent, so that it hides little of the pictures where they meet; its grip
+  stays solid. Side by side on a surround there is no line, as the surround parts the pictures.
 * The line is a fraction of the view's width, so it stays where it is while zooming and
   scrolling. Both views zoom and scroll together whichever one is used: `ImageView.linkedView`
   copies the viewport each way while both show pictures of the same size, and a view that
@@ -116,6 +158,8 @@ change nothing useful. The first press of a double click does this too, for that
   (`ImageSurface.clipLeft`) but keeps its full size, so its geometry, resampling and colour
   preview are unchanged, and the mouse left of the line reaches the picture under it.
   `CompareSplitter` does the linking, clipping, handle and labels for any two surfaces.
+  `ComparisonView` holds both surfaces and the splitter, for before and after and for files alike;
+  the page says what the second one shows and when.
 * Before is the file's page without edits, read from the same decoded source as the view
   (`ImageView.showPictureOf`), so nothing is read again. While adjusting colours it is the
   picture without the preview instead, which is always the same size and is what the sliders

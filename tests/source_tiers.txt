@@ -125,7 +125,11 @@ color_lut.cpp
 color_settings.h
 color_settings.cpp
 qimage_bridge.h
+picture_edge.h
+picture_edge.cpp
 ImageScrollBars.qml
+CompareModeButtons.qml
+SurroundButtons.qml
 # Tools
 image_overlay.h
 image_overlay.cpp

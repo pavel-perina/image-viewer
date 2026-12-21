@@ -7,10 +7,8 @@ here.
 ## Appearance
 
 * A dark and a less dark look, and perhaps the system's accent colour.
-* **The surround of the picture:** a choice in Viewing, dark for looking and a neutral middle gray for
-  editing, perhaps switched to the gray while Adjust is open. Against black a picture looks lighter
-  and more contrasty than it is (ISO 3664 and ISO 12646 answer with a neutral gray), so exposure set
-  there comes out too dark and flat. The panels stay dark, not lighter than the surround.
+* **The surround of the picture:** built, see [viewing.md](viewing.md); open still is transparency with
+  a margin, below.
 
 ## Formats
 
@@ -69,10 +67,10 @@ Each can be built alone, in about this order. What exists is in [adjust-colours.
 * **A free curve,** when something is missing that Tone does not do: an output range, or data in a small
   part of its range. One curve on R, G and B as stored, after Tone, where the stage already is; a
   monotonic spline; points that can be typed; behind it the histogram of its input.
-* **Local tone:** Highlights and Shadows that keep the texture inside their zone, by reading the gain from
-  the pixel's surroundings. An edge-keeping guided filter on log luminance (He, Sun and Tang, 2010) at
-  a working size set by the radius, the same in the preview and in Apply; radius 0 gives the global
-  curve. Adjust would then no longer change each pixel alone, which is to be decided first.
+* **Local tone** is built in the core and hidden in the panel (adjust-colours.md): little tried, it did
+  little, as it changes only where the zones read their tone, which matters only with a zone moved
+  far. What would show is a change to the detail against the same base, see Shadows with texture and
+  colour below.
 * **Masks and a second set of adjustments,** applied to what the first set gave and mixed by the mask in
   linear light, in one pass. Geometric masks are signed distances (a line, an ellipse) with a feather,
   in numbers relative to the picture's size, so a gradient filter and a vignette need no tools of
@@ -93,6 +91,15 @@ Each can be built alone, in about this order. What exists is in [adjust-colours.
 * **The strip builder:** names under the pictures, and a contact sheet, which its layout can already wrap.
 * **The edit list:** results kept as checkpoints under a memory limit, so that undo need not replay all;
   repeating the last edit; saving a JPEG without loss when its edits are only turns, flips and crops.
+* **The view while editing:** the bar is built, see [viewing.md](viewing.md), as is where the surround
+  applies. Perhaps the bulb in the bar too while comparing files or viewing with it. Later the surround's
+  group may go to a menu that slides out, and the buttons over a comparison of files, which cover the
+  picture, to the bar.
+* **Made to be reused:** the comparison is one component for before and after and for files, and the
+  stage of one picture another; in the end the viewer too, once its surface takes its settings from
+  outside.
+* **Open: transparency with a margin.** The squares of Viewing, or the chosen surround showing through
+  where the picture is transparent, as an icon will look on a page of that colour.
 * Images too large to be held whole can only be viewed until editing works tile by tile. Saving over a
   file with more pages or levels would have to keep them; now it goes to Save As.
 
@@ -139,6 +146,20 @@ For extensibility, and so that filters and formats can be prototyped without reb
 * Commands on a selection of files are built in first; an API can be cut from them once several exist.
 
 ## Low priority ideas
+
+### Shadows with texture and colour
+
+For the Detail tab, if it turns out to be missing on photos:
+
+* **Local contrast by zone:** detail raised in the shadows, midtones or lights alone, so that shadows
+  get texture back while a sky stays smooth. Clarity as it is, its gain weighted by the base's tone in
+  the zones of Tone: a small change in the core and a slider or two.
+* **Soft contrast below zero:** the contrast of the base lowered while the detail against it is
+  kept, so that light and shade come closer and the texture stays: a flat, HDR-like look, mostly for
+  black and white. The same base, Contrast read from it with the other sign.
+* **Saturation by tone:** dark colours look less saturated than they are, so lifted shadows can look
+  dull though their RGB ratios are kept. A gain on chroma weighted by the tone, apart from Vibrance
+  and Saturation, which act on all tones alike.
 
 ### Compose screenshots for documentation
 

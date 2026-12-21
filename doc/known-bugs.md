@@ -49,6 +49,15 @@ was busy (load around 13), with the folder shown being `/dev` rather than the te
 it passed in 18 later runs. It takes the folder's place in the tree once and clicks there
 twice, while the tree may still be filling in the folders around it and moving rows.
 
+## 7. A picture shown lighter, as if mixed with gray (not reproduced)
+
+On 2026-12-21, on the branch of the surround while editing, several pictures in a row were shown
+lighter and flatter, whatever the surround; changing the surround and the picture ended it. A flat
+picture measured under Xvfb with OpenGL had its own colour in viewing, in Adjust, fitted and at 1:1.
+Suspected: a texture drawn over the picture, the colour preview's or the dither's, not made again
+when the surround changed the size of the surface. When seen again: a screenshot, whether a tool
+was open, and the file's format and depth.
+
 ## Fixed
 
 * A geotagged TIFF showed no position, and saving to TIFF, as after a resize, dropped the EXIF.

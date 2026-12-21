@@ -70,6 +70,19 @@ QtObject {
     // Over the image. The surround stays neutral gray, as a tint would shift how colours look,
     // and what is drawn on pictures stays light whatever the palette.
     readonly property color imageBackground: "#202020"
+    // The surrounds to judge a picture against while editing, with a margin around it: black,
+    // the gray of L* 50 and white; the line around the picture, white or black on white, as a white
+    // to compare with; and one of the layers of its shadow.
+    readonly property color surroundBlack: "#000000"
+    readonly property color surroundGray: "#777777"
+    readonly property color surroundWhite: "#ffffff"
+    readonly property color pictureLine: "#ffffff"
+    readonly property color pictureLineOnWhite: "#000000"
+    readonly property color pictureShadow: "#000000"
+    // How much the shadow darkens what is behind it 1, 2, ... pixels outside the picture: light and
+    // short, a quarter at the edge and gone in 7 pixels, so that it lifts the picture without a
+    // dark band around it.
+    readonly property var pictureShadowDarkness: [0.244, 0.181, 0.126, 0.087, 0.047, 0.024, 0.008]
     // What transparent parts of a picture are shown on, neutral like the surround: squares of
     // two grays, dark or light, or one mid gray.
     readonly property color checksDarkFirst: "#303030"

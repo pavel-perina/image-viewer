@@ -1114,6 +1114,32 @@ TEST(Compare, SideBySideGivesEachPictureHalfTheRoom) {
     }
 }
 
+// Panoramas side by side are larger one over the other. Inputs: two pictures of 400 x 100 in the
+// window of the comparison tests, about as wide as tall. Truth: the second view below the first,
+// each half the height, the line across between them, and the second's label at its own top.
+TEST(Compare, SideBySideStacksPanoramas) {
+    QTemporaryDir dir;
+    const QString a = writeGradient(dir, QStringLiteral("a.jpg"), 400, 100, false);
+    const QString b = writeGradient(dir, QStringLiteral("b.jpg"), 400, 100, true);
+    ComparePage f(a);
+    ASSERT_TRUE(settled(f.image));
+    f.page->setProperty("sideBySide", true);
+    QMetaObject::invokeMethod(f.page, "compareSelected", Q_ARG(QVariant, QVariant(QStringList{a, b})));
+    ASSERT_TRUE(waitUntil([&] { return f.active(); }));
+    auto* top = f.page->findChild<QQuickItem*>(QStringLiteral("otherSurface"));
+    const QRectF lower = f.image->mapRectToScene(QRectF(0, 0, f.image->width(), f.image->height()));
+    const QRectF upper = top->mapRectToScene(QRectF(0, 0, top->width(), top->height()));
+    EXPECT_LE(upper.bottom(), lower.top()) << "over it";
+    EXPECT_NEAR(upper.height(), lower.height(), 1.0);
+    EXPECT_NEAR(upper.width(), lower.width(), 1.0);
+    auto* line = f.page->findChild<QQuickItem*>(QStringLiteral("compareStackedLine"));
+    ASSERT_NE(line, nullptr);
+    EXPECT_TRUE(line->isVisible());
+    auto* label = f.page->findChild<QQuickItem*>(QStringLiteral("compareSecondLabel"));
+    EXPECT_GE(label->mapToScene({0, 0}).y(), lower.top());
+    f.page->setProperty("sideBySide", false);
+}
+
 // K and N are not in the menu, only buttons over the candidate, yet their keys work while
 // comparing. Input: three of the four test files, as with two K would do nothing. Truth: the favourite after K.
 TEST(Compare, TheKeysWorkWithoutAMenuLine) {
@@ -2221,43 +2247,244 @@ TEST(Compare, ApplyingAnAdjustmentEndsBeforeAndAfter) {
 }
 
 
-// Why: the layout was a button when comparing files, but for Before and After only a line deep
-// in the menu, where it is not found.
-// Input: Before and After in Adjust, a click on the button there, then the original held.
-// Truth: the layout turns, the buttons about candidates are not offered, as there are none,
-// and nothing covers the original while it is held.
-TEST(Compare, BeforeAndAfterHasTheLayoutButtonInAdjust) {
+// Why: while a tool is open, how before and after are compared is chosen in the window's bar, so
+// nothing is left over the picture; the page does what the bar's buttons ask.
+// Input: Adjust with a change, each mode in turn, then the original held with one picture.
+// Truth: the comparison and its layout for each mode, no buttons over the picture, and the original
+// shown alone while held.
+TEST(Compare, WhileEditingTheModesComeFromTheBar) {
     QTemporaryDir dir;
     ComparePage f(writeGradient(dir, QStringLiteral("a.jpg"), 400, 300, false));
     ASSERT_TRUE(settled(f.image));
     f.page->setProperty("sideBySide", false);
     QMetaObject::invokeMethod(f.page, "startAdjust");
     f.page->findChild<QObject*>(QStringLiteral("adjustPanel"))->setProperty("midtones", 1.5);
-    QMetaObject::invokeMethod(f.page, "toggleBeforeAfter");
-    ASSERT_TRUE(waitUntil([&] { return f.active(); }));
+    const auto mode = [&](const char* name) { QMetaObject::invokeMethod(f.page, "showCompareMode", Q_ARG(QVariant, QString::fromLatin1(name))); };
 
-    const auto item = [&](const char* name) { return f.page->findChild<QQuickItem*>(QString::fromLatin1(name)); };
-    QQuickItem* layout = item("compareSideBySide");
-    ASSERT_NE(layout, nullptr);
-    ASSERT_TRUE(waitUntil([&] { return layout->isVisible() && layout->width() > 0; }));
-    for (const char* name : {"comparePrevious", "compareFavourite", "compareDrop", "compareLineUp", "compareNext"}) {
-        EXPECT_FALSE(item(name)->isVisible()) << name;
-    }
-    const auto click = [&] {
-        QTest::mouseClick(&f.view, Qt::LeftButton, Qt::NoModifier,
-                          layout->mapToScene(QPointF(layout->width() / 2, layout->height() / 2)).toPoint());
-    };
-    click();
-    EXPECT_TRUE(f.page->property("showingSideBySide").toBool());
-    EXPECT_EQ(f.page->property("tool").toString(), QStringLiteral("adjust")) << "still adjusting";
-    waitUntil([] { return false; }, 100);  // laid out anew
-    click();
+    mode("over");
+    EXPECT_EQ(f.comparing(), QStringLiteral("edit"));
     EXPECT_FALSE(f.page->property("showingSideBySide").toBool());
+    ASSERT_TRUE(waitUntil([&] { return f.active(); }));
+    EXPECT_FALSE(f.page->findChild<QQuickItem*>(QStringLiteral("compareButtons"))->isVisible()) << "nothing over the picture";
+    mode("side");
+    EXPECT_TRUE(f.page->property("showingSideBySide").toBool());
+    EXPECT_EQ(f.page->property("compareMode").toString(), QStringLiteral("side"));
+    mode("one");
+    EXPECT_EQ(f.comparing(), QString());
+    EXPECT_EQ(f.page->property("compareMode").toString(), QStringLiteral("one"));
+    EXPECT_EQ(f.page->property("tool").toString(), QStringLiteral("adjust")) << "still adjusting";
 
     f.page->setProperty("holdingOriginal", true);
-    EXPECT_FALSE(layout->isVisible());
+    EXPECT_EQ(f.comparing(), QStringLiteral("edit"));
+    EXPECT_EQ(f.page->property("compareMode").toString(), QStringLiteral("one")) << "held, not chosen";
     f.page->setProperty("holdingOriginal", false);
-    EXPECT_TRUE(layout->isVisible());
+    EXPECT_EQ(f.comparing(), QString());
+    f.page->setProperty("sideBySide", false);
+}
+
+// Why: zoomed in and panned, a picture reaches past its half of the room side by side, and its
+// frame and shadow, drawn around the whole picture, lay over the other half: a white line and a
+// dark band across the other picture. Input: Adjust, side by side, a picture larger than its half
+// at 1:1, panned. Truth: the other half looks the same with the frame and shadow as without them;
+// and the line between the halves only without a surround, which parts them by itself.
+TEST(Compare, SideBySideAPictureDrawsNothingOverTheOther) {
+    QTemporaryDir dir;
+    // Tall, so that side by side keeps the pictures next to each other.
+    ComparePage f(writeGradient(dir, QStringLiteral("a.jpg"), 600, 1600, false));
+    ASSERT_TRUE(settled(f.image));
+    f.page->setProperty("surround", QStringLiteral("gray"));
+    const int widthBefore = f.page->property("frameWidth").toInt();
+    const bool shadowBefore = f.page->property("frameShadow").toBool();
+    f.page->setProperty("frameWidth", 3);
+    f.page->setProperty("frameShadow", true);
+    QMetaObject::invokeMethod(f.page, "startAdjust");
+    QMetaObject::invokeMethod(f.page, "showCompareMode", Q_ARG(QVariant, QStringLiteral("side")));
+    ASSERT_TRUE(waitUntil([&] { return f.active(); }));
+    f.image->actualSize();
+    // Panned as far as it goes to the picture's left edge, which then lies at the view's, and its
+    // frame and shadow just outside, over the parting and the other half.
+    f.image->panBy(2000, 0);
+    if (f.image->imageRect().left() < -1)
+        f.image->panBy(-4000, 0);
+    ASSERT_GE(f.image->imageRect().left(), -1.0) << "the left edge in view";
+    ASSERT_FALSE(f.page->findChild<QQuickItem*>(QStringLiteral("comparisonView"))->property("stacked").toBool());
+    waitUntil([] { return false; }, 1000);  // the scroll bars, shown by panning, gone again
+    auto* other = f.page->findChild<QQuickItem*>(QStringLiteral("otherSurface"));
+    const QRect half = other->mapRectToScene(QRectF(0, 0, other->width(), other->height())).toRect();
+    const QImage with = f.view.grabWindow().copy(half);
+    f.page->setProperty("frameWidth", 0);
+    f.page->setProperty("frameShadow", false);
+    waitUntil([] { return false; }, 1000);
+    const QImage without = f.view.grabWindow().copy(half);
+    EXPECT_TRUE(with == without) << "nothing of the right picture over the left";
+    auto* handle = f.page->findChild<QQuickItem*>(QStringLiteral("compareHandle"));
+    EXPECT_FALSE(handle->isVisible()) << "the surround parts the pictures, so no line";
+    f.page->setProperty("surround", QStringLiteral("room"));
+    EXPECT_TRUE(handle->isVisible()) << "pictures touching are parted by the line";
+
+    f.page->setProperty("frameWidth", widthBefore);
+    f.page->setProperty("frameShadow", shadowBefore);
+    f.page->setProperty("surround", QStringLiteral("room"));
+    f.page->setProperty("sideBySide", false);
+}
+
+// Why: files are compared in the same three ways as before and after, from the same buttons over
+// the pictures; the menu has only Compare Selected. Input: two files compared, each mode chosen
+// from the buttons, and in one picture the favourite held. Truth: the layout, the candidate alone
+// and named, the comparison going on, the favourite while held, and the choice forgotten at the end.
+TEST(Compare, FilesHaveTheThreeModes) {
+    QTemporaryDir dir;
+    const QString a = writeGradient(dir, QStringLiteral("a.jpg"), 400, 300, false);
+    const QString b = writeGradient(dir, QStringLiteral("b.jpg"), 400, 300, true);
+    ComparePage f(a);
+    ASSERT_TRUE(settled(f.image));
+    f.page->setProperty("sideBySide", false);
+    QMetaObject::invokeMethod(f.page, "compareSelected", Q_ARG(QVariant, QVariant(QStringList{a, b})));
+    ASSERT_TRUE(waitUntil([&] { return f.active(); }));
+    auto* modes = f.page->findChild<QQuickItem*>(QStringLiteral("floatingCompareModes"));
+    ASSERT_NE(modes, nullptr);
+    ASSERT_TRUE(waitUntil([&] { return modes->isVisible() && modes->width() > 0; }));
+    const auto click = [&](const char* name) {
+        auto* button = modes->findChild<QQuickItem*>(QString::fromLatin1(name));
+        QTest::mouseClick(&f.view, Qt::LeftButton, Qt::NoModifier,
+                          button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).toPoint());
+    };
+    auto* hold = modes->findChild<QQuickItem*>(QStringLiteral("modeOriginalButton"));
+    EXPECT_TRUE(hold->isVisible());
+    EXPECT_FALSE(hold->isEnabled()) << "the favourite is shown already";
+    auto* other = f.page->findChild<QQuickItem*>(QStringLiteral("otherSurface"));
+    const auto shown = [&](const char* name) { return f.page->findChild<QQuickItem*>(QString::fromLatin1(name))->isVisible(); };
+
+    click("modeSideButton");
+    EXPECT_TRUE(f.page->property("showingSideBySide").toBool());
+    click("modeOneButton");
+    EXPECT_EQ(f.page->property("compareMode").toString(), QStringLiteral("one"));
+    EXPECT_EQ(f.comparing(), QStringLiteral("files")) << "still comparing";
+    EXPECT_FALSE(f.page->property("showingSideBySide").toBool()) << "one over the other";
+    EXPECT_EQ(f.image->property("clipLeft").toDouble(), 0) << "the candidate alone";
+    EXPECT_TRUE(shown("compareSecondLabel")) << "named";
+    EXPECT_FALSE(shown("compareFirstLabel"));
+    EXPECT_FALSE(shown("compareHandle"));
+    ASSERT_TRUE(waitUntil([&] { return hold->isEnabled(); }));
+    waitUntil([] { return false; }, 200);  // the buttons laid out anew, the eye in its place
+
+    // Held, the favourite instead, named.
+    // The window binds holdingOriginal to the button, among the key and others.
+    QTest::mousePress(&f.view, Qt::LeftButton, Qt::NoModifier, hold->mapToScene(QPointF(hold->width() / 2, hold->height() / 2)).toPoint());
+    EXPECT_TRUE(f.page->property("favouriteHeld").toBool());
+    f.page->setProperty("holdingOriginal", true);
+    EXPECT_GE(f.page->property("surface").value<QQuickItem*>()->property("clipLeft").toDouble(), f.image->width() - 1);
+    EXPECT_TRUE(shown("compareFirstLabel"));
+    EXPECT_FALSE(shown("compareSecondLabel"));
+    QTest::mouseRelease(&f.view, Qt::LeftButton, Qt::NoModifier, hold->mapToScene(QPointF(hold->width() / 2, hold->height() / 2)).toPoint());
+    EXPECT_FALSE(f.page->property("favouriteHeld").toBool());
+    f.page->setProperty("holdingOriginal", false);
+    EXPECT_EQ(f.comparing(), QStringLiteral("files")) << "letting go keeps comparing";
+    EXPECT_TRUE(shown("compareSecondLabel"));
+    click("modeOverButton");
+    EXPECT_EQ(f.page->property("compareMode").toString(), QStringLiteral("over"));
+    EXPECT_TRUE(other->isVisible());
+    EXPECT_FALSE(f.page->property("sideBySide").toBool());
+
+    click("modeOneButton");
+    QMetaObject::invokeMethod(f.page, "stopCompare");
+    EXPECT_FALSE(f.page->property("candidateAlone").toBool()) << "the next comparison starts with both";
+}
+
+// Why: the shadow is half transparent, and with before and after over each other both pictures lie
+// at one place, so two shadows made the side of the main picture darker than the other.
+// Input: Adjust on a gray surround with the shadow, over each other, then side by side.
+// Truth: one shadow over each other, from the picture underneath; side by side, each its own.
+TEST(Compare, OverEachOtherOneShadowIsDrawn) {
+    QTemporaryDir dir;
+    ComparePage f(writeGradient(dir, QStringLiteral("a.jpg"), 400, 300, false));
+    ASSERT_TRUE(settled(f.image));
+    f.page->setProperty("surround", QStringLiteral("gray"));
+    const bool shadowBefore = f.page->property("frameShadow").toBool();
+    f.page->setProperty("frameShadow", true);
+    QMetaObject::invokeMethod(f.page, "startAdjust");
+    QMetaObject::invokeMethod(f.page, "showCompareMode", Q_ARG(QVariant, QStringLiteral("over")));
+    ASSERT_TRUE(waitUntil([&] { return f.active(); }));
+    auto* top = f.page->findChild<QQuickItem*>(QStringLiteral("otherSurface"));
+    auto* main = f.page->property("surface").value<QQuickItem*>();
+    ASSERT_NE(main, nullptr);
+    EXPECT_TRUE(top->property("shadow").toBool()) << "the picture underneath";
+    EXPECT_FALSE(main->property("shadow").toBool()) << "not a second time over it";
+
+    QMetaObject::invokeMethod(f.page, "showCompareMode", Q_ARG(QVariant, QStringLiteral("side")));
+    EXPECT_TRUE(top->property("shadow").toBool());
+    EXPECT_TRUE(main->property("shadow").toBool()) << "apart, each has its own";
+
+    QMetaObject::invokeMethod(f.page, "showCompareMode", Q_ARG(QVariant, QStringLiteral("one")));
+    EXPECT_TRUE(main->property("shadow").toBool()) << "alone again";
+    f.page->setProperty("sideBySide", false);
+    f.page->setProperty("frameShadow", shadowBefore);
+    f.page->setProperty("surround", QStringLiteral("room"));
+}
+
+// Why: while a tool is open, the other tools cannot be started, so the bar holds instead how the
+// result is compared and what it is shown on, in two groups. Input: the window on a picture, Adjust
+// opened and closed. Truth: which buttons are shown, and the bar's buttons acting on the page.
+TEST(Main, WhileEditingTheBarHoldsTheViewNotTheTools) {
+    MainFixture f([](const QTemporaryDir& dir) { writeJpeg(dir.filePath(QStringLiteral("a.jpg"))); }, QStringLiteral("a.jpg"));
+    ASSERT_NE(f.window, nullptr);
+    QObject* page = f.find(QStringLiteral("viewerPage"));
+    ASSERT_NE(page, nullptr);
+    ASSERT_TRUE(waitUntil([&] { return f.window->property("viewing").toBool(); }));
+    auto* image = page->property("view").value<ImageView*>();
+    ASSERT_TRUE(waitUntil([&] { return image->status() == ImageView::Status::Ready; }));
+    const auto shown = [&](const char* name) {
+        auto* item = qobject_cast<QQuickItem*>(f.find(QString::fromLatin1(name)));
+        return item && item->isVisible();
+    };
+    EXPECT_TRUE(shown("cropButton"));
+    EXPECT_FALSE(shown("compareModeButtons"));
+
+    QMetaObject::invokeMethod(page, "startAdjust");
+    ASSERT_TRUE(waitUntil([&] { return shown("compareModeButtons"); }));
+    EXPECT_TRUE(shown("surroundButtons"));
+    for (const char* name : {"cropButton", "adjustButton", "nextButton", "beforeAfterButton", "originalButton"}) {
+        EXPECT_FALSE(shown(name)) << name;
+    }
+    for (const char* name : {"zoomInButton", "fitButton", "actualSizeButton"}) {
+        EXPECT_TRUE(shown(name)) << name;
+    }
+    auto* side = qobject_cast<QQuickItem*>(f.find(QStringLiteral("modeSideButton")));
+    EXPECT_TRUE(side->isEnabled()) << "in Adjust, before is the picture without the preview";
+    QTest::mouseClick(f.window, Qt::LeftButton, Qt::NoModifier, side->mapToScene(QPointF(side->width() / 2, side->height() / 2)).toPoint());
+    EXPECT_EQ(page->property("compareMode").toString(), QStringLiteral("side"));
+    QTest::mouseClick(f.window, Qt::LeftButton, Qt::NoModifier, side->mapToScene(QPointF(side->width() / 2, side->height() / 2)).toPoint());
+    EXPECT_EQ(page->property("compareMode").toString(), QStringLiteral("side")) << "a second click leaves it on";
+    EXPECT_TRUE(side->property("checked").toBool());
+
+    for (const char* name : {"surround-room", "surround-black", "surround-gray", "surround-white"}) {
+        QObject* item = f.find(QString::fromLatin1(name));
+        ASSERT_NE(item, nullptr) << name;
+        EXPECT_TRUE(item->property("exclusive").toBool()) << name << ": one of them only, as radio buttons";
+    }
+    auto* shadow = qobject_cast<QQuickItem*>(f.find(QStringLiteral("pictureShadowButton")));
+    EXPECT_FALSE(shadow->isEnabled()) << "nothing around the picture on the whole room";
+    page->setProperty("surround", QStringLiteral("gray"));
+    EXPECT_TRUE(shadow->isEnabled());
+    const bool before = page->property("frameShadow").toBool();
+    QTest::mouseClick(f.window, Qt::LeftButton, Qt::NoModifier, shadow->mapToScene(QPointF(shadow->width() / 2, shadow->height() / 2)).toPoint());
+    EXPECT_NE(page->property("frameShadow").toBool(), before);
+    page->setProperty("frameShadow", before);
+    page->setProperty("surround", QStringLiteral("room"));
+    page->setProperty("sideBySide", false);
+
+    QMetaObject::invokeMethod(page, "cancelAdjust");
+    ASSERT_TRUE(waitUntil([&] { return shown("cropButton"); }));
+    EXPECT_FALSE(shown("compareModeButtons"));
+
+    // The tools of shape have only the zoom: nothing to compare, and no surround.
+    QMetaObject::invokeMethod(page, "startCrop");
+    ASSERT_TRUE(waitUntil([&] { return !shown("cropButton"); }));
+    EXPECT_FALSE(shown("compareModeButtons"));
+    EXPECT_FALSE(shown("surroundButtons"));
+    EXPECT_TRUE(shown("fitButton"));
+    QMetaObject::invokeMethod(page, "cancelCrop");
+    EXPECT_EQ(f.warnings, QStringList());
 }
 
 // Why: the folder tree's menu offers the folder to the system's file manager (Explorer,

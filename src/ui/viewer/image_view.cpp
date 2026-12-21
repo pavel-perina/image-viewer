@@ -259,6 +259,7 @@ struct ImageView::Impl {
     std::vector<std::pair<TileKey, ImageBuffer>> preview;
     bool previewIsRough = false;  // a likeness of the level, to be replaced by the level itself
     Size fullSize;
+    double fitMargin = 0;  // item pixels
     Affine imageToDisplay;
     Viewport viewport;
     QPointF lastDragPosition;
@@ -611,6 +612,7 @@ struct ImageView::Impl {
 
     void updateViewSize() {
         const double dpr = devicePixelRatio();
+        viewport.setFitMargin(fitMargin * dpr);
         viewport.setViewSize(q->width() * dpr, q->height() * dpr);
         viewChanged();
     }
@@ -1422,6 +1424,28 @@ QRectF ImageView::visibleArea() const {
     return {area.x, area.y, area.width, area.height};
 }
 
+double ImageView::fitMargin() const { return m_impl->fitMargin; }
+
+void ImageView::setFitMargin(double margin) {
+    margin = std::max(0.0, margin);
+    if (margin == m_impl->fitMargin) {
+        return;
+    }
+    m_impl->fitMargin = margin;
+    m_impl->updateViewSize();
+    emit fitMarginChanged();
+}
+
+QRectF ImageView::imageRect() const {
+    const auto& vp = m_impl->viewport;
+    if (!m_impl->source) {
+        return {};
+    }
+    const QPointF corner = imageToItem({0, 0});
+    const double dpr = m_impl->devicePixelRatio();
+    return {corner, QSizeF(imageWidth() * vp.zoom() / dpr, imageHeight() * vp.zoom() / dpr)};
+}
+
 QVariantList ImageView::details() const { return m_impl->details; }
 QString ImageView::summary() const { return m_impl->summary; }
 QString ImageView::cameraSummary() const { return m_impl->cameraSummary; }
@@ -1804,6 +1828,10 @@ QPointF ImageView::imageToItem(QPointF point) const {
     const auto& vp = m_impl->viewport;
     const double dpr = m_impl->devicePixelRatio();
     return {(point.x() * vp.zoom() + vp.offsetX()) / dpr, (point.y() * vp.zoom() + vp.offsetY()) / dpr};
+}
+
+bool ImageView::stacksLarger(double roomWidth, double roomHeight, double parting) const {
+    return stackedIsLarger(roomWidth, roomHeight, {imageWidth(), imageHeight()}, parting, m_impl->fitMargin);
 }
 
 QPointF ImageView::itemToImage(QPointF point) const {

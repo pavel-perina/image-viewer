@@ -30,6 +30,12 @@ void Viewport::setFitMode(FitMode mode) {
     clampOffset();
 }
 
+void Viewport::setFitMargin(double margin) {
+    m_fitMargin = std::max(0.0, margin);
+    applyFit();
+    clampOffset();
+}
+
 void Viewport::restore(const State& state) {
     m_zoom = state.zoom;
     m_offsetX = state.offsetX;
@@ -46,7 +52,10 @@ void Viewport::applyFit() {
         m_viewHeight <= 0) {
         return;
     }
-    const double fit = std::min(m_viewWidth / m_image.width, m_viewHeight / m_image.height);
+    // A margin too wide for the view leaves at least a pixel for the image.
+    const double width = std::max(1.0, m_viewWidth - 2 * m_fitMargin);
+    const double height = std::max(1.0, m_viewHeight - 2 * m_fitMargin);
+    const double fit = std::min(width / m_image.width, height / m_image.height);
     m_zoom = m_fitMode == FitMode::ShrinkToFit ? std::min(fit, 1.0) : fit;
 }
 
@@ -77,6 +86,18 @@ void Viewport::zoomSteps(int steps, double viewX, double viewY) {
     if (steps != 0 && m_zoom > 0) {
         zoomBy(zoomStep(m_zoom, steps) / m_zoom, viewX, viewY);
     }
+}
+
+bool stackedIsLarger(double roomWidth, double roomHeight, Size image, double parting, double margin) {
+    if (image.width <= 0 || image.height <= 0) {
+        return false;
+    }
+    const auto fit = [&](double width, double height) {
+        return std::min(std::max(0.0, width - 2 * margin) / image.width, std::max(0.0, height - 2 * margin) / image.height);
+    };
+    const double beside = fit((roomWidth - parting) / 2, roomHeight);
+    const double stacked = fit(roomWidth, (roomHeight - parting) / 2);
+    return stacked > beside;
 }
 
 double zoomStep(double zoom, int steps) {

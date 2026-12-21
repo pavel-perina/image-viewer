@@ -19,6 +19,12 @@ Item {
     // Comparing: the picture is drawn and takes the mouse only right of this line, in item
     // coordinates, while the view keeps its whole size so it zooms and scrolls as before.
     property real clipLeft: 0
+    // Room left around the picture when it is fitted, and what is drawn around it: a line of so
+    // many pixels, and a shadow.
+    property alias fitMargin: imageView.fitMargin
+    property real frameWidth: 0
+    property color frameColor: Theme.pictureLine
+    property bool shadow: false
     property bool scrollBarsVisible: true
 
     // Called with files that changed on disk.
@@ -32,12 +38,27 @@ Item {
         x: surface.clipLeft
         width: Math.max(0, surface.width - x)
         height: surface.height
-        clip: surface.clipLeft > 0
+        // Always: the frame and shadow go around the whole picture, which zoomed in reaches past
+        // the surface, over the other picture side by side.
+        clip: true
 
         Item {
             x: -clipper.x
             width: surface.width
             height: surface.height
+
+            // The line and the shadow around the picture, under it, from one texture. While a
+            // picture is shown, the last one too while the next loads, so that it does not blink
+            // as one steps through pictures.
+            PictureEdge {
+                objectName: "pictureFrame"
+                visible: picture.width > 0
+                picture: imageView.imageRect
+                lineWidth: surface.frameWidth
+                lineColor: surface.frameColor
+                darkness: surface.shadow ? Theme.pictureShadowDarkness : []
+                shadowColor: Theme.pictureShadow
+            }
 
             // The picture, which a colour preview draws through its shader.
             Item {

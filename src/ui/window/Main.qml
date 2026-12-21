@@ -221,6 +221,7 @@ ApplicationWindow {
     }
 
     ActionGroup { id: sortGroup }
+    ActionGroup { id: surroundGroup }
 
     // Opening a file goes straight to the large view; opening a directory shows the browser.
     Component.onCompleted: {
@@ -396,14 +397,6 @@ ApplicationWindow {
         }
     }
     Action {
-        id: sideBySideAction
-        text: "Side by Side"
-        property string keywords: "compare split two"
-        checkable: true
-        checked: viewerPage.sideBySide
-        onTriggered: viewerPage.sideBySide = checked
-    }
-    Action {
         id: makeFavouriteAction
         text: "Make Favourite"
         property string keywords: "compare better keep best"
@@ -429,7 +422,7 @@ ApplicationWindow {
     Binding {
         target: viewerPage
         property: "holdingOriginal"
-        value: originalKey.held || originalButton.pressed
+        value: originalKey.held || originalButton.pressed || compareModeButtons.originalHeld || viewerPage.favouriteHeld
     }
     Action {
         id: resizeAction
@@ -707,12 +700,19 @@ ApplicationWindow {
             MenuSeparator {}
             // Make Favourite and Leave Out are buttons over the candidate, there only while
             // comparing; their keys work without a line here.
+            // How to compare is the buttons' over the pictures, and Before and After the tool bar's.
+            AppMenuItem { action: compareAction }
+            // While a tool is open or pictures are compared; viewing alone keeps the whole room.
             AppMenu {
-                title: "&Compare"
-                AppMenuItem { action: beforeAfterAction }
-                AppMenuItem { action: compareAction }
+                title: "Su&rround"
+                Action { text: "&Whole Room"; checkable: true; ActionGroup.group: surroundGroup; checked: viewerPage.surround === "room"; onTriggered: viewerPage.surround = "room" }
+                Action { text: "&Black"; checkable: true; ActionGroup.group: surroundGroup; checked: viewerPage.surround === "black"; onTriggered: viewerPage.surround = "black" }
+                Action { text: "&Middle Gray"; checkable: true; ActionGroup.group: surroundGroup; checked: viewerPage.surround === "gray"; onTriggered: viewerPage.surround = "gray" }
+                Action { text: "W&hite"; checkable: true; ActionGroup.group: surroundGroup; checked: viewerPage.surround === "white"; onTriggered: viewerPage.surround = "white" }
+                Action { text: "Also While &Viewing"; checkable: true; checked: viewerPage.surroundWhileViewing; onTriggered: viewerPage.surroundWhileViewing = checked }
                 MenuSeparator {}
-                AppMenuItem { action: sideBySideAction }
+                Action { text: "&Line Around the Picture"; checkable: true; checked: viewerPage.frameWidth > 0; onTriggered: viewerPage.frameWidth = checked ? 1 : 0 }
+                Action { text: "&Shadow"; checkable: true; checked: viewerPage.frameShadow; onTriggered: viewerPage.frameShadow = checked }
             }
             MenuSeparator {}
             AppMenuItem { action: previousAction }
@@ -754,29 +754,50 @@ ApplicationWindow {
     }
 
     header: ToolBar {
+        id: headerBar
         visible: window.visibility !== Window.FullScreen
+        // While a tool is open the bar holds what helps to judge the result: the other tools cannot
+        // be started then anyway.
+        readonly property bool editing: window.viewing && window.toolActive
+        // Only Adjust judges the look; the tools of shape keep the zoom alone.
+        readonly property bool judging: editing && viewerPage.adjusting
 
         RowLayout {
             anchors.fill: parent
             // Shows where it goes: the picture from the browser, the thumbnails from the viewer.
-            IconButton { objectName: "modeButton"; action: modeAction; iconName: window.viewing ? "view-browser" : "view-image" }
-            ToolSeparator {}
-            IconButton { objectName: "previousButton"; action: previousAction; iconName: "image-previous" }
-            IconButton { objectName: "nextButton"; action: nextAction; iconName: "image-next" }
-            ToolSeparator {}
+            IconButton { objectName: "modeButton"; action: modeAction; iconName: window.viewing ? "view-browser" : "view-image"; visible: !headerBar.editing }
+            ToolSeparator { visible: !headerBar.editing }
+            IconButton { objectName: "previousButton"; action: previousAction; iconName: "image-previous"; visible: !headerBar.editing }
+            IconButton { objectName: "nextButton"; action: nextAction; iconName: "image-next"; visible: !headerBar.editing }
+            ToolSeparator { visible: !headerBar.editing }
+            CompareModeButtons {
+                id: compareModeButtons
+                objectName: "compareModeButtons"
+                visible: headerBar.judging
+                mode: viewerPage.compareMode
+                canCompare: viewerPage.canCompareEdit || viewerPage.comparing === "edit"
+                onChosen: (mode) => viewerPage.showCompareMode(mode)
+            }
+            ToolSeparator { visible: headerBar.judging }
+            SurroundButtons {
+                objectName: "surroundButtons"
+                visible: headerBar.judging
+                target: viewerPage
+            }
+            ToolSeparator { visible: headerBar.judging }
             IconButton {
                 objectName: "previousPageButton"
                 action: previousPageAction
                 iconName: "page-previous"
-                visible: window.activeView.pageCount > 1
+                visible: window.activeView.pageCount > 1 && !headerBar.editing
             }
             IconButton {
                 objectName: "nextPageButton"
                 action: nextPageAction
                 iconName: "page-next"
-                visible: window.activeView.pageCount > 1
+                visible: window.activeView.pageCount > 1 && !headerBar.editing
             }
-            ToolSeparator { visible: window.activeView.pageCount > 1 }
+            ToolSeparator { visible: window.activeView.pageCount > 1 && !headerBar.editing }
             IconButton { objectName: "zoomInButton"; action: zoomInAction; iconName: "zoom-in" }
             IconButton { objectName: "zoomOutButton"; action: zoomOutAction; iconName: "zoom-out" }
             IconButton { objectName: "fitButton"; action: fitAction; iconName: "zoom-fit-best" }
@@ -787,33 +808,33 @@ ApplicationWindow {
                 iconName: "auto-contrast"
                 visible: window.activeView.contrastAdjustable
             }
-            IconButton { objectName: "infoButton"; action: infoAction; iconName: "dialog-information"; visible: window.viewing }
-            ToolSeparator { visible: window.viewing }
-            IconButton { objectName: "cropButton"; action: cropAction; iconName: "transform-crop"; visible: window.viewing }
-            IconButton { objectName: "straightenButton"; action: straightenAction; iconName: "straighten"; visible: window.viewing }
-            IconButton { objectName: "rotateAnticlockwiseButton"; action: rotateAnticlockwiseAction; iconName: "object-rotate-left"; visible: window.viewing }
-            IconButton { objectName: "rotateClockwiseButton"; action: rotateClockwiseAction; iconName: "object-rotate-right"; visible: window.viewing }
-            IconButton { objectName: "annotateButton"; action: annotateAction; iconName: "annotate"; visible: window.viewing }
-            IconButton { objectName: "resizeButton"; action: resizeAction; iconName: "image-resize"; visible: window.viewing }
-            IconButton { objectName: "adjustButton"; action: adjustAction; iconName: "adjust-colours"; visible: window.viewing }
+            IconButton { objectName: "infoButton"; action: infoAction; iconName: "dialog-information"; visible: window.viewing && !headerBar.editing }
+            ToolSeparator { visible: window.viewing && !headerBar.editing }
+            IconButton { objectName: "cropButton"; action: cropAction; iconName: "transform-crop"; visible: window.viewing && !headerBar.editing }
+            IconButton { objectName: "straightenButton"; action: straightenAction; iconName: "straighten"; visible: window.viewing && !headerBar.editing }
+            IconButton { objectName: "rotateAnticlockwiseButton"; action: rotateAnticlockwiseAction; iconName: "object-rotate-left"; visible: window.viewing && !headerBar.editing }
+            IconButton { objectName: "rotateClockwiseButton"; action: rotateClockwiseAction; iconName: "object-rotate-right"; visible: window.viewing && !headerBar.editing }
+            IconButton { objectName: "annotateButton"; action: annotateAction; iconName: "annotate"; visible: window.viewing && !headerBar.editing }
+            IconButton { objectName: "resizeButton"; action: resizeAction; iconName: "image-resize"; visible: window.viewing && !headerBar.editing }
+            IconButton { objectName: "adjustButton"; action: adjustAction; iconName: "adjust-colours"; visible: window.viewing && !headerBar.editing }
             // Down while probing, as the probe is a tool at work; a tool is no option to tick,
             // so the action is not checkable and the menu shows no box for it.
             IconButton {
                 objectName: "probeButton"
                 action: probeAction
                 iconName: "color-picker"
-                visible: window.viewing
+                visible: window.viewing && !headerBar.editing
                 checked: window.probing
             }
-            ToolSeparator { visible: window.viewing }
-            IconButton { objectName: "beforeAfterButton"; action: beforeAfterAction; iconName: "before-after"; visible: window.viewing }
+            ToolSeparator { visible: window.viewing && !headerBar.editing }
+            IconButton { objectName: "beforeAfterButton"; action: beforeAfterAction; iconName: "before-after"; visible: window.viewing && !headerBar.editing }
             // Shows the original while held down.
             IconButton {
                 id: originalButton
                 objectName: "originalButton"
                 text: "Original (hold)"
                 iconName: "show-original"
-                visible: window.viewing
+                visible: window.viewing && !headerBar.editing
                 enabled: viewerPage.canCompareEdit || viewerPage.comparing === "edit"
                 focusPolicy: Qt.NoFocus
             }

@@ -4,6 +4,7 @@
 #include "core/color/oklab.h"
 #include "core/edit/image_ops.h"
 #include "core/color/white_balance.h"
+#include "ui/viewer/picture_edge.h"
 #include "ui/tools/adjust/color_table_list.h"
 #include "ui/tools/adjust/tone_graph_view.h"
 #include "ui/tools/adjust/white_balance_ramps.h"
@@ -1171,6 +1172,173 @@ TEST(Straighten, WithoutCroppingKeepsTheWholePictureWithClearCorners) {
     QCoreApplication::processEvents();
     EXPECT_FALSE(f.view->modified()) << "it is refused";
 
+}
+
+// Why: a picture is judged against a surround of a known gray with a margin around it where its
+// look is judged, in Adjust; the tools of shape need the room and judge no colour, and viewing
+// keeps the whole room for icons and screenshots unless asked. Input: Adjust and Crop on a picture
+// smaller than the window, the surround chosen, then viewing with and without Also While Viewing.
+// Truth: the view's margin, the surround drawn and the picture's place inside the margin.
+TEST(Stage, ASurroundWithAMarginIsWhereTheLookIsJudged) {
+    ToolPage f("startAdjust", false);
+    auto* comparison = f.page->findChild<QQuickItem*>(QStringLiteral("comparisonView"));
+    ASSERT_NE(comparison, nullptr);
+    EXPECT_EQ(f.image->fitMargin(), 0) << "the whole room at first";
+    EXPECT_FALSE(comparison->property("staged").toBool());
+
+    f.page->setProperty("surround", QStringLiteral("gray"));
+    EXPECT_TRUE(comparison->property("staged").toBool());
+    EXPECT_GE(f.image->fitMargin(), 16);
+    EXPECT_EQ(comparison->property("surroundColor").value<QColor>(), QColor(0x77, 0x77, 0x77));
+    const QRectF picture = f.image->imageRect();
+    EXPECT_GE(picture.left(), f.image->fitMargin() - 0.5);
+    EXPECT_GE(picture.top(), f.image->fitMargin() - 0.5);
+
+    QMetaObject::invokeMethod(f.page, "cancelAdjust");
+    EXPECT_EQ(f.image->fitMargin(), 0) << "viewing keeps the whole room";
+    QMetaObject::invokeMethod(f.page, "startCrop");
+    EXPECT_EQ(f.image->fitMargin(), 0) << "cropping too";
+    QMetaObject::invokeMethod(f.page, "cancelCrop");
+
+    f.page->setProperty("surroundWhileViewing", true);
+    EXPECT_GE(f.image->fitMargin(), 16) << "viewing, when asked";
+    QMetaObject::invokeMethod(f.page, "startCrop");
+    EXPECT_EQ(f.image->fitMargin(), 0) << "yet never cropping";
+    QMetaObject::invokeMethod(f.page, "cancelCrop");
+    f.page->setProperty("surroundWhileViewing", false);
+    EXPECT_FALSE(comparison->property("staged").toBool());
+    f.page->setProperty("surround", QStringLiteral("room"));
+}
+
+// Why: the shadow around a picture on a surround lifts it from the surround; a heavy one drew a
+// dark band around it, wider than the picture's edge needs. Input: Adjust on a gray surround with
+// the shadow, without and with a line. Truth: Theme's profile of darkness, a quarter just outside
+// the picture and the surround's own gray 8 pixels out, on each side alike; with a line, from its
+// outer edge.
+TEST(Stage, TheShadowIsLightAndShort) {
+    ToolPage f("startAdjust", false);
+    f.page->setProperty("surround", QStringLiteral("gray"));
+    const int widthBefore = f.page->property("frameWidth").toInt();
+    const bool shadowBefore = f.page->property("frameShadow").toBool();
+    f.page->setProperty("frameWidth", 0);
+    f.page->setProperty("frameShadow", true);
+    waitUntil([] { return false; }, 300);
+    const QImage window = f.view.grabWindow();
+    const QRect picture = f.image->mapRectToScene(f.image->imageRect()).toRect();
+    const int gray = 0x77;
+    const auto at = [&](int x, int y) { return qGreen(window.pixel(x, y)); };
+    const int middle = picture.center().y();
+    EXPECT_NEAR(at(picture.left() - 1, middle), gray * (1 - 0.244), 4) << "left, just outside";
+    EXPECT_NEAR(at(picture.right() + 1, middle), gray * (1 - 0.244), 4) << "right";
+    EXPECT_NEAR(at(picture.center().x(), picture.bottom() + 1), gray * (1 - 0.244), 4) << "below";
+    EXPECT_NEAR(at(picture.center().x(), picture.top() - 1), gray * (1 - 0.244), 4) << "above";
+    EXPECT_NEAR(at(picture.left() - 4, middle), gray * (1 - 0.087), 4);
+    EXPECT_EQ(at(picture.left() - 8, middle), gray) << "gone";
+
+    // With a line, the shadow starts outside it, which would hide its darkest pixels.
+    f.page->setProperty("frameWidth", 2);
+    waitUntil([] { return false; }, 300);
+    const QImage lined = f.view.grabWindow();
+    EXPECT_EQ(qGreen(lined.pixel(picture.left() - 2, middle)), 255) << "the line";
+    EXPECT_NEAR(qGreen(lined.pixel(picture.left() - 3, middle)), gray * (1 - 0.244), 4) << "then the shadow";
+
+    f.page->setProperty("frameWidth", widthBefore);
+    f.page->setProperty("frameShadow", shadowBefore);
+    f.page->setProperty("surround", QStringLiteral("room"));
+}
+
+// Why: the line and shadow are drawn from one small texture, its corners as they are and its sides stretched
+// from the middle texel, so the texture must hold the profile at each pixel's middle, be lighter at
+// the corners as a blurred rectangle is, and stay as fine on a screen of double scale. Input: a
+// profile of two pixels, at scale 1 and 2. Truth: the profile at the sides, and at a corner the
+// product of both sides' over the darkness under the rectangle, twice the edge's.
+TEST(Stage, TheShadowsTextureHoldsItsProfile) {
+    const iv::EdgeLook look{.darkness = {0.5, 0.25}};
+    const QImage one = iv::pictureEdgeAtlas(look, 1.0);
+    ASSERT_EQ(one.size(), QSize(5, 5)) << "two texels each side of the edge's";
+    EXPECT_EQ(qAlpha(one.pixel(1, 2)), 128) << "the first pixel out";
+    EXPECT_EQ(qAlpha(one.pixel(0, 2)), 64) << "the second";
+    EXPECT_EQ(qAlpha(one.pixel(3, 2)), 128) << "the same on the right";
+    EXPECT_EQ(qAlpha(one.pixel(2, 0)), 64) << "and above";
+    EXPECT_EQ(qAlpha(one.pixel(2, 2)), 0) << "nothing inside";
+    EXPECT_EQ(qAlpha(one.pixel(1, 1)), 64) << "0.5 times 0.5 over 1: half the sides beside it";
+    EXPECT_EQ(qAlpha(one.pixel(0, 1)), 32) << "0.25 times 0.5";
+    EXPECT_EQ(qAlpha(one.pixel(0, 0)), 16) << "0.25 times 0.25";
+
+    const QImage two = iv::pictureEdgeAtlas(look, 2.0);
+    ASSERT_EQ(two.size(), QSize(9, 9)) << "twice as many texels";
+    EXPECT_EQ(qAlpha(two.pixel(3, 4)), 128) << "a quarter of a pixel out";
+    // 1.25 pixels out: three quarters of the way from the first pixel's middle to the second's.
+    EXPECT_EQ(qAlpha(two.pixel(1, 4)), 80);
+
+    // A line of one pixel first, opaque and square at its corners, then the shadow from it.
+    const QImage lined = iv::pictureEdgeAtlas({.lineWidth = 1, .lineColor = Qt::white, .darkness = {0.5, 0.25}}, 1.0);
+    ASSERT_EQ(lined.size(), QSize(7, 7));
+    EXPECT_EQ(lined.pixel(2, 3), qRgba(255, 255, 255, 255)) << "the line";
+    EXPECT_EQ(lined.pixel(2, 2), qRgba(255, 255, 255, 255)) << "its corner";
+    EXPECT_EQ(qAlpha(lined.pixel(1, 3)), 128) << "the shadow's first pixel, out from the line";
+    EXPECT_EQ(qAlpha(lined.pixel(1, 2)), 128) << "beside the line's corner, as at a side";
+    EXPECT_EQ(qAlpha(lined.pixel(1, 1)), 64) << "its own corner";
+}
+
+// Why: changing the surround makes the edge's texture again, and the eight parts took the new one
+// one by one while the old was already gone: the GPU renderer, comparing each part's material with
+// its neighbours', read the freed texture and the program fell. The software renderer compares
+// nothing, so this needs a GPU. Input: a picture viewed on a surround, each surround, the line and
+// the shadow changed in turn, a frame drawn after each. Truth: it goes on, and the line is the
+// surround's.
+TEST(Stage, ChangingTheSurroundRedrawsTheEdge) {
+    QTemporaryDir dir;
+    const QString a = writeGradient(dir, QStringLiteral("a.jpg"), 200, 150, false);
+    GpuViewerPage page;
+    ASSERT_TRUE(page.window.isExposed());
+    if (!page.gpu()) {
+        GTEST_SKIP() << "needs a GPU";
+    }
+    QObject* root = page.window.rootObject();
+    root->setProperty("surroundWhileViewing", true);
+    root->setProperty("frameWidth", 1);
+    root->setProperty("frameShadow", true);
+    page.context.openPath(a);
+    ASSERT_TRUE(waitUntil([&] { return page.view->status() == ImageView::Status::Ready; }));
+    for (const char* surround : {"white", "gray", "black", "white", "room", "gray"}) {
+        root->setProperty("surround", QString::fromLatin1(surround));
+        page.window.grabWindow();
+        root->setProperty("frameShadow", !root->property("frameShadow").toBool());
+        page.window.grabWindow();
+    }
+    root->setProperty("frameShadow", false);
+    const QImage shown = page.window.grabWindow();
+    const QRect picture = page.view->mapRectToScene(page.view->imageRect()).toRect();
+    EXPECT_EQ(qGreen(shown.pixel(picture.left() - 1, picture.center().y())), 255) << "the white line on gray";
+    root->setProperty("surround", QStringLiteral("white"));
+    EXPECT_EQ(qGreen(page.window.grabWindow().pixel(picture.left() - 1, picture.center().y())), 0) << "black on white";
+    root->setProperty("surround", QStringLiteral("room"));
+    root->setProperty("surroundWhileViewing", false);
+}
+
+// Why: stepping to the next picture keeps the last one shown until the next is decoded, and the
+// frame and shadow, which went with the view's status, blinked meanwhile. Input: a picture viewed
+// on a surround, the next one opened. Truth: the frame still shown while the next loads.
+TEST(Stage, TheFrameStaysWhileTheNextPictureLoads) {
+    QTemporaryDir dir;
+    const QString a = writeGradient(dir, QStringLiteral("a.jpg"), 400, 300, false);
+    const QString b = writeGradient(dir, QStringLiteral("b.jpg"), 400, 300, true);
+    ComparePage f(a);
+    ASSERT_TRUE(settled(f.image));
+    f.page->setProperty("surround", QStringLiteral("gray"));
+    f.page->setProperty("surroundWhileViewing", true);
+    // The main surface's: the compared one has its own, hidden while not comparing.
+    auto* frame = f.page->property("surface").value<QQuickItem*>()->findChild<QQuickItem*>(QStringLiteral("pictureFrame"));
+    ASSERT_NE(frame, nullptr);
+    EXPECT_TRUE(frame->isVisible());
+    f.context.openPath(b);
+    EXPECT_EQ(f.image->status(), iv::ImageView::Status::Loading);
+    EXPECT_TRUE(frame->isVisible()) << "around the last picture, still shown";
+    ASSERT_TRUE(settled(f.image));
+    EXPECT_TRUE(frame->isVisible());
+    f.page->setProperty("surroundWhileViewing", false);
+    f.page->setProperty("surround", QStringLiteral("room"));
 }
 
 TEST(Straighten, ALineDrawnOnTheImageSetsTheRotation) {
