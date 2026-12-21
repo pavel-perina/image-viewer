@@ -21,6 +21,8 @@ Item {
     property alias showsCamera: compareSplitter.showsCamera
     property bool sharp: true
     readonly property bool showingSideBySide: comparing && sideBySide
+    // The main picture lies over the other, which shows on one side of the line.
+    readonly property bool overlaid: comparing && !sideBySide && otherSurface.view.status === ImageView.Ready
     // Side by side, one over the other where that shows the pictures larger, as panoramas are.
     readonly property bool stacked: showingSideBySide && stacksLarger(width, height, surface.view.imageWidth,
                                                                       surface.view.imageHeight, surface.fitMargin)
@@ -75,7 +77,9 @@ Item {
         fitMargin: comparison.staged ? comparison.margin : 0
         frameWidth: comparison.staged ? comparison.frameWidth : 0
         frameColor: comparison.frameColor
-        shadow: comparison.staged && comparison.shadow
+        // Over the other picture, whose shadow lies under it at the same place, a second one would
+        // darken it on this side of the line, being half transparent.
+        shadow: comparison.staged && comparison.shadow && !comparison.overlaid
     }
 
     CompareSplitter {

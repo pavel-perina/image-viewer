@@ -2282,6 +2282,37 @@ TEST(Compare, WhileEditingTheModesComeFromTheBar) {
     f.page->setProperty("sideBySide", false);
 }
 
+// Why: the shadow is half transparent, and with before and after over each other both pictures lie
+// at one place, so two shadows made the side of the main picture darker than the other.
+// Input: Adjust on a gray surround with the shadow, over each other, then side by side.
+// Truth: one shadow over each other, from the picture underneath; side by side, each its own.
+TEST(Compare, OverEachOtherOneShadowIsDrawn) {
+    QTemporaryDir dir;
+    ComparePage f(writeGradient(dir, QStringLiteral("a.jpg"), 400, 300, false));
+    ASSERT_TRUE(settled(f.image));
+    f.page->setProperty("surround", QStringLiteral("gray"));
+    const bool shadowBefore = f.page->property("frameShadow").toBool();
+    f.page->setProperty("frameShadow", true);
+    QMetaObject::invokeMethod(f.page, "startAdjust");
+    QMetaObject::invokeMethod(f.page, "showCompareMode", Q_ARG(QVariant, QStringLiteral("over")));
+    ASSERT_TRUE(waitUntil([&] { return f.active(); }));
+    auto* top = f.page->findChild<QQuickItem*>(QStringLiteral("otherSurface"));
+    auto* main = f.page->property("surface").value<QQuickItem*>();
+    ASSERT_NE(main, nullptr);
+    EXPECT_TRUE(top->property("shadow").toBool()) << "the picture underneath";
+    EXPECT_FALSE(main->property("shadow").toBool()) << "not a second time over it";
+
+    QMetaObject::invokeMethod(f.page, "showCompareMode", Q_ARG(QVariant, QStringLiteral("side")));
+    EXPECT_TRUE(top->property("shadow").toBool());
+    EXPECT_TRUE(main->property("shadow").toBool()) << "apart, each has its own";
+
+    QMetaObject::invokeMethod(f.page, "showCompareMode", Q_ARG(QVariant, QStringLiteral("one")));
+    EXPECT_TRUE(main->property("shadow").toBool()) << "alone again";
+    f.page->setProperty("sideBySide", false);
+    f.page->setProperty("frameShadow", shadowBefore);
+    f.page->setProperty("surround", QStringLiteral("room"));
+}
+
 // Why: while a tool is open, the other tools cannot be started, so the bar holds instead how the
 // result is compared and what it is shown on, in two groups. Input: the window on a picture, Adjust
 // opened and closed. Truth: which buttons are shown, and the bar's buttons acting on the page.
