@@ -1281,6 +1281,42 @@ TEST(Stage, TheShadowsTextureHoldsItsProfile) {
     EXPECT_EQ(qAlpha(lined.pixel(1, 1)), 64) << "its own corner";
 }
 
+// Why: changing the surround makes the edge's texture again, and the eight parts took the new one
+// one by one while the old was already gone: the GPU renderer, comparing each part's material with
+// its neighbours', read the freed texture and the program fell. The software renderer compares
+// nothing, so this needs a GPU. Input: a picture viewed on a surround, each surround, the line and
+// the shadow changed in turn, a frame drawn after each. Truth: it goes on, and the line is the
+// surround's.
+TEST(Stage, ChangingTheSurroundRedrawsTheEdge) {
+    QTemporaryDir dir;
+    const QString a = writeGradient(dir, QStringLiteral("a.jpg"), 200, 150, false);
+    GpuViewerPage page;
+    ASSERT_TRUE(page.window.isExposed());
+    if (!page.gpu()) {
+        GTEST_SKIP() << "needs a GPU";
+    }
+    QObject* root = page.window.rootObject();
+    root->setProperty("surroundWhileViewing", true);
+    root->setProperty("frameWidth", 1);
+    root->setProperty("frameShadow", true);
+    page.context.openPath(a);
+    ASSERT_TRUE(waitUntil([&] { return page.view->status() == ImageView::Status::Ready; }));
+    for (const char* surround : {"white", "gray", "black", "white", "room", "gray"}) {
+        root->setProperty("surround", QString::fromLatin1(surround));
+        page.window.grabWindow();
+        root->setProperty("frameShadow", !root->property("frameShadow").toBool());
+        page.window.grabWindow();
+    }
+    root->setProperty("frameShadow", false);
+    const QImage shown = page.window.grabWindow();
+    const QRect picture = page.view->mapRectToScene(page.view->imageRect()).toRect();
+    EXPECT_EQ(qGreen(shown.pixel(picture.left() - 1, picture.center().y())), 255) << "the white line on gray";
+    root->setProperty("surround", QStringLiteral("white"));
+    EXPECT_EQ(qGreen(page.window.grabWindow().pixel(picture.left() - 1, picture.center().y())), 0) << "black on white";
+    root->setProperty("surround", QStringLiteral("room"));
+    root->setProperty("surroundWhileViewing", false);
+}
+
 // Why: stepping to the next picture keeps the last one shown until the next is decoded, and the
 // frame and shadow, which went with the view's status, blinked meanwhile. Input: a picture viewed
 // on a surround, the next one opened. Truth: the frame still shown while the next loads.

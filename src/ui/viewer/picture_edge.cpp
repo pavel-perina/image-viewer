@@ -74,9 +74,12 @@ QImage pictureEdgeAtlas(const EdgeLook& look, double devicePixelRatio) {
 
 namespace {
 
-// The eight parts, sharing the atlas the node owns.
+// The eight parts, sharing the atlas the node owns. The atlas replaced is kept until the next
+// update: while the parts take the new one, one by one, the renderer compares each part's material
+// with its neighbours', which still hold the old.
 struct EdgeNode : QSGNode {
     std::unique_ptr<QSGTexture> texture;
+    std::unique_ptr<QSGTexture> retired;
     double devicePixelRatio = 0;
 };
 
@@ -150,7 +153,9 @@ QSGNode* PictureEdge::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*data*
         }
         m_atlasChanged = true;
     }
+    node->retired.reset();
     if (m_atlasChanged || node->devicePixelRatio != dpr) {
+        node->retired = std::move(node->texture);
         node->texture.reset(window()->createTextureFromImage(pictureEdgeAtlas(m_look, dpr)));
         node->devicePixelRatio = dpr;
         m_atlasChanged = false;
