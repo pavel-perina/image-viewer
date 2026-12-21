@@ -30,6 +30,7 @@ Row {
                 objectName: "surround-room"
                 text: "&Whole Room"
                 checkable: true
+                autoExclusive: true  // one surround at a time, so shown as radio buttons
                 checked: group.target.surround === "room"
                 onTriggered: group.target.surround = "room"
             }
@@ -37,6 +38,7 @@ Row {
                 objectName: "surround-black"
                 text: "&Black"
                 checkable: true
+                autoExclusive: true  // one surround at a time, so shown as radio buttons
                 checked: group.target.surround === "black"
                 onTriggered: group.target.surround = "black"
             }
@@ -44,6 +46,7 @@ Row {
                 objectName: "surround-gray"
                 text: "&Middle Gray"
                 checkable: true
+                autoExclusive: true  // one surround at a time, so shown as radio buttons
                 checked: group.target.surround === "gray"
                 onTriggered: group.target.surround = "gray"
             }
@@ -51,6 +54,7 @@ Row {
                 objectName: "surround-white"
                 text: "W&hite"
                 checkable: true
+                autoExclusive: true  // one surround at a time, so shown as radio buttons
                 checked: group.target.surround === "white"
                 onTriggered: group.target.surround = "white"
             }

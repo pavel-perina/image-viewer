@@ -2314,6 +2314,11 @@ TEST(Main, WhileEditingTheBarHoldsTheViewNotTheTools) {
     QTest::mouseClick(f.window, Qt::LeftButton, Qt::NoModifier, side->mapToScene(QPointF(side->width() / 2, side->height() / 2)).toPoint());
     EXPECT_EQ(page->property("compareMode").toString(), QStringLiteral("side"));
 
+    for (const char* name : {"surround-room", "surround-black", "surround-gray", "surround-white"}) {
+        QObject* item = f.find(QString::fromLatin1(name));
+        ASSERT_NE(item, nullptr) << name;
+        EXPECT_TRUE(item->property("exclusive").toBool()) << name << ": one of them only, as radio buttons";
+    }
     auto* shadow = qobject_cast<QQuickItem*>(f.find(QStringLiteral("pictureShadowButton")));
     EXPECT_FALSE(shadow->isEnabled()) << "nothing around the picture on the whole room";
     page->setProperty("surround", QStringLiteral("gray"));
