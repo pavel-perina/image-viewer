@@ -52,7 +52,7 @@ public:
         m_link->response = this;
         m_task = WorkQueue::global().submit(
             group(), priority,
-            [link = m_link, id, edge, bounds, file = QFileInfo(path).filesystemFilePath()](std::stop_token stop) {
+            [link = m_link, id, edge, bounds, file = QFileInfo(path).filesystemFilePath(), name = QFileInfo(path).fileName()](std::stop_token stop) {
                 auto thumbnail = makeCachedThumbnail(ThumbnailProvider::diskCache(), file, edge, stop, ColorSettings::target());
                 QImage image;
                 QString error;
@@ -70,7 +70,8 @@ public:
                     if (thumbnail.error() == kTooLargeError) {
                         rememberTooLarge(id);  // before the Image hears of the error
                     }
-                    error = QString::fromStdString(thumbnail.error());
+                    // Qt prints it to the console as it is, where it tells nothing without the file.
+                    error = name + QStringLiteral(": ") + QString::fromStdString(thumbnail.error());
                 }
                 const std::scoped_lock lock(link->mutex);
                 if (link->response) {

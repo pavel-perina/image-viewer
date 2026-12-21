@@ -191,7 +191,8 @@ TEST(ThumbnailProvider, DeliversThumbnailsForAnyFileName) {
 // Why: a picture refused for its size alone used to read "Cannot read", as a damaged file does.
 // Input: a Netpbm header promising 99999 × 99999 pixels (past the memory limit, refused before
 // any pixel is read) and a .jpg holding text. The truth: the cell's text, asked with the
-// address the Image is given, once the response has failed.
+// address the Image is given, once the response has failed. The error itself, which Qt prints to
+// the console, names the file, or it tells nothing among many.
 TEST(ThumbnailProvider, SaysWhetherAFileIsTooBigOrInvalid) {
     QTemporaryDir dir;
     const QString huge = dir.filePath(QStringLiteral("huge.ppm"));
@@ -212,6 +213,8 @@ TEST(ThumbnailProvider, SaysWhetherAFileIsTooBigOrInvalid) {
         std::unique_ptr<QQuickImageResponse> response(provider.requestImageResponse(thumbnailId(path), {}));
         // Not finished(), which can come before anyone could connect; see ReportsUnreadableFiles.
         EXPECT_TRUE(waitUntil([&] { return !response->errorString().isEmpty(); }));
+        EXPECT_TRUE(response->errorString().startsWith(QFileInfo(path).fileName() + QStringLiteral(": ")))
+            << response->errorString().toStdString();
         return iv::ThumbnailProvider::failureText(iv::ThumbnailProvider::urlForPath(path));
     };
     EXPECT_EQ(failure(huge), QStringLiteral("File too big"));
