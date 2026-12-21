@@ -117,7 +117,10 @@ change nothing useful. The first press of a double click does this too, for that
 * How to compare is the same three buttons everywhere (`CompareModeButtons`): one picture, over
   each other, side by side, of which one always holds. In Adjust they are in the bar, over a
   comparison in the buttons over the right picture. One for before and after ends it; for files it
-  shows the candidate alone, to step through the candidates at full size, the comparison going on.
+  shows the candidate alone, named, to step through the candidates at full size, the comparison
+  going on, and holding O or the eye beside the buttons shows the favourite instead, as Original
+  does for an edit: flipping between two at one place shows small differences best. It is the line
+  at the left edge (`CompareSplitter.secondOnly`), so the favourite stays loaded under it.
   The menu has none of it, nor Make Favourite and Leave Out, as they mean nothing outside a
   comparison and would sit greyed out there. Before and After is not in the menu either, so not in the command
   palette, which reads the menu: it means something in one place only, by an edited picture, where

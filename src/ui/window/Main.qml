@@ -422,7 +422,7 @@ ApplicationWindow {
     Binding {
         target: viewerPage
         property: "holdingOriginal"
-        value: originalKey.held || originalButton.pressed || compareModeButtons.originalHeld
+        value: originalKey.held || originalButton.pressed || compareModeButtons.originalHeld || viewerPage.favouriteHeld
     }
     Action {
         id: resizeAction

@@ -97,6 +97,8 @@ Rectangle {
 
     // Comparing files, the candidate alone, to step through them one at a time.
     property bool candidateAlone: false
+    // The button over a comparison of files that shows the favourite while held.
+    readonly property bool favouriteHeld: floatingModes.originalHeld
     // How pictures are compared: "one", "over" or "side". One for before and after is the end of it.
     readonly property string compareMode: comparing === "" || comparingForHold || candidateAlone ? "one"
                                           : sideBySide ? "side" : "over"
@@ -400,8 +402,10 @@ Rectangle {
         // The panel takes room from the image, except at full screen where it comes and goes
         // with the mouse, and refitting the image each time would be restless.
         anchors.right: page.fullScreen ? parent.right : page.sidePanel.left
-        comparing: page.comparing !== "" && !page.candidateAlone
-        sideBySide: page.sideBySide
+        comparing: page.comparing !== ""
+        // The candidate alone is over the favourite, which holding Original shows instead.
+        sideBySide: page.sideBySide && !page.candidateAlone
+        secondOnly: page.candidateAlone
         showsCamera: page.comparing === "files"
         firstOnly: page.holdingOriginal
         sharp: page.sharpResampling
@@ -460,10 +464,13 @@ Rectangle {
             anchors.centerIn: parent
             spacing: 2
             CompareModeButtons {
+                id: floatingModes
                 objectName: "floatingCompareModes"
                 mode: page.compareMode
-                // Before and after without a tool: the window's bar has Original.
-                offersOriginal: false
+                // Files: the favourite while held, with the candidate alone. Before and after
+                // without a tool: the window's bar has Original.
+                offersOriginal: page.comparing === "files"
+                originalText: "Favourite (hold)"
                 onChosen: (mode) => page.showCompareMode(mode)
             }
             ToolSeparator {}

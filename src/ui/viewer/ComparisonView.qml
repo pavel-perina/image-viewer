@@ -16,6 +16,7 @@ Item {
     property bool sideBySide: false
     // Shows the first picture alone, as when holding a key to see the original.
     property alias firstOnly: compareSplitter.firstOnly
+    property alias secondOnly: compareSplitter.secondOnly
     property alias firstLabel: compareSplitter.firstLabel
     property alias secondLabel: compareSplitter.secondLabel
     property alias showsCamera: compareSplitter.showsCamera

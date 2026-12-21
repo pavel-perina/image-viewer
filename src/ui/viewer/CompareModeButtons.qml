@@ -12,6 +12,7 @@ Row {
     property string mode: "one"
     property bool canCompare: true
     property bool offersOriginal: true
+    property string originalText: "Original (hold)"
     readonly property alias originalHeld: originalButton.pressed
 
     signal chosen(string mode)
@@ -34,7 +35,7 @@ Row {
     IconButton {
         id: originalButton
         objectName: "modeOriginalButton"
-        text: "Original (hold)"
+        text: group.originalText
         iconName: "show-original"
         visible: group.offersOriginal
         enabled: group.canCompare && group.mode === "one"

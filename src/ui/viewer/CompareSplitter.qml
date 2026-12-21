@@ -20,6 +20,8 @@ Item {
     property real position: 0.5  // of the width
     // Shows the first picture alone, as when holding a key to see the original.
     property bool firstOnly: false
+    // The second picture alone, with its label; the first, held, still wins over it.
+    property bool secondOnly: false
     property string firstLabel: "Before"
     property string secondLabel: "After"
     property bool sideBySide: false
@@ -35,7 +37,7 @@ Item {
     readonly property real lineX: sideBySide ? first.width : lineAtPosition
     readonly property real lineAtPosition: {
         const dpr = Window.window ? Window.window.devicePixelRatio : 1
-        return Math.round((firstOnly ? 1 : position) * width * dpr) / dpr
+        return Math.round((firstOnly ? 1 : secondOnly ? 0 : position) * width * dpr) / dpr
     }
 
     visible: active
@@ -89,7 +91,7 @@ Item {
     Item {
         id: handle
         objectName: "compareHandle"
-        visible: !splitter.firstOnly && !splitter.stacked
+        visible: !splitter.firstOnly && !splitter.secondOnly && !splitter.stacked
         enabled: !splitter.sideBySide
         x: splitter.lineX - width / 2
         width: 16

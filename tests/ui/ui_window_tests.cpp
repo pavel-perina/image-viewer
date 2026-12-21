@@ -2284,8 +2284,8 @@ TEST(Compare, WhileEditingTheModesComeFromTheBar) {
 
 // Why: files are compared in the same three ways as before and after, from the same buttons over
 // the pictures; the menu has only Compare Selected. Input: two files compared, each mode chosen
-// from the buttons. Truth: the layout, the candidate alone with the other view gone yet the
-// comparison going on, and the choice forgotten when it ends.
+// from the buttons, and in one picture the favourite held. Truth: the layout, the candidate alone
+// and named, the comparison going on, the favourite while held, and the choice forgotten at the end.
 TEST(Compare, FilesHaveTheThreeModes) {
     QTemporaryDir dir;
     const QString a = writeGradient(dir, QStringLiteral("a.jpg"), 400, 300, false);
@@ -2303,16 +2303,37 @@ TEST(Compare, FilesHaveTheThreeModes) {
         QTest::mouseClick(&f.view, Qt::LeftButton, Qt::NoModifier,
                           button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).toPoint());
     };
-    EXPECT_FALSE(modes->findChild<QQuickItem*>(QStringLiteral("modeOriginalButton"))->isVisible());
+    auto* hold = modes->findChild<QQuickItem*>(QStringLiteral("modeOriginalButton"));
+    EXPECT_TRUE(hold->isVisible());
+    EXPECT_FALSE(hold->isEnabled()) << "the favourite is shown already";
     auto* other = f.page->findChild<QQuickItem*>(QStringLiteral("otherSurface"));
+    const auto shown = [&](const char* name) { return f.page->findChild<QQuickItem*>(QString::fromLatin1(name))->isVisible(); };
 
     click("modeSideButton");
     EXPECT_TRUE(f.page->property("showingSideBySide").toBool());
     click("modeOneButton");
     EXPECT_EQ(f.page->property("compareMode").toString(), QStringLiteral("one"));
     EXPECT_EQ(f.comparing(), QStringLiteral("files")) << "still comparing";
-    EXPECT_FALSE(other->isVisible()) << "the candidate alone";
-    EXPECT_GE(f.image->width(), f.view.width() - 1) << "in the whole room";
+    EXPECT_FALSE(f.page->property("showingSideBySide").toBool()) << "one over the other";
+    EXPECT_EQ(f.image->property("clipLeft").toDouble(), 0) << "the candidate alone";
+    EXPECT_TRUE(shown("compareSecondLabel")) << "named";
+    EXPECT_FALSE(shown("compareFirstLabel"));
+    EXPECT_FALSE(shown("compareHandle"));
+    EXPECT_TRUE(hold->isEnabled());
+
+    // Held, the favourite instead, named.
+    // The window binds holdingOriginal to the button, among the key and others.
+    QTest::mousePress(&f.view, Qt::LeftButton, Qt::NoModifier, hold->mapToScene(QPointF(hold->width() / 2, hold->height() / 2)).toPoint());
+    EXPECT_TRUE(f.page->property("favouriteHeld").toBool());
+    f.page->setProperty("holdingOriginal", true);
+    EXPECT_GE(f.page->property("surface").value<QQuickItem*>()->property("clipLeft").toDouble(), f.image->width() - 1);
+    EXPECT_TRUE(shown("compareFirstLabel"));
+    EXPECT_FALSE(shown("compareSecondLabel"));
+    QTest::mouseRelease(&f.view, Qt::LeftButton, Qt::NoModifier, hold->mapToScene(QPointF(hold->width() / 2, hold->height() / 2)).toPoint());
+    EXPECT_FALSE(f.page->property("favouriteHeld").toBool());
+    f.page->setProperty("holdingOriginal", false);
+    EXPECT_EQ(f.comparing(), QStringLiteral("files")) << "letting go keeps comparing";
+    EXPECT_TRUE(shown("compareSecondLabel"));
     click("modeOverButton");
     EXPECT_EQ(f.page->property("compareMode").toString(), QStringLiteral("over"));
     EXPECT_TRUE(other->isVisible());
