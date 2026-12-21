@@ -7,16 +7,12 @@ here.
 ## Appearance
 
 * A dark and a less dark look, and perhaps the system's accent colour.
-* **The surround of the picture:** built, see [viewing.md](viewing.md); open still is transparency with
-  a margin, below.
 
 ## Formats
 
-* **Camera RAW,** first only the embedded preview and EXIF. Most (DNG, CR2, NEF, ARW, ORF, PEF, SRW, RW2)
-  are TIFF structures with a large JPEG, which our readers can mostly reach, though some keep it in a
-  maker note. CR3 and RAF need small readers of their own. The preview is often smaller than the
-  sensor, and the details should say so. Developing the raw data would need LibRaw (LGPL or CDDL) and
-  colour work of its own: much later, if at all.
+* **Camera RAW:** the [embedded previews](images.md#previews-of-camera-raw-files) are built. Minolta's MRW and
+  Sigma's X3F are containers of their own and are not read. Developing the raw data would need LibRaw
+  (LGPL or CDDL) and colour work of its own: much later, if at all.
 * Animation in GIF, WebP, AVIF, JPEG XL. Now the first frame is shown.
 * PCX, on the decompression the other old formats share.
 * HEIF/HEIC via WIC on Windows
@@ -25,7 +21,7 @@ here.
 ## Browser
 
 * Folders in the grid too, each drawn with a few thumbnails of what is in it.
-* Options to show more than images: video, raw and all files.
+* Options to show more than images: video and all files. Further kinds of sidecars, as a setting.
 * Sorting by rating, which needs it read in the background, as the date taken is.
 * Possibly two panels side by side, as file managers have. File icons depend on the system, so they
   belong in an optional layer, as would finding the monitor's profile.
@@ -43,14 +39,14 @@ here.
   range of Auto contrast, a white balance from Pick gray, the radius found by Sharpen's Auto, the
   airlight of Haze. Per-pixel adjustments then give the same output for the same input in every
   picture.
-* Local filters (Clarity, Local tone, Haze's transmission) still depend on each picture's content,
+* Local filters (Clarity, Haze's transmission) still depend on each picture's content,
   so where two pictures overlap they differ slightly even with the same values. Paste says so when
   the copied adjustments include them.
 
 ## Adjust Colours
 
 The [Adjustments draft](adjustments-draft.md) keeps the current panel as the Colour tab and
-adds a Detail tab for sharpening and local contrast. Both share one preview and one undo step.
+adds a Detail tab for sharpening, Clarity and Haze. Both share one preview and one undo step.
 
 Each can be built alone, in about this order. What exists is in [adjust-colours.md](adjust-colours.md).
 
@@ -67,10 +63,6 @@ Each can be built alone, in about this order. What exists is in [adjust-colours.
 * **A free curve,** when something is missing that Tone does not do: an output range, or data in a small
   part of its range. One curve on R, G and B as stored, after Tone, where the stage already is; a
   monotonic spline; points that can be typed; behind it the histogram of its input.
-* **Local tone** is built in the core and hidden in the panel (adjust-colours.md): little tried, it did
-  little, as it changes only where the zones read their tone, which matters only with a zone moved
-  far. What would show is a change to the detail against the same base, see Shadows with texture and
-  colour below.
 * **Masks and a second set of adjustments,** applied to what the first set gave and mixed by the mask in
   linear light, in one pass. Geometric masks are signed distances (a line, an ellipse) with a feather,
   in numbers relative to the picture's size, so a gradient filter and a vignette need no tools of
@@ -91,10 +83,9 @@ Each can be built alone, in about this order. What exists is in [adjust-colours.
 * **The strip builder:** names under the pictures, and a contact sheet, which its layout can already wrap.
 * **The edit list:** results kept as checkpoints under a memory limit, so that undo need not replay all;
   repeating the last edit; saving a JPEG without loss when its edits are only turns, flips and crops.
-* **The view while editing:** the bar is built, see [viewing.md](viewing.md), as is where the surround
-  applies. Perhaps the bulb in the bar too while comparing files or viewing with it. Later the surround's
-  group may go to a menu that slides out, and the buttons over a comparison of files, which cover the
-  picture, to the bar.
+* **The view while editing** ([viewing.md](viewing.md)): perhaps the bulb in the bar too while comparing
+  files or viewing with it. Later the surround's group may go to a menu that slides out, and the
+  buttons over a comparison of files, which cover the picture, to the bar.
 * **Made to be reused:** the comparison is one component for before and after and for files, and the
   stage of one picture another; in the end the viewer too, once its surface takes its settings from
   outside.

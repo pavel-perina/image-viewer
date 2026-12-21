@@ -131,7 +131,13 @@ Folders, thumbnails, the file chooser and what is done with files.
 * One entry of the list is one photo, with a badge for what is beside the picture shown: `RAW`, `XMP`,
   or `RAW +2`. Its tip and the info panel name the files, and the status line counts both photos and
   files. A RAW alone is listed too, even one nothing can show, so that it is not lost sight of.
-* A JPEG XL stands in for the JPEG when there is none, so that converting does not split the pair.
+* Pictures pair by one stem, only a RAW with a JPEG, as `trip.png` and `trip.tif` may be different
+  pictures. A JPEG XL stands in for the JPEG when there is none, so that converting does not split the
+  pair. Several RAW files of one stem all join, such as a DNG made from an RW2; of `photo.jpg` and
+  `photo.jpeg` only the first does, as hiding the other would look as if it was lost.
+* Sidecars are `.xmp` and `.pp3`. One named after a file in full, `photo.RW2.xmp`, belongs to that file; one
+  named by the stem, `photo.xmp`, to the photo, or to its RAW when they are not grouped, as editors
+  write it for that. One without its picture is not shown. Names are compared without regard to case.
 * View > Group RAW and JPEG, also in Settings > Behaviour and on at first, can be turned off; then each
   is an entry of its own.
 * RAW Only and JPEG Only copy, trash or delete that part of the photos. Removing passes over photos

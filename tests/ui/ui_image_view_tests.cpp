@@ -1689,7 +1689,7 @@ TEST(ImageView, HandsThePictureOverToTheNextView) {
     EXPECT_EQ(large.imageWidth(), width + 32);
 }
 
-// The linear preview path (adjustments-draft.md, build order 1): tiles in linear light,
+// The linear preview path (adjust-colours.md, Preview): tiles in linear light,
 // unclipped, which the shaders encode once at the end. These need a GPU, like the tests above.
 
 namespace {

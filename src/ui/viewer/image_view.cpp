@@ -233,7 +233,7 @@ struct ImageView::Impl {
     bool changeOverPosted = false;  // the render thread found the tiles prepared ready
     // Linear for pictures of more than 8 bits, which have half floats anyway, and for others
     // while adjustments are being prepared; never through a profile of tables, which would clip
-    // (adjustments-draft.md, build order 1).
+    // (adjust-colours.md, Preview).
     TileFormat wantedFormat() const {
         if (!wideTiles) {
             return TileFormat::Eight;

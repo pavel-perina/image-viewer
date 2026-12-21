@@ -1,4 +1,4 @@
-// The guided filter that Clarity and Local tone share (adjustments-draft.md), and its parts.
+// The guided filter that Clarity and Local tone share (adjust-colours.md), and its parts.
 // The truth is the definition: box means computed by brute force, and the properties the filter
 // is for, keeping edges much stronger than the root of eps and smoothing texture much weaker.
 

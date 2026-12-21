@@ -13,7 +13,7 @@
 namespace iv {
 
 // The finished JPEG a camera stores in its RAW file, which is shown in place of the RAW. Nothing is
-// developed. doc/design/file-groups-draft.md says what is known of each format.
+// developed. doc/design/images.md says what is known of each format.
 struct RawPreview {
     std::vector<std::uint8_t> jpeg;
     // A TIFF structure, for a JPEG without EXIF of its own: from a smaller one in the same file, or

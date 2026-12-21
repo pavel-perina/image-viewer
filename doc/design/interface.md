@@ -161,7 +161,7 @@ the panels of the tools in [tools.md](tools.md).
 * Sliders for R, G and B and for Oklch lightness, chroma and hue, all linked, each with a
   number box beside it, and a hex field. No two-dimensional fields: instead each slider's
   track is drawn anew as the colour changes, showing what moving that slider alone would
-  give (`channelRamp`, `core/color_choice.h`). That shows most of what a field would, in far
+  give (`channelRamp`, `core/util/color_choice.h`). That shows most of what a field would, in far
   less room.
 * Oklch, as its steps look even and lightness, chroma and hue are how people adjust a colour.
   Colours sRGB cannot show are hatched on the tracks; set there, chroma is reduced until it
@@ -169,7 +169,7 @@ the panels of the tools in [tools.md](tools.md).
   a little past the most sRGB has.
 * A gray keeps the hue last set, so that its hue slider does not jump to 0. Lightness,
   chroma and hue stay as set even past sRGB, the colour then having less chroma, so a slider
-  stays where it was dragged. `ColorChoice` (`ui/color_choice_model.h`) holds this, and
+  stays where it was dragged. `ColorChoice` (`kit/color/color_choice_model.h`) holds this, and
   `ColorRamp` draws a track, hatched in a colour from `Theme`.
 * It opens by clicking the swatch of a `ColorField`. No caret beside the field, which would
   be clutter on every colour; a double click stays for selecting the text, as in any field.

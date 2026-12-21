@@ -10,7 +10,6 @@ Remove a line when it is done.
 ## To settle on real photos
 
 - [ ] What Tone reads a pixel's tone from, and its zones ([Adjust](design/adjust-colours.md))
-- [ ] Try the hidden Local slider of Adjust on photos, find it a clearer name, and show it
 - [ ] Colour by hue, for tungsten light and shadows on snow ([plans](design/plans.md#adjust-colours))
 
 ## Small
@@ -22,19 +21,19 @@ Remove a line when it is done.
 - [ ] Annotations: ask before shapes not applied are thrown away
 - [ ] Adjust: keep the chosen colour table for the next image
 - [ ] Make the file chooser's `OpenWith` only when it is first needed
-- [ ] `doc/images/adjust.webp` is not used
+- [ ] Remove Local tone from the code, [dropped](design/adjust-colours.md#local-tone-and-clarity); Clarity shares its base
 - [ ] Icons have one colour: remove the second, green for the accent, from `ThemedIcon`, `IconButton`, their
       test and `assets/icons/README.md`, along with the next change of the style
 
 ## Larger, see [plans](design/plans.md)
 
-- [ ] Previews of camera RAW files not tried yet, such as NRW and DNG of phones
+- [ ] [Previews of camera RAW files](design/images.md#previews-of-camera-raw-files) not tried yet, such as DNG of phones; offer NRW
 - [ ] [Batch Export](design/batch-export-draft.md) and batch rename
 - [ ] Copy Adjustments, Paste Adjustments to the selected pictures (plans.md, Batch processing)
 - [ ] Animation in GIF, WebP, AVIF and JPEG XL
 - [ ] Folders in the thumbnail grid
-- [ ] Adjust: a histogram that follows the edit, export as .cube, local tone, masks
-- [ ] Add a [Detail tab](design/adjustments-draft.md) for sharpening and local contrast
+- [ ] Adjust: a histogram that follows the edit, export as .cube, masks
+- [ ] Adjust: a [Detail tab](design/adjustments-draft.md) with Sharpen and Texture
 - [ ] Plugins
 
 ## Undecided

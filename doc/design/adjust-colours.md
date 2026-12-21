@@ -1,8 +1,8 @@
 # Adjust Colours
 
 Edit > Adjust Colours (A) is one edit, `ColorEdit` in `core/color/color_edit.h`. It changes each
-pixel by its own colour alone, and holds values with no reference to the picture, so a batch can
-repeat it. The panel is described in [tools.md](tools.md), what may follow in [plans.md](plans.md).
+pixel by its own colour alone, apart from Clarity and Haze, which read what is around it. It holds
+values with no reference to the picture, so a batch can repeat it. The panel is described in [tools.md](tools.md), what may follow in [plans.md](plans.md).
 
 ## Stages, in this order
 
@@ -112,12 +112,10 @@ These settings are not shown.
   mostly grain, is shrunk rather than raised; no pixel moves more than 2 stops. An edge of 5 stops
   moves by at most a quarter of a stop beside it, from the filter's averaging, where an unsharp
   mask of the same radius would leave a halo.
-* **In the panel** Local is the last slider of Exposure and tone, hidden: it was little tried, and
-  where it was its effect was small, as it changes only where the zones read their tone, which shows
-  only with a zone moved far; its name also says too little beside Local contrast. The core keeps
-  it, as the zones by the base's tone are what Local contrast by zone would use (plans.md). Clarity
-  has a section of its own, Local contrast, where the Detail tab's controls will go. The graph of Tone still draws the
-  global curve: with Local it is what a flat area gets, not texture inside a zone.
+* **Local is dropped** (December 2026): what it did was hardly to be seen, as it changes only where the
+  zones read their tone, which shows only with a zone moved far. It is not in the panel, its value stays
+  0, and its code is to be removed. Clarity has a section of its own, Local contrast, where the Detail
+  tab's controls will go.
 * **The preview** makes the base on a worker from the smallest level that still fills its grid,
   once for a picture, the first time the edit reads it, and hands the shader its coefficients as a
   float texture. The shader reads them between the grid's places as Apply does, placed by the

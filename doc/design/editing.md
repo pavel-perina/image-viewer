@@ -139,7 +139,7 @@ Adjust Colours in [a file of its own](adjust-colours.md).
   Save and Save As treat them like any other edit and every format can hold them. Keeping
   them editable after saving would need a sidecar or a metadata block, and is left open.
 * While being made, a shape is a kind, a list of points in image pixels and a style
-  (`core/shapes.h`). Moving, selecting and removing are written once for all kinds. A kind
+  (`core/edit/shapes.h`). Moving, selecting and removing are written once for all kinds. A kind
   decides where it is grabbed and what moving a grip does, since grips are not always points:
   a rectangle has four corners from two points, and a freehand stroke the corners of the box
   around it. Measurement is to reuse this, with rules such as lines kept parallel in the
@@ -149,7 +149,7 @@ Adjust Colours in [a file of its own](adjust-colours.md).
   multiplies, as ink does: white paper turns yellow and black text stays black. On dark
   pictures it barely shows; replacing the hue would suit those and may be added as a mode.
 * Shapes are drawn by Qt, which has the fonts and curves, into an 8-bit layer, and the core
-  blends the layer into the picture (`core/image_layer.h`), so a 16-bit picture stays 16-bit.
+  blends the layer into the picture (`core/edit/image_layer.h`), so a 16-bit picture stays 16-bit.
   Pixelating changes what is under it, so it is done on the picture first, not in the layer.
 * The layer's black and white are the ends of the range the picture is shown in. On a 12-bit
   picture in a 16-bit file, white drawn at 65535 would be far above everything shown.
@@ -180,7 +180,7 @@ Adjust Colours in [a file of its own](adjust-colours.md).
   even-odd fill rule left dark dots where the strokes of a letter overlap.
 * A shape is drawn as one flat area for the whole shape. Drawn in overlapping pieces, a
   colour that lets the picture through came out darker where they met.
-* The dark edge and the shadow are made from the pixels the shape covers (`core/coverage.h`),
+* The dark edge and the shadow are made from the pixels the shape covers (`core/edit/coverage.h`),
   not by growing each kind's geometry: the coverage is grown for the edge, and that is moved
   and blurred for the shadow. It is one piece of code for every kind, it fits what is really
   drawn, hinted letters included, and it allows soft shadows. Growing geometry needed a rule
@@ -222,7 +222,7 @@ Adjust Colours in [a file of its own](adjust-colours.md).
 * Up to three frames around the picture (outer, middle, inner), each a colour and a width in
   pixels, 0 leaving it out, so that they can make a bevel; then the shadow of the strip
   builder, on white or transparency. It is an edit in the viewer (`FrameEdit`, applied by
-  `framed` in `core/canvas.h`), not a tool of its own, so that it can be undone and chained
+  `framed` in `core/model/canvas.h`), not a tool of its own, so that it can be undone and chained
   with others, such as resize, frame, save.
 * The picture keeps its format, as with every edit: the frames and shadow are made in 8 bits
   by `composeCanvas` and blended on as annotations are, their colours values of the format's
@@ -254,12 +254,12 @@ or one column.
   is centred in its row or column. A space between pictures, in pixels, and a margin around
   the whole.
 * **Shadow:** optional, 5 to 10 pixels: what the picture covers, moved and blurred with a separable
-  Gaussian (`core/coverage.h`), black. It is worked out from the picture's rectangle, or its alpha
+  Gaussian (`core/edit/coverage.h`), black. It is worked out from the picture's rectangle, or its alpha
   where it has some, never by scanning for edges. One number, how far it reaches: it is moved by a
   third of it and blurred with a sigma of two ninths, so that it reaches that far (the offset and
   three sigmas). A faint edge shows above and left of the picture: moved by half and blurred by a
   sixth, which kept it all right and below, looked too hard. It is 75% black under the picture; 60%
-  looked too light once softer. `composeCanvas` (`core/canvas.h`) puts pictures and shadows on the
+  looked too light once softer. `composeCanvas` (`core/model/canvas.h`) puts pictures and shadows on the
   canvas, for the frame tool too, through the same blending as annotations (`blendLayerInto`, in
   place, as a strip of fifty pictures would otherwise copy the canvas fifty times).
 * **Background:** white or transparent, nothing else, as that is what pages and manuals
@@ -275,7 +275,7 @@ or one column.
   pictures of 40 megapixels take a while. The result must be small enough to be saved whole.
 * **Saving:** the result goes to Save As at once, named by the time, such as
   `2026-11-16_234516.webp`; it is not opened in the viewer first. `StripBuilder`
-  (`ui/strip_builder.h`) hands Save As the strip as an image source that is made only when
+  (`ui/files/strip_builder.h`) hands Save As the strip as an image source that is made only when
   read, as an edited image is, so it is built in the save job, with its progress and Cancel.
 * **In core, for a contact sheet later:** the layout and the filters are in core, without Qt,
   so that a contact sheet (a grid of previews, such as one picture through several filters)

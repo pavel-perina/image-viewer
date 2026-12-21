@@ -42,7 +42,7 @@ QImage tileImage(const ImageBuffer& tile, DisplayRange range, const ColorTransfo
 //
 // Tiles of a second format can be prepared while those of the first are shown, so that the view
 // changes over in one frame once the new ones cover what is visible, rather than drawing the old
-// tiles as if they were new (adjustments-draft.md, build order 1).
+// tiles as if they were new (adjust-colours.md, Preview).
 //
 // Used from the GUI thread, and from the render thread while the GUI thread is blocked, as
 // updatePaintNode is.

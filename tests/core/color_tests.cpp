@@ -472,7 +472,7 @@ TEST(ColorThumbnails, FloatColoursWithAProfileAreNotStretched) {
     EXPECT_LT(shownAt(*stretched, 24, 24)[0], 60);
 }
 
-// The preview in linear light (adjustments-draft.md, build order 1): the worker hands the
+// The preview in linear light (adjust-colours.md, Preview): the worker hands the
 // shader linear display RGB without clipping, so that adjustments see what lies past white and
 // outside the display's gamut. The published formulas are the truth, as above.
 

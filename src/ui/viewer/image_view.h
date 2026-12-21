@@ -47,7 +47,7 @@ class ImageView : public QQuickItem {
     // Drawn from half floats, with more than 8 bits that the output should dither.
     Q_PROPERTY(bool highPrecision READ highPrecision NOTIFY pageChanged)
     // Asks for tiles in linear light, unclipped, for the colour preview and sharp resampling to
-    // encode once at the end (adjustments-draft.md, build order 1). On unless turned off, by this
+    // encode once at the end (adjust-colours.md, Preview). On unless turned off, by this
     // or by IV_LINEAR_PREVIEW=0 for comparing by eye.
     Q_PROPERTY(bool linearPreview READ linearPreview WRITE setLinearPreview NOTIFY linearPreviewChanged)
     // Whether the tiles shown are linear: as asked, where shaders draw them, where the picture's

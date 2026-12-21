@@ -7,7 +7,7 @@
 
 // The rules for which files of a folder are one photo. File operations will move and trash what
 // these say belongs together, so a wrong match loses someone's file and a missed one leaves a
-// sidecar behind. The truth is the table in doc/design/file-groups-draft.md.
+// sidecar behind. The truth is what doc/design/browsing.md promises, under File operations.
 
 namespace iv {
 namespace {

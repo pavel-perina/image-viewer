@@ -19,7 +19,6 @@ The short list is in the [README](../README.md#keys).
 | In the folder tree: Up, Down | Open the folder above or below |
 | In the folder tree: Right, Left | Unfold a folder, then go into it; fold it, then go to its parent |
 | In the folder tree: F2, Del, Enter | Rename the folder, move it to the trash after asking, go to its thumbnails |
-| M | Turn sharp resampling on or off (Magic Kernel Sharp 2013) |
 | Ctrl+click | Add or remove a thumbnail from the selection |
 | Shift+click, Shift+arrows, Shift+PgDown, Shift+PgUp | Select a range; with Ctrl+click, add a range |
 | Ctrl+A | Select all images in the folder |
@@ -47,10 +46,20 @@ The short list is in the [README](../README.md#keys).
 | Tools > Settings > Viewing | Colour management, display profile, transparency and output depth |
 | Tools > Settings > Thumbnails | Thumbnail size, disk-cache limit and confirmed cache clearing |
 | Tools > Settings > Behaviour | What Esc does in the large view |
+| Ctrl+O | Open a file |
+| Ctrl+S, Ctrl+Shift+S | Save, Save As |
+| Ctrl+Z, Ctrl+Shift+Z (Ctrl+Y on Windows) | Undo, redo |
+| X, S, D, A | Crop, Straighten, Annotate, Adjust Colours; once the open tool is applied or cancelled |
+| Ctrl+R | Resize |
+| Enter, Esc in a tool | Apply it; take one step back, in the end cancel it |
+| B | Before and after the edits |
+| Hold O | Show the picture before the edits until released |
+| P | Probe colours; Ctrl+C then copies the colour |
+| Ctrl+H | Show or hide hidden folders |
 | Ctrl+Q | Quit |
 | Enter, Esc, Ctrl+C in a message | Press the highlighted button, cancel, copy the message |
 | Mouse wheel | Previous or next image in the large view; zoom in the preview |
-| Ctrl+mouse wheel, + and - | Zoom |
+| Ctrl+mouse wheel, + (or =) and - | Zoom |
 | Hold the left button on an image that fits | Show that place at 100% until released |
 | Drag | Pan |
 | Double-click | Toggle fit and 100% |

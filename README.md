@@ -152,7 +152,7 @@ data (EXIF, XMP) and the colour profile; the GPS position can be left out.
 | BMP | ✓ | | |
 | TGA | ✓ | | |
 | Netpbm (PBM, PGM, PPM, PAM, PFM) | ✓ | | |
-| Camera raw: RW2, RWL, ARW, SR2, RAF, NEF, ORF, PEF, CR2, CR3, CRW, DNG, 3FR | ✓ | | The JPEG the camera stored in it, not the raw data |
+| Camera raw: RW2, RWL, ARW, SR2, RAF, NEF, ORF, PEF, SRW, CR2, CR3, CRW, DNG, 3FR | ✓ | | The JPEG the camera stored in it, not the raw data |
 
 WebP, AVIF and JPEG XL are optional when building; each library found adds its format.
 

@@ -1,7 +1,7 @@
 // Making one tile's texture from its decoded pixels, as the viewer's workers do for every tile
 // that comes into view: 256 x 256, the tile size of the levels. Three paths: 8 bits in display
 // encoding (software renderer), the wide path in 16 bits, and the linear path in floats
-// (adjustments-draft.md, build order 1). Without colour conversion, and from Adobe RGB to sRGB.
+// (adjust-colours.md, Preview). Without colour conversion, and from Adobe RGB to sRGB.
 
 #include <cstdint>
 #include <cstring>

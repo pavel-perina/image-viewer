@@ -76,6 +76,44 @@ Formats, levels and tiles, colour management, resampling and transparency.
   says nothing of colour. Netpbm above 8 bits gives 16-bit pictures.
 * The open dialog's types come from core's list of extensions, not a list in QML.
 
+## Previews of camera RAW files
+
+Cameras store a finished JPEG in the RAW. That is shown, with nothing developed and no library for it:
+`core/formats/raw_preview` finds the JPEG and hands it to the JPEG source.
+
+| Format | Structure | Tried on |
+| --- | --- | --- |
+| RW2 (Panasonic) | TIFF with its own magic number, JPEG in a tag; newer cameras have a second one of full size | G5, G80, G9 II, GF1 |
+| ARW (Sony) | TIFF; newer cameras have a JPEG of full size | A6000, A7 V, RX10 V |
+| RWL (Leica compacts) | an RW2 under another name | D-LUX (Typ 109) |
+| RAF (Fujifilm) | own header pointing at the JPEG | X100V |
+| NEF (Nikon), CR2 (Canon), PEF (Pentax), SR2 (Sony R1), SRW (Samsung), 3FR (Hasselblad), DNG | TIFF | D70, Z9, Z5 II, 5D, SL2, K-x, K-5 II, NX300, X2D II, GR IV, Leica |
+| ORF (Olympus) | TIFF with its own magic number, the larger JPEG behind the maker note | OM-1, OM-5, PEN-F |
+| CR3 (Canon) | boxes as in MP4: the full JPEG is a track, the tags three TIFF structures | R1, R8 II |
+| CRW (older Canon) | heaps within heaps, without EXIF; only camera and date are taken | G6 |
+
+* A format is recognised by its content, but its extension is offered as readable only once there were files
+  to check it with. NRW opens this way and is not offered yet.
+* **The preview is sharp but smaller,** often 2 to 5 Mpx. The details give both sizes: "Preview
+  1920 × 1440 of 4592 × 3448". The largest JPEG in the file is taken.
+* **Orientation:** the preview may carry its own EXIF orientation, or only the RAW may. The
+  preview's is used if it has one, otherwise the RAW's, never both.
+* **What was found:** Panasonic's smaller JPEG, 1920 pixels wide, has full EXIF, lens included. The G9 II
+  adds one of full size without any, so it is described by the EXIF of the smaller. Sony's, 1616 × 1080,
+  has none and takes the RAW's own tags. Fujifilm's, 4416 × 2944, has its
+  own EXIF. None has black bars, so nothing is cropped.
+* Directories may be anywhere: a Ricoh DNG has them after the picture data, 31 MB into the file. Only they
+  and the values they point to are read, and put together into a block of EXIF.
+* Some have no JPEG at all, as the RAW of a Leica Digilux 2, V-LUX 1 and D-LUX 3, and the DNG of a
+  Blackmagic cinema camera. Only the JPEG beside them can be shown.
+* The size of the photo is the one inside the sensor's borders, or DNG's crop, where the file tells it.
+* The largest JPEG is told by its frame, not its length, and only a frame that can be shown counts: a DNG
+  keeps the RAW data itself as a lossless JPEG.
+* EXIF comes from the RAW, so Date Taken and the details work as for a JPEG.
+* Reading is bounded: offsets and lengths are checked against the file, and only the preview is
+  read, not the 20 to 60 MB around it.
+* Editing starts from the preview. No RAW is ever written.
+
 ## Overviews
 
 * A flat image larger than 1024 pixels gets generated levels, down to 1024 on the long edge,
@@ -147,7 +185,7 @@ Formats, levels and tiles, colour management, resampling and transparency.
   one, as the kernel reaches past their edges, so the view draws them into a texture at the
   level's own resolution, aligned to its pixels, and the kernel reads from that.
 * `ImageSurface` holds the view, its handles and the filter, so that the large view, the preview
-  and a future before and after view stay the same.
+  and both sides of a comparison stay the same.
 * The kernel stays on while the image moves. Switching to bilinear for movement and back when it
   stopped was tried, and showed as heavy flicker.
 * At exactly a level's scale, the image itself and a level stored in the file are shown as they

@@ -1,4 +1,4 @@
-// Clarity and Local tone in Apply (adjust-colours.md, adjustments-draft.md): the parts of the edit
+// Clarity and Local tone in Apply (adjust-colours.md): the parts of the edit
 // that read a pixel's surroundings. Inputs are made-up gray float pictures, stored encoded as the
 // edit reads them, with tones set in stops below white; the truth is what each control promises,
 // measured in stops: texture kept or raised, flat areas and the global curve left as they were.
