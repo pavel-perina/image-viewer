@@ -67,10 +67,10 @@ Each can be built alone, in about this order. What exists is in [adjust-colours.
 * **A free curve,** when something is missing that Tone does not do: an output range, or data in a small
   part of its range. One curve on R, G and B as stored, after Tone, where the stage already is; a
   monotonic spline; points that can be typed; behind it the histogram of its input.
-* **Local tone:** Highlights and Shadows that keep the texture inside their zone, by reading the gain from
-  the pixel's surroundings. An edge-keeping guided filter on log luminance (He, Sun and Tang, 2010) at
-  a working size set by the radius, the same in the preview and in Apply; radius 0 gives the global
-  curve. Adjust would then no longer change each pixel alone, which is to be decided first.
+* **Local tone** is built in the core and hidden in the panel (adjust-colours.md): little tried, it did
+  little, as it changes only where the zones read their tone, which matters only with a zone moved
+  far. What would show is a change to the detail against the same base, see Shadows with texture and
+  colour below.
 * **Masks and a second set of adjustments,** applied to what the first set gave and mixed by the mask in
   linear light, in one pass. Geometric masks are signed distances (a line, an ellipse) with a feather,
   in numbers relative to the picture's size, so a gradient filter and a vignette need no tools of
@@ -152,7 +152,11 @@ For extensibility, and so that filters and formats can be prototyped without reb
 For the Detail tab, if it turns out to be missing on photos:
 
 * **Local contrast by zone:** detail raised in the shadows, midtones or lights alone, so that shadows
-  get texture back while a sky stays smooth. Clarity's base, weighted by the zones of Tone.
+  get texture back while a sky stays smooth. Clarity as it is, its gain weighted by the base's tone in
+  the zones of Tone: a small change in the core and a slider or two.
+* **Soft contrast below zero:** the contrast of the base lowered while the detail against it is
+  kept, so that light and shade come closer and the texture stays: a flat, HDR-like look, mostly for
+  black and white. The same base, Contrast read from it with the other sign.
 * **Saturation by tone:** dark colours look less saturated than they are, so lifted shadows can look
   dull though their RGB ratios are kept. A gain on chroma weighted by the tone, apart from Vibrance
   and Saturation, which act on all tones alike.
