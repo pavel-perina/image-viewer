@@ -2360,7 +2360,8 @@ TEST(Compare, FilesHaveTheThreeModes) {
     EXPECT_TRUE(shown("compareSecondLabel")) << "named";
     EXPECT_FALSE(shown("compareFirstLabel"));
     EXPECT_FALSE(shown("compareHandle"));
-    EXPECT_TRUE(hold->isEnabled());
+    ASSERT_TRUE(waitUntil([&] { return hold->isEnabled(); }));
+    waitUntil([] { return false; }, 200);  // the buttons laid out anew, the eye in its place
 
     // Held, the favourite instead, named.
     // The window binds holdingOriginal to the button, among the key and others.
