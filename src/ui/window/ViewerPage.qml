@@ -14,7 +14,10 @@ Rectangle {
     required property bool fullScreen
     // Runs what would leave an edited image once its changes are saved or given up.
     property var guard: (proceed) => proceed()
-    readonly property alias view: surface.view
+    readonly property ImageView view: surface.view
+    // The picture shown and the one it is compared with, in the comparison.
+    readonly property ImageSurface surface: comparison.main
+    readonly property ImageSurface otherSurface: comparison.other
     // A view may override these for an embedded view or a test; defaults follow preferences.
     property bool panelPinned: Preferences.panelPinned
     property bool panelAnimated: Preferences.panelAnimated
@@ -45,7 +48,7 @@ Rectangle {
     readonly property alias compareSet: compareSet
     // The two pictures each in half the room rather than over each other; remembered.
     property alias sideBySide: compareSettings.sideBySide
-    readonly property bool showingSideBySide: comparing !== "" && sideBySide
+    readonly property bool showingSideBySide: comparison.showingSideBySide
 
     Settings {
         id: compareSettings
@@ -67,8 +70,8 @@ Rectangle {
             return false
         stopProbe()
         otherSurface.view.showPictureOf(view, !adjusting)
-        compareSplitter.firstLabel = "Before"
-        compareSplitter.secondLabel = "After"
+        comparison.firstLabel = "Before"
+        comparison.secondLabel = "After"
         comparing = "edit"
         return true
     }
@@ -96,8 +99,8 @@ Rectangle {
     // The favourite left of the line, the candidate as the image shown, right of it.
     function showCompared() {
         otherSurface.source = compareSet.favourite
-        compareSplitter.firstLabel = "Favourite: " + fileName(compareSet.favourite)
-        compareSplitter.secondLabel = fileName(compareSet.candidate)
+        comparison.firstLabel = "Favourite: " + fileName(compareSet.favourite)
+        comparison.secondLabel = fileName(compareSet.candidate)
                 + (compareSet.candidateCount > 1 ? "  \u00b7  " + compareSet.candidateNumber + " of " + compareSet.candidateCount : "")
         if (page.context.currentPath !== compareSet.candidate)
             page.context.showKeepingSelection(compareSet.candidate)
@@ -346,57 +349,33 @@ Rectangle {
         onTapped: page.fileMenuRequested()
     }
 
-    // The other picture of a comparison, under the image and shown left of the line.
-    ImageSurface {
-        id: otherSurface
-        objectName: "otherSurface"
-        anchors.left: parent.left
-        anchors.top: surface.top
-        anchors.bottom: surface.bottom
-        // Under the image, the same size, or the left half beside it.
-        width: page.showingSideBySide ? surface.anchors.leftMargin - 2 : surface.width
-        anchors.leftMargin: page.showingSideBySide ? 0 : surface.anchors.leftMargin
-        visible: page.comparing !== ""
-        scrollBarsVisible: page.showingSideBySide
-        wheelNavigates: page.comparing === "files"
-        sharp: page.sharpResampling
-    }
-
-    ImageSurface {
-        id: surface
-        preparingAdjustments: page.adjusting
+    ComparisonView {
+        id: comparison
         anchors.left: parent.left
         anchors.top: parent.top
         anchors.bottom: parent.bottom
-        // Side by side it takes the right half, and the other picture the left.
-        // Half of the room each, less the parting of 2 pixels.
-        anchors.leftMargin: page.showingSideBySide ? Math.round(((page.fullScreen ? page.width : page.sidePanel.x) + 2) / 2) : 0
         // The panel takes room from the image, except at full screen where it comes and goes
         // with the mouse, and refitting the image each time would be restless.
         anchors.right: page.fullScreen ? parent.right : page.sidePanel.left
+        comparing: page.comparing !== ""
+        sideBySide: page.sideBySide
+        showsCamera: page.comparing === "files"
+        firstOnly: page.holdingOriginal
+        sharp: page.sharpResampling
         source: page.active ? page.context.currentPath : ""
         histogramEnabled: (page.panelShown && !page.toolActive) || page.adjusting
-        sharp: page.sharpResampling
+        preparingAdjustments: page.adjusting
         wheelNavigates: (!page.toolActive && page.comparing === "") || page.comparing === "files"
+        otherWheelNavigates: page.comparing === "files"
     }
 
-    CompareSplitter {
-        id: compareSplitter
-        objectName: "compareSplitter"
-        anchors.left: otherSurface.left
-        anchors.right: surface.right
-        anchors.top: surface.top
-        anchors.bottom: surface.bottom
-        first: otherSurface
-        second: surface
-        sideBySide: page.showingSideBySide
-        showsCamera: page.comparing === "files"
-        active: page.comparing !== "" && otherSurface.view.status === ImageView.Ready
-                && surface.view.status === ImageView.Ready
-                && otherSurface.view.imageWidth === surface.view.imageWidth
-                && otherSurface.view.imageHeight === surface.view.imageHeight
-        linked: page.comparing !== ""
-        firstOnly: page.holdingOriginal
+    // Where the picture shown is, for what lies over it: the tools and the buttons of a comparison.
+    Item {
+        id: surfaceArea
+        x: comparison.x + page.surface.x
+        y: comparison.y + page.surface.y
+        width: page.surface.width
+        height: page.surface.height
     }
 
     Connections {
@@ -415,10 +394,10 @@ Rectangle {
     // other candidates and the choice between the two. Not while only held to see the original.
     Rectangle {
         objectName: "compareButtons"
-        anchors.right: surface.right
-        anchors.top: surface.top
+        anchors.right: surfaceArea.right
+        anchors.top: surfaceArea.top
         anchors.rightMargin: 8
-        anchors.topMargin: compareSplitter.labelsBottom + 4
+        anchors.topMargin: comparison.splitter.labelsBottom + 4
         visible: page.comparing === "files" || (page.comparing === "edit" && !page.holdingOriginal)
         width: compareRow.implicitWidth + 8
         height: compareRow.implicitHeight + 8
@@ -477,16 +456,16 @@ Rectangle {
     Notice {
         id: compareNotice
         objectName: "compareNotice"
-        anchors.horizontalCenter: surface.horizontalCenter
-        anchors.top: surface.top
-        anchors.topMargin: compareSplitter.labelsBottom + 12
+        anchors.horizontalCenter: surfaceArea.horizontalCenter
+        anchors.top: surfaceArea.top
+        anchors.topMargin: comparison.splitter.labelsBottom + 12
         maxTextWidth: Math.min(560, surface.width - 160)
     }
 
     ProbeOverlay {
         id: probeArea
         objectName: "probeArea"
-        anchors.fill: surface
+        anchors.fill: surfaceArea
         view: surface.view
         style: overlayStyle
         visible: page.probing
@@ -499,7 +478,7 @@ Rectangle {
     GrayPickOverlay {
         id: grayPick
         objectName: "grayPick"
-        anchors.fill: surface
+        anchors.fill: surfaceArea
         view: surface.view
         style: overlayStyle
         visible: page.adjusting && adjustPanel.picking
@@ -520,7 +499,7 @@ Rectangle {
     CropOverlay {
         id: cropOverlay
         objectName: "cropOverlay"
-        anchors.fill: surface
+        anchors.fill: surfaceArea
         view: surface.view
         style: overlayStyle
         visible: page.cropping
@@ -530,7 +509,7 @@ Rectangle {
     StraightenOverlay {
         id: straightenOverlay
         objectName: "straightenOverlay"
-        anchors.fill: surface
+        anchors.fill: surfaceArea
         view: surface.view
         style: overlayStyle
         verticalColor: Theme.guideVertical
@@ -542,7 +521,7 @@ Rectangle {
     AnnotateOverlay {
         id: annotateOverlay
         objectName: "annotateOverlay"
-        anchors.fill: surface
+        anchors.fill: surfaceArea
         view: surface.view
         style: overlayStyle
         visible: page.annotating
@@ -707,12 +686,12 @@ Rectangle {
     }
 
     BusyIndicator {
-        anchors.centerIn: surface
+        anchors.centerIn: surfaceArea
         running: page.loadingIsSlow && surface.view.status === ImageView.Loading
     }
 
     Label {
-        anchors.centerIn: surface
+        anchors.centerIn: surfaceArea
         color: Theme.onImage
         visible: surface.view.status === ImageView.Error
         text: "Cannot open " + page.context.currentName + ": " + surface.view.errorString

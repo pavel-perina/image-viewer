@@ -104,6 +104,7 @@ qt_add_qml_module(iv_ui
         window/BrowserPage.qml
         viewer/ColorPreviewEffect.qml
         viewer/CompareSplitter.qml
+        viewer/ComparisonView.qml
         tools/crop/CropPanel.qml
         window/FileActions.qml
         browse/FolderMenu.qml

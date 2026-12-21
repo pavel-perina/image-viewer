@@ -116,6 +116,8 @@ change nothing useful. The first press of a double click does this too, for that
   (`ImageSurface.clipLeft`) but keeps its full size, so its geometry, resampling and colour
   preview are unchanged, and the mouse left of the line reaches the picture under it.
   `CompareSplitter` does the linking, clipping, handle and labels for any two surfaces.
+  `ComparisonView` holds both surfaces and the splitter, for before and after and for files alike;
+  the page says what the second one shows and when.
 * Before is the file's page without edits, read from the same decoded source as the view
   (`ImageView.showPictureOf`), so nothing is read again. While adjusting colours it is the
   picture without the preview instead, which is always the same size and is what the sliders
