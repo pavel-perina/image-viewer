@@ -47,40 +47,17 @@ Item {
             width: surface.width
             height: surface.height
 
-            // Under the picture, so that only what lies outside it shows.
-            Item {
-                id: frame
-                readonly property rect picture: imageView.imageRect
-                visible: imageView.status === ImageView.Ready
-
-                // One layer a pixel wider than the next, each as dark as makes the layers over a
-                // pixel at that distance darken it by Theme's profile.
-                Repeater {
-                    model: surface.shadow ? Theme.pictureShadowDarkness.length : 0
-                    Rectangle {
-                        required property int index
-                        readonly property int spread: index + 1
-                        readonly property var darkness: Theme.pictureShadowDarkness
-                        readonly property real outer: index + 1 < darkness.length ? darkness[index + 1] : 0
-                        x: frame.picture.x - spread
-                        y: frame.picture.y - spread
-                        width: frame.picture.width + 2 * spread
-                        height: frame.picture.height + 2 * spread
-                        radius: spread
-                        color: Qt.alpha(Theme.pictureShadow, 1 - (1 - darkness[index]) / (1 - outer))
-                    }
-                }
-                Rectangle {
-                    visible: surface.frameWidth > 0
-                    x: frame.picture.x - surface.frameWidth
-                    y: frame.picture.y - surface.frameWidth
-                    width: frame.picture.width + 2 * surface.frameWidth
-                    height: frame.picture.height + 2 * surface.frameWidth
-                    color: "transparent"
-                    border.width: surface.frameWidth
-                    border.color: surface.frameColor
-                    antialiasing: false
-                }
+            // The line and the shadow around the picture, under it, from one texture. While a
+            // picture is shown, the last one too while the next loads, so that it does not blink
+            // as one steps through pictures.
+            PictureEdge {
+                objectName: "pictureFrame"
+                visible: picture.width > 0
+                picture: imageView.imageRect
+                lineWidth: surface.frameWidth
+                lineColor: surface.frameColor
+                darkness: surface.shadow ? Theme.pictureShadowDarkness : []
+                shadowColor: Theme.pictureShadow
             }
 
             // The picture, which a colour preview draws through its shader.

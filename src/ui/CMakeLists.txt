@@ -78,6 +78,8 @@ qt_add_library(iv_ui STATIC
     files/strip_builder.h
     viewer/image_view.cpp
     viewer/image_view.h
+    viewer/picture_edge.cpp
+    viewer/picture_edge.h
     viewer/tile_store.cpp
     viewer/tile_store.h
     browse/subfolder_list.cpp
