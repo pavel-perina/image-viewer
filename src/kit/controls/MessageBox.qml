@@ -35,8 +35,12 @@ AppDialog {
         return false
     }
 
+    // The default button is filled with the accent, as in the other dialogs, so that what Enter
+    // does is seen; focus given on opening is not from the keyboard and draws no ring.
     onOpened: {
         const button = defaultButton()
+        for (let i = 0; footer && i < footer.count; ++i)
+            footer.itemAt(i).highlighted = footer.itemAt(i) === button
         if (button)
             button.forceActiveFocus()
     }

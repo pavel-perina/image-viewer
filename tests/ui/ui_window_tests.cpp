@@ -504,6 +504,16 @@ TEST(MessageBox, KeysWorkAsInAStandardMessageBox) {
 
     box->setProperty("focusedButton", QQuickDialogNoButton());
     show();
+    // What Enter will press is seen: that button alone is filled with the accent.
+    auto* footer = box->property("footer").value<QObject*>();
+    int highlighted = 0;
+    for (auto* button : footer->findChildren<QQuickItem*>()) {
+        if (button->inherits("QQuickAbstractButton") && button->property("highlighted").toBool()) {
+            ++highlighted;
+            EXPECT_EQ(button->property("text").toString(), QStringLiteral("No"));
+        }
+    }
+    EXPECT_EQ(highlighted, 1);
     QTest::keyClick(window, Qt::Key_Return);
     EXPECT_EQ(root->property("rejects").toInt(), 1) << "a dangerous question can start at No";
     EXPECT_TRUE(waitUntil([&] { return !box->property("visible").toBool(); }));
