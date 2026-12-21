@@ -91,6 +91,19 @@ Rectangle {
         return true
     }
 
+    // How the picture being edited is compared with itself before: "one", "over" or "side".
+    readonly property string compareMode: comparing === "" || comparingForHold ? "one" : sideBySide ? "side" : "over"
+    function showCompareMode(mode) {
+        if (mode === "one") {
+            if (comparing === "edit")
+                stopCompare()
+            return
+        }
+        sideBySide = mode === "side"
+        if (comparing === "")
+            startBeforeAfter()
+    }
+
     function toggleBeforeAfter() {
         if (comparing === "edit")
             stopCompare()
@@ -422,7 +435,8 @@ Rectangle {
         anchors.top: surfaceArea.top
         anchors.rightMargin: 8
         anchors.topMargin: comparison.splitter.labelsBottom + 4
-        visible: page.comparing === "files" || (page.comparing === "edit" && !page.holdingOriginal)
+        // Before and after while a tool is open has these in the window's bar.
+        visible: page.comparing === "files" || (page.comparing === "edit" && !page.holdingOriginal && !page.toolActive)
         width: compareRow.implicitWidth + 8
         height: compareRow.implicitHeight + 8
         color: Theme.badge

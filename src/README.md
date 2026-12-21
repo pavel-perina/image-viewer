@@ -101,7 +101,8 @@ reuse" in `doc/design/decisions.md`.
   (the pictures being compared: the favourite and the candidates),
   `histogram_view`, `histogram_handle`, `qimage_bridge`; QML `ImageSurface`, `ResampledView`,
   `ImageScrollBars`, `CompareSplitter`, `ComparisonView` (the picture and the one it is compared with, over each
-  other or side by side), `ColorPreviewEffect`, `InfoPanel`, `PreviewPanel`.
+  other or side by side), `CompareModeButtons` and `SurroundButtons` (the two groups of the bar while
+  editing: how to compare, and what the picture is shown on), `ColorPreviewEffect`, `InfoPanel`, `PreviewPanel`.
 * **`tools`:** tools drawn on the image. `image_overlay` (the base), `overlay_style` (their
   colours, from `Theme`), `ToolPanel` (the base of every tool's panel: heading, rows, Cancel
   and Apply), `ToolSection` (a folding section of a tool's panel, over `PaneHeader`). One

@@ -94,6 +94,14 @@ change nothing useful. The first press of a double click does this too, for that
   to compare with, and a soft shadow, both drawn from where the view says the picture is
   (`ImageView.imageRect`). The panel will offer what turns out to be liked.
 
+* **The bar while editing:** while a tool is open, the window's bar holds what helps to judge the
+  result instead of the tools, which cannot be started then anyway: how before and after are compared
+  (one picture, over each other, side by side, and Original while held, with one picture), and what
+  the picture is shown on (the surround from a menu, the line and the shadow, offered with a margin).
+  Zoom and full screen stay. They are two groups apart, `CompareModeButtons` and `SurroundButtons`,
+  each knowing only what it acts on, so that either can go elsewhere, such as a menu that slides out.
+  The buttons over the picture for before and after are not shown then, as the bar has them.
+
 ## Comparing
 
 * Two pictures of the same size are shown one each side of a vertical line that can be

@@ -111,6 +111,9 @@ set(iv_icons
     "tabler/x.svg=leave-out"
     "tabler/layout-columns.svg=side-by-side"
     "tabler/link.svg=line-up"
+    "tabler/bulb.svg=surround"
+    "tabler/border-outer.svg=picture-line"
+    "tabler/shadow.svg=picture-shadow"
 )
 set(iv_icon_files)
 foreach(entry IN LISTS iv_icons)

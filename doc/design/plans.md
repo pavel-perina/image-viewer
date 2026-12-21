@@ -91,13 +91,9 @@ Each can be built alone, in about this order. What exists is in [adjust-colours.
 * **The strip builder:** names under the pictures, and a contact sheet, which its layout can already wrap.
 * **The edit list:** results kept as checkpoints under a memory limit, so that undo need not replay all;
   repeating the last edit; saving a JPEG without loss when its edits are only turns, flips and crops.
-* **The view while editing:** while a tool is open, the tool bar holds only what helps to judge the
-  result, as the other tools cannot be started then anyway, in two groups of their own, each with
-  its actions: how to compare (one picture, the line between before and after, side by side,
-  Original while held, with one picture only) and how the picture is shown (the surround, the
-  frame). Fit and 1:1 stay. The menus stay as they are. The bar stays where the tool bar is, so it
-  covers nothing and the window keeps its layout. Later the second group may go to a menu that slides
-  out, and the buttons over a comparison of files, which now cover the picture, to the bar.
+* **The view while editing:** the bar is built, see [viewing.md](viewing.md). Later the surround's
+  group may go to a menu that slides out, and the buttons over a comparison of files, which cover the
+  picture, to the bar.
 * **Made to be reused:** the comparison is one component for before and after and for files, and the
   stage of one picture another; in the end the viewer too, once its surface takes its settings from
   outside.
