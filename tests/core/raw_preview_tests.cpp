@@ -191,6 +191,39 @@ TEST_F(RawPreviews, OfAnArwAreDescribedByTheRaw) {
     EXPECT_TRUE(isRed(**source));
 }
 
+// An SRW, laid out as a file of an NX300: an ordinary TIFF, so the name tells, with two sub-directories,
+// the JPEG of full size in the first and the sensor data in the second, and a thumbnail in a
+// sub-directory of the second directory. Truth: the large JPEG, turned by the RAW's tag, of the size
+// the EXIF says.
+TEST_F(RawPreviews, OfAnSrwAreTheJpegInItsFirstSubDirectory) {
+    RawFile file(42);
+    const Bytes jpeg = jpegOf(171, 114, kRed);
+    const Bytes thumbnail = jpegOf(32, 24, kBlue);
+    const std::uint32_t jpegAt = file.append(jpeg);
+    const std::uint32_t thumbnailAt = file.append(thumbnail);
+    const std::uint32_t exif = file.appendDirectory({{0xA002, kLong, 1, 5472}, {0xA003, kLong, 1, 3648}});
+    const std::uint32_t full = file.appendDirectory(
+        {{0x201, kLong, 1, jpegAt}, {0x202, kLong, 1, static_cast<std::uint32_t>(jpeg.size())}});
+    const std::uint32_t sensor = file.appendDirectory({{0x100, kShort, 1, 5546}, {0x101, kShort, 1, 3714}, {0x103, kShort, 1, 32770}});
+    Bytes places;
+    put(places, 0, 4, full);
+    put(places, 4, 4, sensor);
+    const std::uint32_t subDirectories = file.append(places);
+    const std::uint32_t small = file.appendDirectory(
+        {{0x201, kLong, 1, thumbnailAt}, {0x202, kLong, 1, static_cast<std::uint32_t>(thumbnail.size())}});
+    const std::uint32_t second = file.appendDirectory({{0x14A, kLong, 1, small}});
+    file.directory(16, {{0x112, kShort, 1, 6}, {0x14A, kLong, 2, subDirectories}, {0x8769, kLong, 1, exif}}, second);
+    const auto source = open("SAM_0001.SRW", file.bytes);
+    ASSERT_TRUE(source) << source.error();
+    const SubimageInfo& info = (*source)->subimages().front();
+    EXPECT_EQ(info.levels.front().size, (Size{171, 114}));
+    EXPECT_EQ(info.orientation, Orientation::Rotate90CW);
+    EXPECT_EQ(info.stored.previewOf, (Size{5472, 3648}));
+    EXPECT_TRUE(isRed(**source));
+    const auto extensions = supportedExtensions();
+    EXPECT_NE(std::ranges::find(extensions, "srw"), extensions.end()) << "offered in folders and dialogs";
+}
+
 // Fujifilm's own format, big-endian: a list of parts at byte 84, the JPEG with its EXIF, and tags
 // with the photo's height and width, as in a file of an X100V.
 Bytes raf(const Bytes& jpeg, std::uint32_t height = 4160, std::uint32_t width = 6240) {
