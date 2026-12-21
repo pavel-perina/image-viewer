@@ -221,6 +221,7 @@ ApplicationWindow {
     }
 
     ActionGroup { id: sortGroup }
+    ActionGroup { id: surroundGroup }
 
     // Opening a file goes straight to the large view; opening a directory shows the browser.
     Component.onCompleted: {
@@ -713,6 +714,17 @@ ApplicationWindow {
                 AppMenuItem { action: compareAction }
                 MenuSeparator {}
                 AppMenuItem { action: sideBySideAction }
+            }
+            // While a tool is open or pictures are compared; viewing alone keeps the whole room.
+            AppMenu {
+                title: "Su&rround While Editing"
+                Action { text: "&Whole Room"; checkable: true; ActionGroup.group: surroundGroup; checked: viewerPage.surround === "room"; onTriggered: viewerPage.surround = "room" }
+                Action { text: "&Black"; checkable: true; ActionGroup.group: surroundGroup; checked: viewerPage.surround === "black"; onTriggered: viewerPage.surround = "black" }
+                Action { text: "&Middle Gray"; checkable: true; ActionGroup.group: surroundGroup; checked: viewerPage.surround === "gray"; onTriggered: viewerPage.surround = "gray" }
+                Action { text: "W&hite"; checkable: true; ActionGroup.group: surroundGroup; checked: viewerPage.surround === "white"; onTriggered: viewerPage.surround = "white" }
+                MenuSeparator {}
+                Action { text: "&Line Around the Picture"; checkable: true; checked: viewerPage.frameWidth > 0; onTriggered: viewerPage.frameWidth = checked ? 1 : 0 }
+                Action { text: "&Shadow"; checkable: true; checked: viewerPage.frameShadow; onTriggered: viewerPage.frameShadow = checked }
             }
             MenuSeparator {}
             AppMenuItem { action: previousAction }

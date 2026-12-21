@@ -7,11 +7,8 @@ here.
 ## Appearance
 
 * A dark and a less dark look, and perhaps the system's accent colour.
-* **The surround of the picture:** either the whole room for the picture on the dark gray of now, or a
-  margin of about a centimetre around it, from the screen's real size, in black, middle gray or
-  white, so that enough of the surround lies around the picture to judge it against. Middle gray is
-  the one for editing. Against black a picture looks lighter and more contrasty than it is (ISO 3664
-  and ISO 12646 answer with a neutral gray), so exposure set there comes out too dark and flat. The panels stay dark, not lighter than the surround.
+* **The surround of the picture:** built, see [viewing.md](viewing.md); open still is transparency with
+  a margin, below.
 
 ## Formats
 
@@ -108,9 +105,6 @@ Each can be built alone, in about this order. What exists is in [adjust-colours.
   picture where both meet, while its handle stays easy to find.
 * **Side by side by shape:** the two pictures next to each other or one over the other, whichever shows
   them larger. A rule in C++, for comparing files too.
-* **The frame,** with the margin only: a line of 0 to a few pixels right around the picture, white,
-  or black on white, as a white to compare with; and a faint shadow, or none, as the strip builder
-  draws one. In the code both are numbers; what the panel offers is to be seen.
 * **Open: transparency with a margin.** The squares of Viewing, or the chosen surround showing through
   where the picture is transparent, as an icon will look on a page of that colour.
 * **Photos against small pictures:** the margin, the surround and the frame are for editing photos,

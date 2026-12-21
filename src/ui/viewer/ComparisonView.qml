@@ -21,12 +21,26 @@ Item {
     property alias showsCamera: compareSplitter.showsCamera
     property bool sharp: true
     readonly property bool showingSideBySide: comparing && sideBySide
+    // The picture on a surround of its own with a margin around it, to judge it against; otherwise
+    // it has the whole room, on the window's dark gray.
+    property bool staged: false
+    property color surroundColor: Theme.surroundGray
+    property real margin: 0
+    property real frameWidth: 0
+    property color frameColor: Theme.pictureLine
+    property bool shadow: false
 
     property alias source: surface.source
     property alias histogramEnabled: surface.histogramEnabled
     property alias wheelNavigates: surface.wheelNavigates
     property alias preparingAdjustments: surface.preparingAdjustments
     property alias otherWheelNavigates: otherSurface.wheelNavigates
+
+    Rectangle {
+        anchors.fill: parent
+        visible: comparison.staged
+        color: comparison.surroundColor
+    }
 
     // The other picture, under the main one and shown left of the line, or the left half.
     ImageSurface {
@@ -39,6 +53,10 @@ Item {
         visible: comparison.comparing
         scrollBarsVisible: comparison.showingSideBySide
         sharp: comparison.sharp
+        fitMargin: comparison.staged ? comparison.margin : 0
+        frameWidth: comparison.staged ? comparison.frameWidth : 0
+        frameColor: comparison.frameColor
+        shadow: comparison.staged && comparison.shadow
     }
 
     ImageSurface {
@@ -49,6 +67,10 @@ Item {
         x: comparison.showingSideBySide ? Math.round((comparison.width + 2) / 2) : 0
         width: comparison.width - x
         sharp: comparison.sharp
+        fitMargin: comparison.staged ? comparison.margin : 0
+        frameWidth: comparison.staged ? comparison.frameWidth : 0
+        frameColor: comparison.frameColor
+        shadow: comparison.staged && comparison.shadow
     }
 
     CompareSplitter {

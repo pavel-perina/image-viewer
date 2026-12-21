@@ -80,6 +80,20 @@ change nothing useful. The first press of a double click does this too, for that
   topographic and national maps to choose from, instead of the viewer picking one service.
   Opening a link sends the position to that site, and only on a click.
 
+## The surround while editing
+
+* While a tool is open or pictures are compared, the picture can be shown on black, middle gray
+  (L* 50) or white with a margin of about a centimetre, from the screen's real size, so that enough of
+  the surround lies around it to judge it against; or on the whole room, as when viewing, which is
+  the first choice. View > Surround While Editing chooses, remembered. Viewing alone always has the
+  whole room, as icons and parts of screenshots are better without a frame. Against black a picture
+  looks lighter and more contrasty than it is (ISO 3664 and ISO 12646 answer with a neutral gray), so
+  exposure set there comes out too dark and flat.
+* The margin is kept only while the picture is fitted (`Viewport::setFitMargin`): zoomed in, it
+  still uses the whole view. Around it a line of so many pixels, white or black on white, as a white
+  to compare with, and a soft shadow, both drawn from where the view says the picture is
+  (`ImageView.imageRect`). The panel will offer what turns out to be liked.
+
 ## Comparing
 
 * Two pictures of the same size are shown one each side of a vertical line that can be

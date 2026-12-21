@@ -36,8 +36,8 @@ and this file needs correcting.
 | Under the mouse | `hover`, a light layer over whatever is there |
 | Warnings, dangers | `warning`, `danger`; `warningFill`, `dangerFill` for the filled icons of messages |
 
-* Fixed on purpose, not following the palette: the surround, warnings and dangers, folders,
-  annotation colours, graphs, and everything drawn on pictures, which has to show on photographs:
+* Fixed on purpose, not following the palette: the surround and the surrounds to judge a picture
+  against while editing, warnings and dangers, folders, annotation colours, graphs, and everything drawn on pictures, which has to show on photographs:
   light lines over a wider dark one (`toolLine`, `toolOutline`).
 * Painted C++ items get colours from `Theme` through `OverlayStyle` or properties.
 * `ThemePalette` gives every role of Qt's palette too. One left out would come from the system's

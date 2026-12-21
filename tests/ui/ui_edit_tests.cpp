@@ -1173,6 +1173,31 @@ TEST(Straighten, WithoutCroppingKeepsTheWholePictureWithClearCorners) {
 
 }
 
+// Why: a picture is judged against a surround of a known gray with a margin around it while it is
+// edited, and viewing keeps the whole room, for icons and screenshots. Input: the Crop tool on a
+// picture smaller than the window, the surround chosen, the tool left. Truth: the view's margin,
+// the surround drawn and the picture's place inside the margin.
+TEST(Stage, ASurroundWithAMarginIsForEditingAlone) {
+    ToolPage f("startCrop", false);
+    auto* comparison = f.page->findChild<QQuickItem*>(QStringLiteral("comparisonView"));
+    ASSERT_NE(comparison, nullptr);
+    EXPECT_EQ(f.image->fitMargin(), 0) << "the whole room at first";
+    EXPECT_FALSE(comparison->property("staged").toBool());
+
+    f.page->setProperty("surround", QStringLiteral("gray"));
+    EXPECT_TRUE(comparison->property("staged").toBool());
+    EXPECT_GE(f.image->fitMargin(), 16);
+    EXPECT_EQ(comparison->property("surroundColor").value<QColor>(), QColor(0x77, 0x77, 0x77));
+    const QRectF picture = f.image->imageRect();
+    EXPECT_GE(picture.left(), f.image->fitMargin() - 0.5);
+    EXPECT_GE(picture.top(), f.image->fitMargin() - 0.5);
+
+    QMetaObject::invokeMethod(f.page, "cancelCrop");
+    EXPECT_EQ(f.image->fitMargin(), 0) << "viewing keeps the whole room";
+    EXPECT_FALSE(comparison->property("staged").toBool());
+    f.page->setProperty("surround", QStringLiteral("room"));
+}
+
 TEST(Straighten, ALineDrawnOnTheImageSetsTheRotation) {
     QTemporaryDir dir;
     writeTiltedJpeg(dir);

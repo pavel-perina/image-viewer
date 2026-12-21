@@ -55,6 +55,21 @@ Rectangle {
         category: "Compare"
         property bool sideBySide: false
     }
+    // What the picture is shown on while a tool is open or pictures are compared: "room", the whole
+    // room on the dark gray, or "black", "gray" or "white" with a margin; a line around the picture
+    // of so many pixels, and a shadow. Remembered; viewing alone keeps the whole room.
+    property alias surround: stageSettings.surround
+    property alias frameWidth: stageSettings.frameWidth
+    property alias frameShadow: stageSettings.frameShadow
+    readonly property bool staged: (toolActive || comparing !== "") && surround !== "room"
+
+    Settings {
+        id: stageSettings
+        category: "Stage"
+        property string surround: "room"
+        property int frameWidth: 0
+        property bool frameShadow: true
+    }
     // Shows the picture before editing alone while it is true, as while holding a key.
     property bool holdingOriginal: false
     property bool comparingForHold: false  // started by holding, so letting go ends it
@@ -351,6 +366,7 @@ Rectangle {
 
     ComparisonView {
         id: comparison
+        objectName: "comparisonView"
         anchors.left: parent.left
         anchors.top: parent.top
         anchors.bottom: parent.bottom
@@ -367,6 +383,14 @@ Rectangle {
         preparingAdjustments: page.adjusting
         wheelNavigates: (!page.toolActive && page.comparing === "") || page.comparing === "files"
         otherWheelNavigates: page.comparing === "files"
+        staged: page.staged
+        surroundColor: page.surround === "black" ? Theme.surroundBlack
+                       : page.surround === "white" ? Theme.surroundWhite : Theme.surroundGray
+        // About a centimetre on the screen, enough of the surround to judge the picture against.
+        margin: Math.max(16, Math.round(Screen.pixelDensity * 10))
+        frameWidth: page.frameWidth
+        frameColor: page.surround === "white" ? Theme.pictureLineOnWhite : Theme.pictureLine
+        shadow: page.frameShadow
     }
 
     // Where the picture shown is, for what lies over it: the tools and the buttons of a comparison.

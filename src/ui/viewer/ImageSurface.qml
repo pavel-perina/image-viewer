@@ -19,6 +19,12 @@ Item {
     // Comparing: the picture is drawn and takes the mouse only right of this line, in item
     // coordinates, while the view keeps its whole size so it zooms and scrolls as before.
     property real clipLeft: 0
+    // Room left around the picture when it is fitted, and what is drawn around it: a line of so
+    // many pixels, and a shadow.
+    property alias fitMargin: imageView.fitMargin
+    property real frameWidth: 0
+    property color frameColor: Theme.pictureLine
+    property bool shadow: false
     property bool scrollBarsVisible: true
 
     // Called with files that changed on disk.
@@ -38,6 +44,38 @@ Item {
             x: -clipper.x
             width: surface.width
             height: surface.height
+
+            // Under the picture, so that only what lies outside it shows.
+            Item {
+                id: frame
+                readonly property rect picture: imageView.imageRect
+                visible: imageView.status === ImageView.Ready
+
+                Repeater {
+                    model: surface.shadow ? 6 : 0
+                    Rectangle {
+                        required property int index
+                        readonly property real spread: 2 * (index + 1)
+                        x: frame.picture.x - spread
+                        y: frame.picture.y - spread + 2
+                        width: frame.picture.width + 2 * spread
+                        height: frame.picture.height + 2 * spread
+                        radius: spread
+                        color: Theme.pictureShadow
+                    }
+                }
+                Rectangle {
+                    visible: surface.frameWidth > 0
+                    x: frame.picture.x - surface.frameWidth
+                    y: frame.picture.y - surface.frameWidth
+                    width: frame.picture.width + 2 * surface.frameWidth
+                    height: frame.picture.height + 2 * surface.frameWidth
+                    color: "transparent"
+                    border.width: surface.frameWidth
+                    border.color: surface.frameColor
+                    antialiasing: false
+                }
+            }
 
             // The picture, which a colour preview draws through its shader.
             Item {

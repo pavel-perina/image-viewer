@@ -37,6 +37,10 @@ class ImageView : public QQuickItem {
     Q_PROPERTY(double zoom READ zoom NOTIFY zoomChanged)
     // The part of the image in view, as fractions of it. Changes with panning too.
     Q_PROPERTY(QRectF visibleArea READ visibleArea NOTIFY zoomChanged)
+    // Room left around the picture when it is fitted, in item pixels; zoomed in, it fills the view.
+    Q_PROPERTY(double fitMargin READ fitMargin WRITE setFitMargin NOTIFY fitMarginChanged)
+    // Where the picture is in the item, for what is drawn around it.
+    Q_PROPERTY(QRectF imageRect READ imageRect NOTIFY zoomChanged)
     Q_PROPERTY(int page READ page WRITE setPage NOTIFY pageChanged)
     Q_PROPERTY(int pageCount READ pageCount NOTIFY pageChanged)
     Q_PROPERTY(bool contrastAdjustable READ contrastAdjustable NOTIFY pageChanged)
@@ -165,6 +169,9 @@ public:
     int imageHeight() const;
     double zoom() const;  // device pixels per image pixel
     QRectF visibleArea() const;
+    double fitMargin() const;
+    void setFitMargin(double margin);
+    QRectF imageRect() const;
     int page() const;
     void setPage(int page);
     int pageCount() const;
@@ -351,6 +358,7 @@ signals:
     void sourceChanged();
     void statusChanged();
     void zoomChanged();
+    void fitMarginChanged();
     void pageChanged();
     void linearPreviewChanged();
     void linearTilesChanged();
