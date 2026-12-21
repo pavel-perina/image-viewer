@@ -55,13 +55,16 @@ Rectangle {
         category: "Compare"
         property bool sideBySide: false
     }
-    // What the picture is shown on while a tool is open or pictures are compared: "room", the whole
-    // room on the dark gray, or "black", "gray" or "white" with a margin; a line around the picture
-    // of so many pixels, and a shadow. Remembered; viewing alone keeps the whole room.
+    // What the picture is shown on where its look is judged, in Adjust and while pictures are
+    // compared: "room", the whole room on the dark gray, or "black", "gray" or "white" with a
+    // margin; a line around the picture of so many pixels, and a shadow. Viewing has it only when
+    // asked, for icons and screenshots, and the tools of shape never, as it takes their room.
     property alias surround: stageSettings.surround
     property alias frameWidth: stageSettings.frameWidth
     property alias frameShadow: stageSettings.frameShadow
-    readonly property bool staged: (toolActive || comparing !== "") && surround !== "room"
+    property alias surroundWhileViewing: stageSettings.viewing
+    readonly property bool staged: surround !== "room"
+        && (adjusting || (!toolActive && (comparing !== "" || surroundWhileViewing)))
 
     Settings {
         id: stageSettings
@@ -69,6 +72,7 @@ Rectangle {
         property string surround: "room"
         property int frameWidth: 0
         property bool frameShadow: true
+        property bool viewing: false
     }
     // Shows the picture before editing alone while it is true, as while holding a key.
     property bool holdingOriginal: false

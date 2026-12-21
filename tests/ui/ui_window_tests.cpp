@@ -2367,6 +2367,14 @@ TEST(Main, WhileEditingTheBarHoldsTheViewNotTheTools) {
     QMetaObject::invokeMethod(page, "cancelAdjust");
     ASSERT_TRUE(waitUntil([&] { return shown("cropButton"); }));
     EXPECT_FALSE(shown("compareModeButtons"));
+
+    // The tools of shape have only the zoom: nothing to compare, and no surround.
+    QMetaObject::invokeMethod(page, "startCrop");
+    ASSERT_TRUE(waitUntil([&] { return !shown("cropButton"); }));
+    EXPECT_FALSE(shown("compareModeButtons"));
+    EXPECT_FALSE(shown("surroundButtons"));
+    EXPECT_TRUE(shown("fitButton"));
+    QMetaObject::invokeMethod(page, "cancelCrop");
     EXPECT_EQ(f.warnings, QStringList());
 }
 

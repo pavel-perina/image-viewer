@@ -80,13 +80,16 @@ change nothing useful. The first press of a double click does this too, for that
   topographic and national maps to choose from, instead of the viewer picking one service.
   Opening a link sends the position to that site, and only on a click.
 
-## The surround while editing
+## The surround
 
-* While a tool is open or pictures are compared, the picture can be shown on black, middle gray
-  (L* 50) or white with a margin of about a centimetre, from the screen's real size, so that enough of
-  the surround lies around it to judge it against; or on the whole room, as when viewing, which is
-  the first choice. View > Surround While Editing chooses, remembered. Viewing alone always has the
-  whole room, as icons and parts of screenshots are better without a frame. Against black a picture
+* Where the look of a picture is judged, in Adjust and while pictures are compared, it can be shown
+  on black, middle gray (L* 50) or white with a margin of about a centimetre, from the screen's real
+  size, so that enough of the surround lies around it to judge it against; or on the whole room, the
+  first choice. View > Surround chooses, remembered. Viewing has it only with View > Surround > Also
+  While Viewing, as icons and parts of screenshots are better without a frame, and the choice is by
+  mode, not guessed from the picture. The tools of shape (Crop, Straighten, Annotate, Resize) and
+  Probe never have it: they judge no colour, and the margin would take their room and push the grips
+  at the picture's edge inward. Against black a picture
   looks lighter and more contrasty than it is (ISO 3664 and ISO 12646 answer with a neutral gray), so
   exposure set there comes out too dark and flat.
 * The margin is kept only while the picture is fitted (`Viewport::setFitMargin`): zoomed in, it
@@ -94,9 +97,11 @@ change nothing useful. The first press of a double click does this too, for that
   to compare with, and a soft shadow, both drawn from where the view says the picture is
   (`ImageView.imageRect`). The panel will offer what turns out to be liked.
 
-* **The bar while editing:** while a tool is open, the window's bar holds what helps to judge the
-  result instead of the tools, which cannot be started then anyway: how before and after are compared
-  (one picture, over each other, side by side, and Original while held, with one picture), and what
+* **The bar while editing:** while a tool is open, the window's bar holds no other tools, which
+  cannot be started then anyway, only the zoom. In Adjust it holds what helps to judge the
+  result: how before and after are compared
+  (one picture, over each other, side by side, of which one always holds, and Original while held,
+  with one picture), and what
   the picture is shown on (the surround from a menu, the line and the shadow, offered with a margin).
   Zoom and full screen stay. They are two groups apart, `CompareModeButtons` and `SurroundButtons`,
   each knowing only what it acts on, so that either can go elsewhere, such as a menu that slides out.

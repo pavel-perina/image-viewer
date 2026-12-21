@@ -1173,12 +1173,13 @@ TEST(Straighten, WithoutCroppingKeepsTheWholePictureWithClearCorners) {
 
 }
 
-// Why: a picture is judged against a surround of a known gray with a margin around it while it is
-// edited, and viewing keeps the whole room, for icons and screenshots. Input: the Crop tool on a
-// picture smaller than the window, the surround chosen, the tool left. Truth: the view's margin,
-// the surround drawn and the picture's place inside the margin.
-TEST(Stage, ASurroundWithAMarginIsForEditingAlone) {
-    ToolPage f("startCrop", false);
+// Why: a picture is judged against a surround of a known gray with a margin around it where its
+// look is judged, in Adjust; the tools of shape need the room and judge no colour, and viewing
+// keeps the whole room for icons and screenshots unless asked. Input: Adjust and Crop on a picture
+// smaller than the window, the surround chosen, then viewing with and without Also While Viewing.
+// Truth: the view's margin, the surround drawn and the picture's place inside the margin.
+TEST(Stage, ASurroundWithAMarginIsWhereTheLookIsJudged) {
+    ToolPage f("startAdjust", false);
     auto* comparison = f.page->findChild<QQuickItem*>(QStringLiteral("comparisonView"));
     ASSERT_NE(comparison, nullptr);
     EXPECT_EQ(f.image->fitMargin(), 0) << "the whole room at first";
@@ -1192,8 +1193,18 @@ TEST(Stage, ASurroundWithAMarginIsForEditingAlone) {
     EXPECT_GE(picture.left(), f.image->fitMargin() - 0.5);
     EXPECT_GE(picture.top(), f.image->fitMargin() - 0.5);
 
-    QMetaObject::invokeMethod(f.page, "cancelCrop");
+    QMetaObject::invokeMethod(f.page, "cancelAdjust");
     EXPECT_EQ(f.image->fitMargin(), 0) << "viewing keeps the whole room";
+    QMetaObject::invokeMethod(f.page, "startCrop");
+    EXPECT_EQ(f.image->fitMargin(), 0) << "cropping too";
+    QMetaObject::invokeMethod(f.page, "cancelCrop");
+
+    f.page->setProperty("surroundWhileViewing", true);
+    EXPECT_GE(f.image->fitMargin(), 16) << "viewing, when asked";
+    QMetaObject::invokeMethod(f.page, "startCrop");
+    EXPECT_EQ(f.image->fitMargin(), 0) << "yet never cropping";
+    QMetaObject::invokeMethod(f.page, "cancelCrop");
+    f.page->setProperty("surroundWhileViewing", false);
     EXPECT_FALSE(comparison->property("staged").toBool());
     f.page->setProperty("surround", QStringLiteral("room"));
 }

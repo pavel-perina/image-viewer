@@ -717,11 +717,12 @@ ApplicationWindow {
             }
             // While a tool is open or pictures are compared; viewing alone keeps the whole room.
             AppMenu {
-                title: "Su&rround While Editing"
+                title: "Su&rround"
                 Action { text: "&Whole Room"; checkable: true; ActionGroup.group: surroundGroup; checked: viewerPage.surround === "room"; onTriggered: viewerPage.surround = "room" }
                 Action { text: "&Black"; checkable: true; ActionGroup.group: surroundGroup; checked: viewerPage.surround === "black"; onTriggered: viewerPage.surround = "black" }
                 Action { text: "&Middle Gray"; checkable: true; ActionGroup.group: surroundGroup; checked: viewerPage.surround === "gray"; onTriggered: viewerPage.surround = "gray" }
                 Action { text: "W&hite"; checkable: true; ActionGroup.group: surroundGroup; checked: viewerPage.surround === "white"; onTriggered: viewerPage.surround = "white" }
+                Action { text: "Also While &Viewing"; checkable: true; checked: viewerPage.surroundWhileViewing; onTriggered: viewerPage.surroundWhileViewing = checked }
                 MenuSeparator {}
                 Action { text: "&Line Around the Picture"; checkable: true; checked: viewerPage.frameWidth > 0; onTriggered: viewerPage.frameWidth = checked ? 1 : 0 }
                 Action { text: "&Shadow"; checkable: true; checked: viewerPage.frameShadow; onTriggered: viewerPage.frameShadow = checked }
@@ -771,6 +772,8 @@ ApplicationWindow {
         // While a tool is open the bar holds what helps to judge the result: the other tools cannot
         // be started then anyway.
         readonly property bool editing: window.viewing && window.toolActive
+        // Only Adjust judges the look; the tools of shape keep the zoom alone.
+        readonly property bool judging: editing && viewerPage.adjusting
 
         RowLayout {
             anchors.fill: parent
@@ -783,18 +786,18 @@ ApplicationWindow {
             CompareModeButtons {
                 id: compareModeButtons
                 objectName: "compareModeButtons"
-                visible: headerBar.editing
+                visible: headerBar.judging
                 mode: viewerPage.compareMode
                 canCompare: viewerPage.canCompareEdit || viewerPage.comparing === "edit"
                 onChosen: (mode) => viewerPage.showCompareMode(mode)
             }
-            ToolSeparator { visible: headerBar.editing }
+            ToolSeparator { visible: headerBar.judging }
             SurroundButtons {
                 objectName: "surroundButtons"
-                visible: headerBar.editing
+                visible: headerBar.judging
                 target: viewerPage
             }
-            ToolSeparator { visible: headerBar.editing }
+            ToolSeparator { visible: headerBar.judging }
             IconButton {
                 objectName: "previousPageButton"
                 action: previousPageAction

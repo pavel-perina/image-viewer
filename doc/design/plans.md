@@ -91,7 +91,8 @@ Each can be built alone, in about this order. What exists is in [adjust-colours.
 * **The strip builder:** names under the pictures, and a contact sheet, which its layout can already wrap.
 * **The edit list:** results kept as checkpoints under a memory limit, so that undo need not replay all;
   repeating the last edit; saving a JPEG without loss when its edits are only turns, flips and crops.
-* **The view while editing:** the bar is built, see [viewing.md](viewing.md). Later the surround's
+* **The view while editing:** the bar is built, see [viewing.md](viewing.md), as is where the surround
+  applies. Perhaps the bulb in the bar too while comparing files or viewing with it. Later the surround's
   group may go to a menu that slides out, and the buttons over a comparison of files, which cover the
   picture, to the bar.
 * **Made to be reused:** the comparison is one component for before and after and for files, and the
@@ -99,9 +100,6 @@ Each can be built alone, in about this order. What exists is in [adjust-colours.
   outside.
 * **Open: transparency with a margin.** The squares of Viewing, or the chosen surround showing through
   where the picture is transparent, as an icon will look on a page of that colour.
-* **Photos against small pictures:** the margin, the surround and the frame are for editing photos,
-  and viewing stays as it is, so that icons and parts of screenshots are not framed. Chosen by the mode,
-  not guessed from the picture, which would sometimes guess wrong.
 * Images too large to be held whole can only be viewed until editing works tile by tile. Saving over a
   file with more pages or levels would have to keep them; now it goes to Save As.
 
