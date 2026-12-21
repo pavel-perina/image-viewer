@@ -19,7 +19,7 @@ Row {
 
     component ModeButton: IconButton {
         required property string value
-        checkable: true
+        // Not checkable, so that a second click leaves the mode on: one of them always holds.
         checked: group.mode === value
         enabled: group.canCompare || value === "one"
         focusPolicy: Qt.NoFocus

@@ -2344,6 +2344,9 @@ TEST(Main, WhileEditingTheBarHoldsTheViewNotTheTools) {
     EXPECT_TRUE(side->isEnabled()) << "in Adjust, before is the picture without the preview";
     QTest::mouseClick(f.window, Qt::LeftButton, Qt::NoModifier, side->mapToScene(QPointF(side->width() / 2, side->height() / 2)).toPoint());
     EXPECT_EQ(page->property("compareMode").toString(), QStringLiteral("side"));
+    QTest::mouseClick(f.window, Qt::LeftButton, Qt::NoModifier, side->mapToScene(QPointF(side->width() / 2, side->height() / 2)).toPoint());
+    EXPECT_EQ(page->property("compareMode").toString(), QStringLiteral("side")) << "a second click leaves it on";
+    EXPECT_TRUE(side->property("checked").toBool());
 
     for (const char* name : {"surround-room", "surround-black", "surround-gray", "surround-white"}) {
         QObject* item = f.find(QString::fromLatin1(name));
