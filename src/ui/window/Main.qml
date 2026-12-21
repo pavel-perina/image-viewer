@@ -397,14 +397,6 @@ ApplicationWindow {
         }
     }
     Action {
-        id: sideBySideAction
-        text: "Side by Side"
-        property string keywords: "compare split two"
-        checkable: true
-        checked: viewerPage.sideBySide
-        onTriggered: viewerPage.sideBySide = checked
-    }
-    Action {
         id: makeFavouriteAction
         text: "Make Favourite"
         property string keywords: "compare better keep best"
@@ -708,13 +700,8 @@ ApplicationWindow {
             MenuSeparator {}
             // Make Favourite and Leave Out are buttons over the candidate, there only while
             // comparing; their keys work without a line here.
-            AppMenu {
-                title: "&Compare"
-                AppMenuItem { action: beforeAfterAction }
-                AppMenuItem { action: compareAction }
-                MenuSeparator {}
-                AppMenuItem { action: sideBySideAction }
-            }
+            // How to compare is the buttons' over the pictures, and Before and After the tool bar's.
+            AppMenuItem { action: compareAction }
             // While a tool is open or pictures are compared; viewing alone keeps the whole room.
             AppMenu {
                 title: "Su&rround"

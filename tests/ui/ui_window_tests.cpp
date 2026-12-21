@@ -2282,6 +2282,47 @@ TEST(Compare, WhileEditingTheModesComeFromTheBar) {
     f.page->setProperty("sideBySide", false);
 }
 
+// Why: files are compared in the same three ways as before and after, from the same buttons over
+// the pictures; the menu has only Compare Selected. Input: two files compared, each mode chosen
+// from the buttons. Truth: the layout, the candidate alone with the other view gone yet the
+// comparison going on, and the choice forgotten when it ends.
+TEST(Compare, FilesHaveTheThreeModes) {
+    QTemporaryDir dir;
+    const QString a = writeGradient(dir, QStringLiteral("a.jpg"), 400, 300, false);
+    const QString b = writeGradient(dir, QStringLiteral("b.jpg"), 400, 300, true);
+    ComparePage f(a);
+    ASSERT_TRUE(settled(f.image));
+    f.page->setProperty("sideBySide", false);
+    QMetaObject::invokeMethod(f.page, "compareSelected", Q_ARG(QVariant, QVariant(QStringList{a, b})));
+    ASSERT_TRUE(waitUntil([&] { return f.active(); }));
+    auto* modes = f.page->findChild<QQuickItem*>(QStringLiteral("floatingCompareModes"));
+    ASSERT_NE(modes, nullptr);
+    ASSERT_TRUE(waitUntil([&] { return modes->isVisible() && modes->width() > 0; }));
+    const auto click = [&](const char* name) {
+        auto* button = modes->findChild<QQuickItem*>(QString::fromLatin1(name));
+        QTest::mouseClick(&f.view, Qt::LeftButton, Qt::NoModifier,
+                          button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).toPoint());
+    };
+    EXPECT_FALSE(modes->findChild<QQuickItem*>(QStringLiteral("modeOriginalButton"))->isVisible());
+    auto* other = f.page->findChild<QQuickItem*>(QStringLiteral("otherSurface"));
+
+    click("modeSideButton");
+    EXPECT_TRUE(f.page->property("showingSideBySide").toBool());
+    click("modeOneButton");
+    EXPECT_EQ(f.page->property("compareMode").toString(), QStringLiteral("one"));
+    EXPECT_EQ(f.comparing(), QStringLiteral("files")) << "still comparing";
+    EXPECT_FALSE(other->isVisible()) << "the candidate alone";
+    EXPECT_GE(f.image->width(), f.view.width() - 1) << "in the whole room";
+    click("modeOverButton");
+    EXPECT_EQ(f.page->property("compareMode").toString(), QStringLiteral("over"));
+    EXPECT_TRUE(other->isVisible());
+    EXPECT_FALSE(f.page->property("sideBySide").toBool());
+
+    click("modeOneButton");
+    QMetaObject::invokeMethod(f.page, "stopCompare");
+    EXPECT_FALSE(f.page->property("candidateAlone").toBool()) << "the next comparison starts with both";
+}
+
 // Why: the shadow is half transparent, and with before and after over each other both pictures lie
 // at one place, so two shadows made the side of the main picture darker than the other.
 // Input: Adjust on a gray surround with the shadow, over each other, then side by side.

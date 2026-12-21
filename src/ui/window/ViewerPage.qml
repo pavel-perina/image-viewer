@@ -95,9 +95,18 @@ Rectangle {
         return true
     }
 
-    // How the picture being edited is compared with itself before: "one", "over" or "side".
-    readonly property string compareMode: comparing === "" || comparingForHold ? "one" : sideBySide ? "side" : "over"
+    // Comparing files, the candidate alone, to step through them one at a time.
+    property bool candidateAlone: false
+    // How pictures are compared: "one", "over" or "side". One for before and after is the end of it.
+    readonly property string compareMode: comparing === "" || comparingForHold || candidateAlone ? "one"
+                                          : sideBySide ? "side" : "over"
     function showCompareMode(mode) {
+        if (comparing === "files") {
+            candidateAlone = mode === "one"
+            if (mode !== "one")
+                sideBySide = mode === "side"
+            return
+        }
         if (mode === "one") {
             if (comparing === "edit")
                 stopCompare()
@@ -171,6 +180,7 @@ Rectangle {
     function stopCompare() {
         comparing = ""
         comparingForHold = false
+        candidateAlone = false
         otherSurface.source = ""
         compareSet.clear()
     }
@@ -390,7 +400,7 @@ Rectangle {
         // The panel takes room from the image, except at full screen where it comes and goes
         // with the mouse, and refitting the image each time would be restless.
         anchors.right: page.fullScreen ? parent.right : page.sidePanel.left
-        comparing: page.comparing !== ""
+        comparing: page.comparing !== "" && !page.candidateAlone
         sideBySide: page.sideBySide
         showsCamera: page.comparing === "files"
         firstOnly: page.holdingOriginal
@@ -449,6 +459,14 @@ Rectangle {
             id: compareRow
             anchors.centerIn: parent
             spacing: 2
+            CompareModeButtons {
+                objectName: "floatingCompareModes"
+                mode: page.compareMode
+                // Before and after without a tool: the window's bar has Original.
+                offersOriginal: false
+                onChosen: (mode) => page.showCompareMode(mode)
+            }
+            ToolSeparator {}
             IconButton {
                 objectName: "comparePrevious"
                 iconName: "image-previous"
@@ -477,12 +495,6 @@ Rectangle {
                 enabled: surface.view.shifted || otherSurface.view.shifted
                 visible: page.comparing === "files" || enabled
                 onClicked: surface.view.resetShift()
-            }
-            IconButton {
-                objectName: "compareSideBySide"
-                iconName: page.sideBySide ? "before-after" : "side-by-side"
-                text: page.sideBySide ? "Over Each Other" : "Side by Side"
-                onClicked: page.sideBySide = !page.sideBySide
             }
             IconButton {
                 objectName: "compareNext"

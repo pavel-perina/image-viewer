@@ -110,20 +110,25 @@ change nothing useful. The first press of a double click does this too, for that
 ## Comparing
 
 * Two pictures of the same size are shown one each side of a vertical line that can be
-  dragged, both from View > Compare: Before and After (B) for an edited image, and Compare
-  Selected for two or more images chosen in the browser. Holding O, or the toolbar's Original,
-  shows the picture before editing alone while held.
-* The menu holds what starts a comparison and the choice of layout. Make Favourite and Leave Out
-  are only buttons over the candidate, with their keys, as they mean nothing outside a
-  comparison and would sit greyed out in the menu.
-* Side by Side, in View > Compare and a button over the right picture, puts each picture in
+  dragged: Before and After (B, a button of the tool bar) for an edited image, and View > Compare
+  Selected for two or more images chosen in the browser, its name saying that they are to be
+  selected first. Holding O, or the toolbar's Original, shows the picture before editing alone
+  while held.
+* How to compare is the same three buttons everywhere (`CompareModeButtons`): one picture, over
+  each other, side by side, of which one always holds. In Adjust they are in the bar, over a
+  comparison in the buttons over the right picture. One for before and after ends it; for files it
+  shows the candidate alone, to step through the candidates at full size, the comparison going on.
+  The menu has none of it, nor Make Favourite and Leave Out, as they mean nothing outside a
+  comparison and would sit greyed out there. Before and After is not in the menu either, so not in the command
+  palette, which reads the menu: it means something in one place only, by an edited picture, where
+  its key and buttons are.
+* Side by side puts each picture in
   half the room instead, the favourite or Before on the left, still zooming and scrolling
   together; the choice is remembered. It is an alternative, as over each other shows small
   differences at one place best and side by side the whole of both. It still asks for pictures of
   one size, so that the views can stay linked pixel for pixel. Where the two come out larger one over the other,
   as panoramas do, they are stacked, the first on top (`stackedIsLarger`, which keeps them next to
-  each other on a tie). Before and After has the button
-  too, in Adjust as well, as a line deep in the menu is not found; it goes while Original is held.
+  each other on a tie).
 * A drag with Shift moves one picture alone, to line up two taken a little apart, as a series
   from the hand is. The two then move together again, that far apart, kept in image pixels so
   that it holds at any zoom. Line Up Again among the buttons, another candidate or the end of the
