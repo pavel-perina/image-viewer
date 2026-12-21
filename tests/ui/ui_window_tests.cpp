@@ -2282,6 +2282,47 @@ TEST(Compare, WhileEditingTheModesComeFromTheBar) {
     f.page->setProperty("sideBySide", false);
 }
 
+// Why: zoomed in and panned, a picture reaches past its half of the room side by side, and its
+// frame and shadow, drawn around the whole picture, lay over the other half: a white line and a
+// dark band across the other picture. Input: Adjust, side by side, a picture larger than its half
+// at 1:1, panned. Truth: the other half looks the same with the frame and shadow as without them.
+TEST(Compare, SideBySideAPictureDrawsNothingOverTheOther) {
+    QTemporaryDir dir;
+    // Tall, so that side by side keeps the pictures next to each other.
+    ComparePage f(writeGradient(dir, QStringLiteral("a.jpg"), 600, 1600, false));
+    ASSERT_TRUE(settled(f.image));
+    f.page->setProperty("surround", QStringLiteral("gray"));
+    const int widthBefore = f.page->property("frameWidth").toInt();
+    const bool shadowBefore = f.page->property("frameShadow").toBool();
+    f.page->setProperty("frameWidth", 3);
+    f.page->setProperty("frameShadow", true);
+    QMetaObject::invokeMethod(f.page, "startAdjust");
+    QMetaObject::invokeMethod(f.page, "showCompareMode", Q_ARG(QVariant, QStringLiteral("side")));
+    ASSERT_TRUE(waitUntil([&] { return f.active(); }));
+    f.image->actualSize();
+    // Panned as far as it goes to the picture's left edge, which then lies at the view's, and its
+    // frame and shadow just outside, over the parting and the other half.
+    f.image->panBy(2000, 0);
+    if (f.image->imageRect().left() < -1)
+        f.image->panBy(-4000, 0);
+    ASSERT_GE(f.image->imageRect().left(), -1.0) << "the left edge in view";
+    ASSERT_FALSE(f.page->findChild<QQuickItem*>(QStringLiteral("comparisonView"))->property("stacked").toBool());
+    waitUntil([] { return false; }, 1000);  // the scroll bars, shown by panning, gone again
+    auto* other = f.page->findChild<QQuickItem*>(QStringLiteral("otherSurface"));
+    const QRect half = other->mapRectToScene(QRectF(0, 0, other->width(), other->height())).toRect();
+    const QImage with = f.view.grabWindow().copy(half);
+    f.page->setProperty("frameWidth", 0);
+    f.page->setProperty("frameShadow", false);
+    waitUntil([] { return false; }, 1000);
+    const QImage without = f.view.grabWindow().copy(half);
+    EXPECT_TRUE(with == without) << "nothing of the right picture over the left";
+
+    f.page->setProperty("frameWidth", widthBefore);
+    f.page->setProperty("frameShadow", shadowBefore);
+    f.page->setProperty("surround", QStringLiteral("room"));
+    f.page->setProperty("sideBySide", false);
+}
+
 // Why: files are compared in the same three ways as before and after, from the same buttons over
 // the pictures; the menu has only Compare Selected. Input: two files compared, each mode chosen
 // from the buttons, and in one picture the favourite held. Truth: the layout, the candidate alone

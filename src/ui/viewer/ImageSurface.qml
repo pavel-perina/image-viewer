@@ -38,7 +38,9 @@ Item {
         x: surface.clipLeft
         width: Math.max(0, surface.width - x)
         height: surface.height
-        clip: surface.clipLeft > 0
+        // Always: the frame and shadow go around the whole picture, which zoomed in reaches past
+        // the surface, over the other picture side by side.
+        clip: true
 
         Item {
             x: -clipper.x
