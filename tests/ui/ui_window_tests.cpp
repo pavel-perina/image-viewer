@@ -2285,7 +2285,8 @@ TEST(Compare, WhileEditingTheModesComeFromTheBar) {
 // Why: zoomed in and panned, a picture reaches past its half of the room side by side, and its
 // frame and shadow, drawn around the whole picture, lay over the other half: a white line and a
 // dark band across the other picture. Input: Adjust, side by side, a picture larger than its half
-// at 1:1, panned. Truth: the other half looks the same with the frame and shadow as without them.
+// at 1:1, panned. Truth: the other half looks the same with the frame and shadow as without them;
+// and the line between the halves only without a surround, which parts them by itself.
 TEST(Compare, SideBySideAPictureDrawsNothingOverTheOther) {
     QTemporaryDir dir;
     // Tall, so that side by side keeps the pictures next to each other.
@@ -2316,6 +2317,10 @@ TEST(Compare, SideBySideAPictureDrawsNothingOverTheOther) {
     waitUntil([] { return false; }, 1000);
     const QImage without = f.view.grabWindow().copy(half);
     EXPECT_TRUE(with == without) << "nothing of the right picture over the left";
+    auto* handle = f.page->findChild<QQuickItem*>(QStringLiteral("compareHandle"));
+    EXPECT_FALSE(handle->isVisible()) << "the surround parts the pictures, so no line";
+    f.page->setProperty("surround", QStringLiteral("room"));
+    EXPECT_TRUE(handle->isVisible()) << "pictures touching are parted by the line";
 
     f.page->setProperty("frameWidth", widthBefore);
     f.page->setProperty("frameShadow", shadowBefore);

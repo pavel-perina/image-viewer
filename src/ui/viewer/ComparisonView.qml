@@ -91,6 +91,7 @@ Item {
         second: surface
         sideBySide: comparison.showingSideBySide
         stacked: comparison.stacked
+        partingLine: !comparison.staged
         active: comparison.comparing && otherSurface.view.status === ImageView.Ready
                 && surface.view.status === ImageView.Ready
                 && otherSurface.view.imageWidth === surface.view.imageWidth

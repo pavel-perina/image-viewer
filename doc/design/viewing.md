@@ -143,7 +143,7 @@ change nothing useful. The first press of a double click does this too, for that
   and After, which is one picture.
 * Make Favourite is hidden with one candidate, where it would only swap the sides.
 * The line is half transparent, so that it hides little of the pictures where they meet; its grip
-  stays solid.
+  stays solid. Side by side on a surround there is no line, as the surround parts the pictures.
 * The line is a fraction of the view's width, so it stays where it is while zooming and
   scrolling. Both views zoom and scroll together whichever one is used: `ImageView.linkedView`
   copies the viewport each way while both show pictures of the same size, and a view that

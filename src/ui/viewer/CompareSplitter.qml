@@ -28,6 +28,8 @@ Item {
     property bool stacked: false  // side by side, one over the other
     // The line hides the least of the pictures where they meet, and its grip still shows.
     property real lineOpacity: 0.5
+    // Side by side on a surround the pictures are parted by the surround itself, so no line.
+    property bool partingLine: true
     // Each picture's focal length and exposure under its label, for pictures of a series.
     property bool showsCamera: false
     // Where the labels end, for what goes below them.
@@ -79,7 +81,7 @@ Item {
     // One over the other, a line across between them.
     Rectangle {
         objectName: "compareStackedLine"
-        visible: splitter.stacked
+        visible: splitter.stacked && splitter.partingLine
         y: splitter.second.y - 2
         width: splitter.width
         height: 2
@@ -92,6 +94,7 @@ Item {
         id: handle
         objectName: "compareHandle"
         visible: !splitter.firstOnly && !splitter.secondOnly && !splitter.stacked
+                 && (splitter.partingLine || !splitter.sideBySide)
         enabled: !splitter.sideBySide
         x: splitter.lineX - width / 2
         width: 16
