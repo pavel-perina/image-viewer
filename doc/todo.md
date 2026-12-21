@@ -33,7 +33,7 @@ Remove a line when it is done.
 - [ ] [Batch Export](design/batch-export-draft.md) and batch rename
 - [ ] Copy Adjustments, Paste Adjustments to the selected pictures (plans.md, Batch processing)
 - [ ] Animation in GIF, WebP, AVIF and JPEG XL
-- [ ] A neutral gray surround for editing, and the final appearance
+- [ ] The view while editing: its own tool bar, side by side by shape, a surround to choose (plans.md)
 - [ ] Folders in the thumbnail grid
 - [ ] Adjust: a histogram that follows the edit, export as .cube, local tone, masks
 - [ ] Add a [Detail tab](design/adjustments-draft.md) for sharpening and local contrast

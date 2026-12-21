@@ -7,10 +7,11 @@ here.
 ## Appearance
 
 * A dark and a less dark look, and perhaps the system's accent colour.
-* **The surround of the picture:** a choice in Viewing, dark for looking and a neutral middle gray for
-  editing, perhaps switched to the gray while Adjust is open. Against black a picture looks lighter
-  and more contrasty than it is (ISO 3664 and ISO 12646 answer with a neutral gray), so exposure set
-  there comes out too dark and flat. The panels stay dark, not lighter than the surround.
+* **The surround of the picture:** either the whole room for the picture on the dark gray of now, or a
+  margin of about a centimetre around it, from the screen's real size, in black, middle gray or
+  white, so that enough of the surround lies around the picture to judge it against. Middle gray is
+  the one for editing. Against black a picture looks lighter and more contrasty than it is (ISO 3664
+  and ISO 12646 answer with a neutral gray), so exposure set there comes out too dark and flat. The panels stay dark, not lighter than the surround.
 
 ## Formats
 
@@ -93,6 +94,28 @@ Each can be built alone, in about this order. What exists is in [adjust-colours.
 * **The strip builder:** names under the pictures, and a contact sheet, which its layout can already wrap.
 * **The edit list:** results kept as checkpoints under a memory limit, so that undo need not replay all;
   repeating the last edit; saving a JPEG without loss when its edits are only turns, flips and crops.
+* **The view while editing:** while a tool is open, the tool bar holds only what helps to judge the
+  result, as the other tools cannot be started then anyway, in two groups of their own, each with
+  its actions: how to compare (one picture, the line between before and after, side by side,
+  Original while held, with one picture only) and how the picture is shown (the surround, the
+  frame). Fit and 1:1 stay. The menus stay as they are. The bar stays where the tool bar is, so it
+  covers nothing and the window keeps its layout. Later the second group may go to a menu that slides
+  out, and the buttons over a comparison of files, which now cover the picture, to the bar.
+* **Made to be reused:** the comparison is one component for before and after and for files, and the
+  stage of one picture another; in the end the viewer too, once its surface takes its settings from
+  outside.
+* **A fainter line between before and after,** to try: more transparent, so that it hides less of the
+  picture where both meet, while its handle stays easy to find.
+* **Side by side by shape:** the two pictures next to each other or one over the other, whichever shows
+  them larger. A rule in C++, for comparing files too.
+* **The frame,** with the margin only: a line of 0 to a few pixels right around the picture, white,
+  or black on white, as a white to compare with; and a faint shadow, or none, as the strip builder
+  draws one. In the code both are numbers; what the panel offers is to be seen.
+* **Open: transparency with a margin.** The squares of Viewing, or the chosen surround showing through
+  where the picture is transparent, as an icon will look on a page of that colour.
+* **Photos against small pictures:** the margin, the surround and the frame are for editing photos,
+  and viewing stays as it is, so that icons and parts of screenshots are not framed. Chosen by the mode,
+  not guessed from the picture, which would sometimes guess wrong.
 * Images too large to be held whole can only be viewed until editing works tile by tile. Saving over a
   file with more pages or levels would have to keep them; now it goes to Save As.
 
@@ -139,6 +162,16 @@ For extensibility, and so that filters and formats can be prototyped without reb
 * Commands on a selection of files are built in first; an API can be cut from them once several exist.
 
 ## Low priority ideas
+
+### Shadows with texture and colour
+
+For the Detail tab, if it turns out to be missing on photos:
+
+* **Local contrast by zone:** detail raised in the shadows, midtones or lights alone, so that shadows
+  get texture back while a sky stays smooth. Clarity's base, weighted by the zones of Tone.
+* **Saturation by tone:** dark colours look less saturated than they are, so lifted shadows can look
+  dull though their RGB ratios are kept. A gain on chroma weighted by the tone, apart from Vibrance
+  and Saturation, which act on all tones alike.
 
 ### Compose screenshots for documentation
 
