@@ -94,7 +94,9 @@ change nothing useful. The first press of a double click does this too, for that
   exposure set there comes out too dark and flat.
 * The margin is kept only while the picture is fitted (`Viewport::setFitMargin`): zoomed in, it
   still uses the whole view. Around it a line of so many pixels, white or black on white, as a white
-  to compare with, and a soft shadow, both drawn from where the view says the picture is
+  to compare with, and a light shadow, a quarter dark just outside the picture and gone in 7
+  pixels as from a small blur (`Theme.pictureShadowDarkness`), so that it lifts the picture without a
+  dark band around it, both drawn from where the view says the picture is
   (`ImageView.imageRect`). The panel will offer what turns out to be liked.
 
 * **The bar while editing:** while a tool is open, the window's bar holds no other tools, which

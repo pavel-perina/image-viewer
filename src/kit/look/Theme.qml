@@ -78,7 +78,11 @@ QtObject {
     readonly property color surroundWhite: "#ffffff"
     readonly property color pictureLine: "#ffffff"
     readonly property color pictureLineOnWhite: "#000000"
-    readonly property color pictureShadow: "#1a000000"
+    readonly property color pictureShadow: "#000000"
+    // How much the shadow darkens what is behind it 1, 2, ... pixels outside the picture: light and
+    // short, a quarter at the edge and gone in 7 pixels, so that it lifts the picture without a
+    // dark band around it.
+    readonly property var pictureShadowDarkness: [0.244, 0.181, 0.126, 0.087, 0.047, 0.024, 0.008]
     // What transparent parts of a picture are shown on, neutral like the surround: squares of
     // two grays, dark or light, or one mid gray.
     readonly property color checksDarkFirst: "#303030"

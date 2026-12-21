@@ -1209,6 +1209,35 @@ TEST(Stage, ASurroundWithAMarginIsWhereTheLookIsJudged) {
     f.page->setProperty("surround", QStringLiteral("room"));
 }
 
+// Why: the shadow around a picture on a surround lifts it from the surround; a heavy one drew a
+// dark band around it, wider than the picture's edge needs. Input: Adjust on a gray surround with
+// the shadow and no line. Truth: Theme's profile of darkness, a quarter just outside the picture
+// and the surround's own gray 8 pixels out, on each side alike.
+TEST(Stage, TheShadowIsLightAndShort) {
+    ToolPage f("startAdjust", false);
+    f.page->setProperty("surround", QStringLiteral("gray"));
+    const int widthBefore = f.page->property("frameWidth").toInt();
+    const bool shadowBefore = f.page->property("frameShadow").toBool();
+    f.page->setProperty("frameWidth", 0);
+    f.page->setProperty("frameShadow", true);
+    waitUntil([] { return false; }, 300);
+    const QImage window = f.view.grabWindow();
+    const QRect picture = f.image->mapRectToScene(f.image->imageRect()).toRect();
+    const int gray = 0x77;
+    const auto at = [&](int x, int y) { return qGreen(window.pixel(x, y)); };
+    const int middle = picture.center().y();
+    EXPECT_NEAR(at(picture.left() - 1, middle), gray * (1 - 0.244), 4) << "left, just outside";
+    EXPECT_NEAR(at(picture.right() + 1, middle), gray * (1 - 0.244), 4) << "right";
+    EXPECT_NEAR(at(picture.center().x(), picture.bottom() + 1), gray * (1 - 0.244), 4) << "below";
+    EXPECT_NEAR(at(picture.center().x(), picture.top() - 1), gray * (1 - 0.244), 4) << "above";
+    EXPECT_NEAR(at(picture.left() - 4, middle), gray * (1 - 0.087), 4);
+    EXPECT_EQ(at(picture.left() - 8, middle), gray) << "gone";
+
+    f.page->setProperty("frameWidth", widthBefore);
+    f.page->setProperty("frameShadow", shadowBefore);
+    f.page->setProperty("surround", QStringLiteral("room"));
+}
+
 TEST(Straighten, ALineDrawnOnTheImageSetsTheRotation) {
     QTemporaryDir dir;
     writeTiltedJpeg(dir);

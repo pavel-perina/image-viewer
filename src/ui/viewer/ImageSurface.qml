@@ -53,17 +53,21 @@ Item {
                 readonly property rect picture: imageView.imageRect
                 visible: imageView.status === ImageView.Ready
 
+                // One layer a pixel wider than the next, each as dark as makes the layers over a
+                // pixel at that distance darken it by Theme's profile.
                 Repeater {
-                    model: surface.shadow ? 6 : 0
+                    model: surface.shadow ? Theme.pictureShadowDarkness.length : 0
                     Rectangle {
                         required property int index
-                        readonly property real spread: 2 * (index + 1)
+                        readonly property int spread: index + 1
+                        readonly property var darkness: Theme.pictureShadowDarkness
+                        readonly property real outer: index + 1 < darkness.length ? darkness[index + 1] : 0
                         x: frame.picture.x - spread
-                        y: frame.picture.y - spread + 2
+                        y: frame.picture.y - spread
                         width: frame.picture.width + 2 * spread
                         height: frame.picture.height + 2 * spread
                         radius: spread
-                        color: Theme.pictureShadow
+                        color: Qt.alpha(Theme.pictureShadow, 1 - (1 - darkness[index]) / (1 - outer))
                     }
                 }
                 Rectangle {
