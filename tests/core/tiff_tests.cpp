@@ -889,6 +889,64 @@ TEST(Resize, SharpensDisplayPixelsAsStored) {
     }
 }
 
+// Why: 16-bit colour was averaged as stored, so fine contrast came out darker than the same
+// picture did in 8 bits or on screen. Input: random colours in 8 bits and the same values in 16
+// (times 257), reduced and enlarged. Truth: the 8-bit result, which the tests above compare with
+// the kernel; both must agree to within 8-bit rounding.
+TEST(Resize, SixteenBitColourComesOutAsEightBitDoes) {
+    constexpr int kSide = 48;
+    std::mt19937 random(7);
+    const ImageBuffer narrow = ImageBuffer::create({kSide, kSide}, PixelFormat::Bgrx8);
+    const ImageBuffer wide = ImageBuffer::create({kSide, kSide}, PixelFormat::Rgba16);
+    for (int y = 0; y < kSide; ++y) {
+        auto* n = reinterpret_cast<std::uint8_t*>(narrow.row(y));
+        auto* w = reinterpret_cast<std::uint16_t*>(wide.row(y));
+        for (int x = 0; x < kSide; ++x, n += 4, w += 4) {
+            for (int c = 0; c < 3; ++c) {
+                n[2 - c] = static_cast<std::uint8_t>(random());
+                w[c] = static_cast<std::uint16_t>(n[2 - c] * 257);
+            }
+            n[3] = 255;
+            w[3] = 65535;
+        }
+    }
+    for (const Size size : {Size{24, 24}, Size{17, 31}, Size{70, 60}}) {
+        const ImageBuffer small = resize(narrow, size);
+        const ImageBuffer deep = resize(wide, size);
+        for (int y = 0; y < size.height; ++y) {
+            const auto* n = reinterpret_cast<const std::uint8_t*>(small.row(y));
+            const auto* w = reinterpret_cast<const std::uint16_t*>(deep.row(y));
+            for (int x = 0; x < size.width; ++x, n += 4, w += 4) {
+                for (int c = 0; c < 3; ++c) {
+                    // The 8-bit table for encoding is up to a step off near black when enlarging.
+                    ASSERT_NEAR(w[c] / 257.0, n[2 - c], 1.1) << size.width << " at " << x << "," << y;
+                }
+                ASSERT_EQ(w[3], 65535);
+            }
+        }
+    }
+}
+
+// Why: a picture goes to linear light and back, which must not shift 16-bit values. Input: flat
+// colour at values over the whole range, denser near black. Truth: the value itself.
+TEST(Resize, KeepsFlatSixteenBitColourExactly) {
+    for (int value = 0; value <= 65535; value += value < 2000 ? 7 : 251) {
+        const ImageBuffer flat = ImageBuffer::create({12, 10}, PixelFormat::Rgba16);
+        for (int y = 0; y < 10; ++y) {
+            std::fill_n(reinterpret_cast<std::uint16_t*>(flat.row(y)), 48, static_cast<std::uint16_t>(value));
+        }
+        for (const Size size : {Size{5, 3}, Size{19, 13}}) {
+            const ImageBuffer resized = resize(flat, size);
+            for (int y = 0; y < size.height; ++y) {
+                const auto* row = reinterpret_cast<const std::uint16_t*>(resized.row(y));
+                for (int i = 0; i < size.width * 4; ++i) {
+                    ASSERT_EQ(row[i], value) << size.width << "x" << size.height << " at " << y << "," << i;
+                }
+            }
+        }
+    }
+}
+
 TEST(Resize, GivesUpWhenStopped) {
     const ImageBuffer source = ImageBuffer::create({64, 64}, PixelFormat::Bgrx8);
     std::memset(source.data(), 90, source.stride() * 64);

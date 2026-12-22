@@ -378,17 +378,19 @@ const std::array<std::uint8_t, kEncodeSteps + 1>& linearToSrgbTable() {
     return table;
 }
 
-// Linear light as display values from 0 to 1, for more steps than 8 bits have. The entries are
-// close enough that rounding to one is at most 0.03 of an 8-bit step off, near black.
+// Linear light as display values from 0 to 1, for more steps than 8 bits have. Read between the
+// entries it is off by less than 0.01 of a 16-bit step.
 float displayValue(float linear) {
     static const std::vector<float> table = [] {
-        std::vector<float> values(65536);
-        for (int i = 0; i < 65536; ++i) {
+        std::vector<float> values(65537);
+        for (int i = 0; i < 65537; ++i) {
             values[static_cast<std::size_t>(i)] = static_cast<float>(srgbEncode(i / 65535.0));
         }
         return values;
     }();
-    return table[static_cast<std::size_t>(std::clamp(linear, 0.0F, 1.0F) * 65535.0F + 0.5F)];
+    const float at = std::clamp(linear, 0.0F, 1.0F) * 65535.0F;
+    const auto entry = static_cast<std::size_t>(at);
+    return std::lerp(table[entry], table[entry + 1], at - static_cast<float>(entry));
 }
 
 // One channel of a row as floats that can be mixed, and back. Sharpening works on display values:
@@ -423,6 +425,26 @@ struct DisplaySamples {
     static float toDisplay(float value, int channel) { return channel < 3 ? displayValue(value) : value; }
     static std::uint8_t encodeDisplay(float value, int channel) {
         return static_cast<std::uint8_t>(std::clamp(channel < 3 ? value * 255.0F : value, 0.0F, 255.0F) + 0.5F);
+    }
+};
+
+// The same for 16-bit colour, R, G, B and the one that is not light.
+struct WideDisplaySamples {
+    static constexpr bool kDecoded = true;
+    static float decode(std::uint16_t value, int channel) {
+        static const std::vector<float> table = [] {
+            std::vector<float> values(65536);
+            for (int i = 0; i < 65536; ++i) {
+                values[static_cast<std::size_t>(i)] = static_cast<float>(srgbDecode(i / 65535.0));
+            }
+            return values;
+        }();
+        return channel < 3 ? table[value] : static_cast<float>(value);
+    }
+    static std::uint16_t encode(float value, int channel) { return encodeDisplay(toDisplay(value, channel), channel); }
+    static float toDisplay(float value, int channel) { return channel < 3 ? displayValue(value) : value; }
+    static std::uint16_t encodeDisplay(float value, int channel) {
+        return static_cast<std::uint16_t>(std::clamp(channel < 3 ? value * 65535.0F : value, 0.0F, 65535.0F) + 0.5F);
     }
 };
 
@@ -786,7 +808,7 @@ ImageBuffer resize(const ImageBuffer& source, Size size, const std::stop_token& 
     case PixelFormat::Bgrx8:   return resizeTyped<std::uint8_t, 4, DisplaySamples>(source, size, stop);
     case PixelFormat::Gray8:   return resizeTyped<std::uint8_t, 1, DisplaySamples>(source, size, stop);
     case PixelFormat::Gray16:  return resizeTyped<std::uint16_t, 1, PlainSamples<std::uint16_t>>(source, size, stop);
-    case PixelFormat::Rgba16:  return resizeTyped<std::uint16_t, 4, PlainSamples<std::uint16_t>>(source, size, stop);
+    case PixelFormat::Rgba16:  return resizeTyped<std::uint16_t, 4, WideDisplaySamples>(source, size, stop);
     case PixelFormat::Gray32F: return resizeTyped<float, 1, PlainSamples<float>>(source, size, stop);
     case PixelFormat::Rgba32F: return resizeTyped<float, 4, PlainSamples<float>>(source, size, stop);
     }

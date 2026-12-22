@@ -56,8 +56,9 @@ Adjust Colours in [a file of its own](adjust-colours.md).
   crop the middle to fill it, or stretch, and remembers the answer.
 * Wallpaper is two steps: crop at the screen's ratio where the picture should be, then resize
   to the screen's size, which is then within a pixel.
-* It uses the Magic Kernel Sharp resize of thumbnails on the full-size picture: 8-bit images are
-  reduced in linear light and sharpened on display values. The edit keeps the size and whether to fill, so undo and replay give
+* It uses the Magic Kernel Sharp resize of thumbnails on the full-size picture: 8-bit images and
+  16-bit colour are reduced in linear light and sharpened on display values. Deeper gray and floats
+  are filtered as stored, as they are often measurements, or linear already. The edit keeps the size and whether to fill, so undo and replay give
   the same result. Sizes are limited to what can still be saved whole.
 * The density in the EXIF is scaled with the pixels (`scaleExifResolution`), so that a pixel
   still spans what it did: halving a 600 dpi scan gives 300 dpi, not a print twice as small at

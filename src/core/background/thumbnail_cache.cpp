@@ -34,8 +34,8 @@ namespace {
 constexpr int kMaxCaptureTimes = 200'000;
 constexpr int kSchemaVersion = 1;
 // Raise when thumbnails would come out differently, so that old ones are made again.
-constexpr int kFilterVersion = 5;  // 2: TIFFs with alpha, 3: alpha is kept, 4: float colours with a profile,
-                                   // 5: sharpened in display encoding
+constexpr int kFilterVersion = 6;  // 2: TIFFs with alpha, 3: alpha is kept, 4: float colours with a profile,
+                                   // 5: sharpened in display encoding, 6: 16-bit colour in linear light
 constexpr int kJpegQuality = 92;
 #ifdef IV_HAVE_JXL
 // About as large as JPEG at the quality above, with about 40% less RMS error.

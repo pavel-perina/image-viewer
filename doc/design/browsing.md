@@ -51,7 +51,7 @@ Folders, thumbnails, the file chooser and what is done with files.
   hold at once (512 MB) goes through generated levels, which are built a tile at a time.
 * The CPU resize runs as the Magic Kernel across, the same down, then -1/4 3/2 -1/4 in each
   direction on the result. That is Magic Kernel Sharp 2013 with fewer source pixels read, and with
-  the sharpening of 8-bit pictures on display values, as [on screen](images.md#rendering).
+  the sharpening on display values, as [on screen](images.md#rendering).
 * Thumbnails are kept on disk in a SQLite file under the system's cache folder, up to 512 MB, with
   the least recently used going first. They are JPEG XL at distance 0.5, which is about the size of
   JPEG at quality 92 with about 40% less RMS error, measured on two small images, and still decodes

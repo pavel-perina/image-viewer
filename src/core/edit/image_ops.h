@@ -39,8 +39,9 @@ ImageBuffer halve(const ImageBuffer& source);
 void halveRows(const ImageBuffer& strip, int stripY, int fullHeight, const ImageBuffer& target, int firstRow, int endRow);
 
 // Any size to any size with Magic Kernel Sharp 2013, stretched along when reducing. 8-bit images
-// are reduced in linear light, assuming the sRGB curve, and then sharpened as stored, and other
-// formats are filtered as they are throughout. Works on the whole image, so use it for what has to be right, not for what has to be drawn quickly.
+// and 16-bit colour are filtered in linear light, assuming the sRGB curve, and when reducing
+// sharpened as stored. Deeper gray and floats, often measurements or linear already, are filtered
+// as they are throughout. Works on the whole image, so use it for what has to be right, not for what has to be drawn quickly.
 // A picture with alpha keeps it, and is filtered with its colours multiplied by alpha, so the
 // colour stored under transparency does not show at edges.
 // A stop request makes it give up between rows and return an empty buffer.
