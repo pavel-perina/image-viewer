@@ -945,6 +945,85 @@ TEST(Editing, TheResizeDialogKeepsTheRatioOrFillsAnother) {
     EXPECT_EQ(image->imageHeight(), 30);
 }
 
+// Why: the sharpening chosen in the dialog has to reach the pixels, and only matters where pixels
+// are lost. Input: a hard black and white pattern halved from the dialog with None and with High.
+// Truth: the range of the shown picture, which sharpening widens; and the choice is unavailable at
+// the picture's own size, enlarged, and where a crop to fill leaves only enlarging.
+TEST(Editing, TheResizeDialogSharpensAsChosen) {
+    QTemporaryDir dir;
+    TiffImage image;
+    image.width = 120;
+    image.height = 120;
+    image.pixel = [](int x, int y) { return (x / 5 + y / 5) % 2 != 0 ? Rgb{170, 170, 170} : Rgb{90, 90, 90}; };
+    const QString path = dir.filePath(QStringLiteral("a.tif"));
+    iv::test::writeTiff(QFileInfo(path).filesystemFilePath(), {image});
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.setData(R"(
+        import QtQuick
+        import ImageViewer
+        Window {
+            width: 600; height: 500; visible: true
+            property alias view: image
+            property alias dialog: dialog
+            ImageView { id: image; anchors.fill: parent }
+            ResizeDialog { id: dialog; view: image }
+        }
+    )", QUrl());
+    ASSERT_TRUE(component.isReady()) << component.errorString().toStdString();
+    std::unique_ptr<QObject> root(component.create());
+    auto* view = root->property("view").value<ImageView*>();
+    auto* dialog = root->property("dialog").value<QObject*>();
+    view->setSource(path);
+    ASSERT_TRUE(settled(view));
+    auto* content = dialog->property("contentItem").value<QQuickItem*>();
+    QQuickItem* width = findNamed(content, QStringLiteral("resizeWidth"));
+    QQuickItem* sharpening = findNamed(content, QStringLiteral("resizeSharpening"));
+    ASSERT_NE(width, nullptr);
+    ASSERT_NE(sharpening, nullptr);
+    EXPECT_EQ(sharpening->property("currentIndex").toInt(), 1) << "Standard unless chosen otherwise";
+
+    std::array<int, 3> range{};
+    for (const int choice : {0, 2}) {
+        QMetaObject::invokeMethod(dialog, "open");
+        ASSERT_TRUE(waitUntil([&] { return dialog->property("opened").toBool(); }));
+        EXPECT_FALSE(sharpening->isEnabled()) << "nothing is lost at the picture's own size";
+        width->setProperty("value", 240);
+        EXPECT_FALSE(sharpening->isEnabled());
+        width->setProperty("value", 60);
+        EXPECT_TRUE(sharpening->isEnabled());
+        sharpening->setProperty("currentIndex", choice);
+        QMetaObject::invokeMethod(sharpening, "activated", Q_ARG(int, choice));
+        QMetaObject::invokeMethod(dialog, "accept");
+        ASSERT_TRUE(waitUntil([&] { return view->status() == ImageView::Status::Ready && view->imageWidth() == 60; }));
+        ASSERT_TRUE(waitUntil([&] { return !dialog->property("visible").toBool(); }));
+        QTest::qWait(100);
+        const QImage shot = qobject_cast<QQuickWindow*>(root.get())->grabWindow();
+        int low = 255;
+        int high = 0;
+        const QPoint middle(shot.width() / 2, shot.height() / 2);
+        for (int y = -20; y < 20; ++y) {
+            for (int x = -20; x < 20; ++x) {
+                const int value = shot.pixelColor(middle + QPoint(x, y)).red();
+                low = std::min(low, value);
+                high = std::max(high, value);
+            }
+        }
+        range[static_cast<std::size_t>(choice)] = high - low;
+        view->undo();
+        ASSERT_TRUE(settled(view));
+    }
+    EXPECT_LE(range[0], 82) << "never past the picture's own tones";
+    EXPECT_GT(range[2], range[0] + 10);
+
+    // Filling a wide shape from a square keeps its whole width, which is then enlarged.
+    QMetaObject::invokeMethod(dialog, "open");
+    ASSERT_TRUE(waitUntil([&] { return dialog->property("opened").toBool(); }));
+    const QVariantMap screen{{QStringLiteral("width"), 200}, {QStringLiteral("height"), 100}};
+    QMetaObject::invokeMethod(dialog, "applyPreset", Q_ARG(QVariant, screen));
+    EXPECT_FALSE(sharpening->isEnabled());
+}
+
 TEST(Editing, LosslessJpegToolsWaitUntilTheEditsAreGone) {
     QTemporaryDir dir;
     const QString path = writeTurnedJpeg(dir);

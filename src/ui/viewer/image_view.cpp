@@ -1919,7 +1919,7 @@ void ImageView::frameImage(const QVariantMap& look) {
     d.showEdit();
 }
 
-void ImageView::resizeImage(int width, int height, bool fill) {
+void ImageView::resizeImage(int width, int height, bool fill, int sharpening) {
     Impl& d = *m_impl;
     if (!resizeProblem(width, height).isEmpty()) {
         return;
@@ -1930,7 +1930,7 @@ void ImageView::resizeImage(int width, int height, bool fill) {
     if (d.edit->size() == Size{width, height}) {
         return;
     }
-    d.edit->apply(ResizeEdit{{width, height}, fill});
+    d.edit->apply(ResizeEdit{{width, height}, fill, static_cast<Sharpening>(std::clamp(sharpening, 0, 2))});
     d.showEdit();
 }
 

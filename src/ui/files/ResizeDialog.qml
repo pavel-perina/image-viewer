@@ -31,6 +31,12 @@ AppDialog {
         }
         return Qt.size(w, h)
     }
+    // Whether pixels are lost in any direction, which is what the sharpening is for. A crop to
+    // fill keeps one side whole, so there both sides of the target have to be smaller.
+    readonly property bool reduces: {
+        const narrower = target.width < imageWidth, lower = target.height < imageHeight
+        return otherRatio && settings.mode === "fill" ? narrower && lower : narrower || lower
+    }
     readonly property string problem: visible ? view.resizeProblem(target.width, target.height) : ""
 
     title: "Resize"
@@ -42,6 +48,7 @@ AppDialog {
         category: "Resize"
         property bool keepRatio: true
         property string mode: "fill"  // for another ratio: fit, fill (crop the middle) or stretch
+        property int sharpening: 1  // none, standard, high
     }
 
     // Starts from the size the image has.
@@ -56,7 +63,7 @@ AppDialog {
 
     onAccepted: {
         if (problem === "")
-            view.resizeImage(target.width, target.height, otherRatio && settings.mode === "fill")
+            view.resizeImage(target.width, target.height, otherRatio && settings.mode === "fill", settings.sharpening)
     }
 
     property bool setting: false
@@ -135,6 +142,20 @@ AppDialog {
                 id: heightBox
                 objectName: "resizeHeight"
                 onValueChanged: if (!dialog.setting) dialog.setHeight(value)
+            }
+        }
+
+        RowLayout {
+            spacing: 10
+            enabled: dialog.reduces
+            Label { text: "Sharpening" }
+            ComboBox {
+                objectName: "resizeSharpening"
+                Layout.fillWidth: true
+                model: ["None", "Standard", "High"]
+                currentIndex: settings.sharpening
+                onActivated: (index) => settings.sharpening = index
+                Accessible.name: "Sharpening"
             }
         }
 

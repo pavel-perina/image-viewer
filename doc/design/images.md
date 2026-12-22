@@ -180,12 +180,7 @@ Cameras store a finished JPEG in the RAW. That is shown, with nothing developed 
   level by up to 1.25, which shows as blur just above each level's scale. Sharp resampling uses
   Magic Kernel Sharp 2013. When reducing, the Magic Kernel runs across and down in linear light,
   and a third pass applies Sharp's -1/4, 3/2, -1/4 to the reduced picture in display encoding.
-* **Why the sharpening is not in linear light:** the average of light has to be, or fine contrast
-  darkens, but the same overshoot in light is far more visible in the shadows. An edge from 32 to
-  160 went down to 0 on its dark side and up to 166 on its light one; on display values it gives
-  about 20 and 172. A weaker linear sharpening would soften texture that had no such lines. No
-  limit on the overshoot follows: it would also weaken hair, grass and glints, which are the
-  darkest or lightest pixels around them.
+  Why not all of it in linear light: [below](#linear-light-when-and-when-not).
 * When enlarging, up to 200%, the kernel's units are texels of the source, so the sharpening
   cannot be split off, and the whole kernel runs in linear light in the first two passes.
 * It is built from `ShaderEffect` and layers, public API only. Tiles cannot be filtered one by
@@ -215,6 +210,50 @@ Cameras store a finished JPEG in the RAW. That is shown, with nothing developed 
   saving power, so only the ratio compares with the frame times above.
 * The passes assume the sRGB curve, so with another display profile linear light is
   approximate.
+
+## Linear light: when and when not
+
+**Neither is right or wrong:** each keeps one thing and gives up another, and which loss matters less
+depends on the picture. These are our choices and what they cost. What light would do by itself is
+computed in linear light; what is judged by eye, or is defined on stored values, on display values
+(the sRGB curve), whose equal steps look about equal, as equal steps of light do not.
+
+| Operation | Where | Why |
+| --- | --- | --- |
+| Averaging pixels: reducing, levels, turning | linear | An average stands for the light of an area seen from afar. Black and white pixels average to 188, while the 128 of display values darkens lights at night and sky between twigs. The cost: dark text on white comes out lighter and thinner |
+| White balance, exposure, tone, haze | linear | They undo or repeat what happened to the light |
+| Sharpening after reducing | display | It is contrast for the eye, see below |
+| Saturation, vibrance, lightness | Oklab | Even steps for the eye, with hue apart from chroma |
+| Colour tables, curves, luma of JPEG | display | Defined on stored values |
+| Blending over a backdrop, dither | display | As other programs blend, so a file looks the same; dither hides steps of the output |
+| Deeper gray and floats in Resize | as stored | Often measurements, or linear already |
+
+**Sharpening** adds and takes away the same amount on both sides of an edge. In light, that amount is
+a small part of the light side and all of the dark one:
+
+| Case, 8-bit values | Before | Linear | Display |
+| --- | --- | --- | --- |
+| Edge from 32 to 160, dark side | 32 | 0 | 20 |
+| The same edge, light side | 160 | 166 | 172 |
+| Black line on white, covering half a pixel | 188 | 137 | 155 |
+| White line on black, covering half a pixel | 188 | 225 | 255 |
+
+* **For display values:** no black outlines around light text on a dark screen, or on branches against
+  the sky. We mind these more, as the outline was not in the picture; that is a preference.
+* **For linear light:** dark text on white is bolder. On display values it comes out thinner and
+  greyer, which shows on scans and screenshots of documents. For those alone linear light would be the
+  better choice; High in Resize gives some of it back.
+* The kernel's author does all of it in linear light in his reference program.
+* **No difference** for texture of low contrast, where the curve is nearly straight.
+* A weaker linear sharpening trades one for the other: no single strength suits both sides of an edge, and it
+  would soften texture that had no outlines.
+* A limit on the overshoot by the pixels around was tried on a branch and left out: it also weakens
+  hair, grass and glints, which are the darkest or lightest pixels around them.
+
+**Exceptions as things are:** enlarging runs the whole kernel in linear light, as it cannot be split.
+Levels and Straighten still average 16-bit colour as stored, which darkens its fine contrast. So does
+the first level of a picture too large for all its levels in memory, in 8 bits too, as it is reduced
+by more than half in one go (`scanBase`).
 
 ## Colour management
 

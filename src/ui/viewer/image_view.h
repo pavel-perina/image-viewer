@@ -270,8 +270,9 @@ public:
     // Keeps a rectangle of the image as shown.
     Q_INVOKABLE void crop(const QRect& rect);
     // Scales the image as shown to exactly that size; with fill, a different ratio crops the
-    // middle instead of stretching. resizeProblem says why a size cannot be used, or is empty.
-    Q_INVOKABLE void resizeImage(int width, int height, bool fill);
+    // middle instead of stretching. What is reduced is sharpened: 0 not at all, 1 as on screen, 2
+    // more. resizeProblem says why a size cannot be used, or is empty.
+    Q_INVOKABLE void resizeImage(int width, int height, bool fill, int sharpening = 1);
     Q_INVOKABLE QString resizeProblem(int width, int height) const;
     // Frames and a shadow around the image, as FrameEdit: the look is {frames: [{width,
     // colour}, ...] outer first, shadow, transparent}. The size it gives, why it cannot be

@@ -679,8 +679,19 @@ AxisFilter axisFilter(int sourceLength, int targetLength) {
     return filter;
 }
 
-// Applies -1/4 3/2 -1/4 along lines of an image of floats, one line after another.
-void sharpenLines(float* data, int lines, int length, std::size_t pixelStep, std::size_t lineStep, int channels) {
+float sharpeningStrength(Sharpening sharpening) {
+    switch (sharpening) {
+    case Sharpening::None:     return 0.0F;
+    case Sharpening::Standard: return 1.0F;
+    case Sharpening::High:     return 1.32F;
+    }
+    return 1.0F;
+}
+
+// Applies -s/4, 1 + s/2, -s/4 along lines of an image of floats, one line after another.
+void sharpenLines(float* data, int lines, int length, std::size_t pixelStep, std::size_t lineStep, int channels, float strength) {
+    const float side = strength / 4;
+    const float middle = 1 + strength / 2;
     std::vector<float> line(static_cast<std::size_t>(length));
     for (int l = 0; l < lines; ++l) {
         for (int c = 0; c < channels; ++c) {
@@ -691,14 +702,14 @@ void sharpenLines(float* data, int lines, int length, std::size_t pixelStep, std
             for (int i = 0; i < length; ++i) {
                 const float before = line[static_cast<std::size_t>(std::max(i - 1, 0))];
                 const float after = line[static_cast<std::size_t>(std::min(i + 1, length - 1))];
-                start[static_cast<std::size_t>(i) * pixelStep] = 1.5F * line[static_cast<std::size_t>(i)] - 0.25F * (before + after);
+                start[static_cast<std::size_t>(i) * pixelStep] = middle * line[static_cast<std::size_t>(i)] - side * (before + after);
             }
         }
     }
 }
 
 template <typename Sample, int Channels, typename Samples>
-ImageBuffer resizeTyped(const ImageBuffer& source, Size size, const std::stop_token& stop) {
+ImageBuffer resizeTyped(const ImageBuffer& source, Size size, const std::stop_token& stop, float strength) {
     const ImageBuffer target = ImageBuffer::create(size, source.format()).withAlpha(source.hasAlpha());
     const bool alpha = Channels == 4 && source.hasAlpha();
     const AxisFilter across = axisFilter(source.width(), size.width);
@@ -755,7 +766,7 @@ ImageBuffer resizeTyped(const ImageBuffer& source, Size size, const std::stop_to
             change(result.data() + i);
         }
     };
-    const bool sharpen = across.sharpenAfter || down.sharpenAfter;
+    const bool sharpen = strength > 0 && (across.sharpenAfter || down.sharpenAfter);
     const bool onDisplayValues = Samples::kDecoded && sharpen;
     if constexpr (Samples::kDecoded) {
         if (sharpen) {
@@ -773,11 +784,11 @@ ImageBuffer resizeTyped(const ImageBuffer& source, Size size, const std::stop_to
             });
         }
     }
-    if (across.sharpenAfter) {
-        sharpenLines(result.data(), size.height, size.width, Channels, rowLength, Channels);
+    if (sharpen && across.sharpenAfter) {
+        sharpenLines(result.data(), size.height, size.width, Channels, rowLength, Channels, strength);
     }
-    if (down.sharpenAfter) {
-        sharpenLines(result.data(), size.width, size.height, rowLength, Channels, Channels);
+    if (sharpen && down.sharpenAfter) {
+        sharpenLines(result.data(), size.width, size.height, rowLength, Channels, Channels, strength);
     }
 
     if (alpha) {
@@ -800,17 +811,18 @@ ImageBuffer resizeTyped(const ImageBuffer& source, Size size, const std::stop_to
 
 }  // namespace
 
-ImageBuffer resize(const ImageBuffer& source, Size size, const std::stop_token& stop) {
+ImageBuffer resize(const ImageBuffer& source, Size size, const std::stop_token& stop, Sharpening sharpening) {
     if (source.size() == size) {
         return source;
     }
+    const float strength = sharpeningStrength(sharpening);
     switch (source.format()) {
-    case PixelFormat::Bgrx8:   return resizeTyped<std::uint8_t, 4, DisplaySamples>(source, size, stop);
-    case PixelFormat::Gray8:   return resizeTyped<std::uint8_t, 1, DisplaySamples>(source, size, stop);
-    case PixelFormat::Gray16:  return resizeTyped<std::uint16_t, 1, PlainSamples<std::uint16_t>>(source, size, stop);
-    case PixelFormat::Rgba16:  return resizeTyped<std::uint16_t, 4, WideDisplaySamples>(source, size, stop);
-    case PixelFormat::Gray32F: return resizeTyped<float, 1, PlainSamples<float>>(source, size, stop);
-    case PixelFormat::Rgba32F: return resizeTyped<float, 4, PlainSamples<float>>(source, size, stop);
+    case PixelFormat::Bgrx8:   return resizeTyped<std::uint8_t, 4, DisplaySamples>(source, size, stop, strength);
+    case PixelFormat::Gray8:   return resizeTyped<std::uint8_t, 1, DisplaySamples>(source, size, stop, strength);
+    case PixelFormat::Gray16:  return resizeTyped<std::uint16_t, 1, PlainSamples<std::uint16_t>>(source, size, stop, strength);
+    case PixelFormat::Rgba16:  return resizeTyped<std::uint16_t, 4, WideDisplaySamples>(source, size, stop, strength);
+    case PixelFormat::Gray32F: return resizeTyped<float, 1, PlainSamples<float>>(source, size, stop, strength);
+    case PixelFormat::Rgba32F: return resizeTyped<float, 4, PlainSamples<float>>(source, size, stop, strength);
     }
     return {};
 }

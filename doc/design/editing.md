@@ -57,9 +57,17 @@ Adjust Colours in [a file of its own](adjust-colours.md).
 * Wallpaper is two steps: crop at the screen's ratio where the picture should be, then resize
   to the screen's size, which is then within a pixel.
 * It uses the Magic Kernel Sharp resize of thumbnails on the full-size picture: 8-bit images and
-  16-bit colour are reduced in linear light and sharpened on display values. Deeper gray and floats
-  are filtered as stored, as they are often measurements, or linear already. The edit keeps the size and whether to fill, so undo and replay give
-  the same result. Sizes are limited to what can still be saved whole.
+  16-bit colour are reduced in linear light and sharpened on display values, deeper gray and
+  floats filtered as stored ([why](images.md#linear-light-when-and-when-not)). The edit keeps the
+  size, whether to fill and the sharpening, so undo and replay give the same result. Sizes are
+  limited to what can still be saved whole.
+* **Sharpening** is None, Standard or High: the weights -s/4, 1 + s/2, -s/4 with s of 0, 1 and 1.32.
+  Standard is the kernel as published and as the screen shows; with it the kernel is exactly zero
+  one pixel from its centre. None is for pictures edited further, High for small ones on the web;
+  its 1.32 is what [the kernel's author](https://johncostella.com/magic/) set for Instagram. The
+  choice is remembered, and unavailable when nothing is reduced.
+* There is no choice of the filter or of linear light, though either has its uses, nor presets by
+  content: each would need explaining in the dialog, for a difference few pictures show.
 * The density in the EXIF is scaled with the pixels (`scaleExifResolution`), so that a pixel
   still spans what it did: halving a 600 dpi scan gives 300 dpi, not a print twice as small at
   600. A crop or a frame keeps it. Turning by a quarter does not swap a density that differs

@@ -947,6 +947,32 @@ TEST(Resize, KeepsFlatSixteenBitColourExactly) {
     }
 }
 
+// Why: the Resize dialog offers three strengths, for pictures that are edited further and for small
+// ones on the web. Input: a random 8-bit row reduced with each. Truth: None is the reduced picture
+// itself, so the others must be it sharpened with -s/4, 1 + s/2, -s/4 for s of 1 and 1.32, to
+// within the rounding of None. Enlarged, all three are the same.
+TEST(Resize, SharpensAsStronglyAsAsked) {
+    std::mt19937 random(9);
+    const ImageBuffer source = ImageBuffer::create({400, 1}, PixelFormat::Gray8);
+    for (int x = 0; x < 400; ++x) {
+        reinterpret_cast<std::uint8_t*>(source.row(0))[x] = static_cast<std::uint8_t>(random());
+    }
+    const auto row = [](const ImageBuffer& image) { return reinterpret_cast<const std::uint8_t*>(image.row(0)); };
+    const ImageBuffer none = resize(source, {150, 1}, {}, Sharpening::None);
+    for (const auto& [sharpening, s] : {std::pair{Sharpening::Standard, 1.0}, std::pair{Sharpening::High, 1.32}}) {
+        const ImageBuffer sharp = resize(source, {150, 1}, {}, sharpening);
+        for (int x = 1; x < 149; ++x) {
+            const double expected = (1 + s / 2) * row(none)[x] - s / 4 * (row(none)[x - 1] + row(none)[x + 1]);
+            ASSERT_NEAR(row(sharp)[x], std::clamp(expected, 0.0, 255.0), 2.5) << "strength " << s << " at " << x;
+        }
+    }
+    const ImageBuffer standard = resize(source, {700, 1});
+    for (const Sharpening sharpening : {Sharpening::None, Sharpening::High}) {
+        const ImageBuffer large = resize(source, {700, 1}, {}, sharpening);
+        EXPECT_TRUE(std::equal(row(large), row(large) + 700, row(standard)));
+    }
+}
+
 TEST(Resize, GivesUpWhenStopped) {
     const ImageBuffer source = ImageBuffer::create({64, 64}, PixelFormat::Bgrx8);
     std::memset(source.data(), 90, source.stride() * 64);

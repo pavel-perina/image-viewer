@@ -79,7 +79,7 @@ ImageBuffer applyEdit(const ImageBuffer& pixels, const Edit& edit, const std::st
                                      if (from.width() == scale.size.width && from.height() == scale.size.height) {
                                          return from;
                                      }
-                                     return resize(from, scale.size, stop);
+                                     return resize(from, scale.size, stop, scale.sharpening);
                                  },
                                  [&](const TiltEdit& tilt) {
                                      if (tilt.tilt.isZero()) {

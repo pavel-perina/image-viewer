@@ -38,14 +38,20 @@ ImageBuffer halve(const ImageBuffer& source);
 // The target says whether there is alpha.
 void halveRows(const ImageBuffer& strip, int stripY, int fullHeight, const ImageBuffer& target, int firstRow, int endRow);
 
+// How strongly Magic Kernel Sharp sharpens what it has reduced: the weights are -s/4, 1 + s/2, -s/4
+// in each direction, with s of 0, 1 (the kernel as published) and 1.32.
+enum class Sharpening { None, Standard, High };
+
 // Any size to any size with Magic Kernel Sharp 2013, stretched along when reducing. 8-bit images
 // and 16-bit colour are filtered in linear light, assuming the sRGB curve, and when reducing
 // sharpened as stored. Deeper gray and floats, often measurements or linear already, are filtered
 // as they are throughout. Works on the whole image, so use it for what has to be right, not for what has to be drawn quickly.
 // A picture with alpha keeps it, and is filtered with its colours multiplied by alpha, so the
 // colour stored under transparency does not show at edges.
+// The sharpening is for what is reduced; a direction that is enlarged always has the kernel's own.
 // A stop request makes it give up between rows and return an empty buffer.
-ImageBuffer resize(const ImageBuffer& source, Size size, const std::stop_token& stop = {});
+ImageBuffer resize(const ImageBuffer& source, Size size, const std::stop_token& stop = {},
+                   Sharpening sharpening = Sharpening::Standard);
 
 // A picture of the given size whose pixel centres are taken from the source where a projective
 // transform of target pixel coordinates leads, row by row as 3 x 3, with a Catmull-Rom cubic.

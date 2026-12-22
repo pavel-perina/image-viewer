@@ -27,6 +27,7 @@ struct CropEdit {
 struct ResizeEdit {
     Size size;
     bool fill = false;
+    Sharpening sharpening = Sharpening::Standard;
     bool operator==(const ResizeEdit&) const = default;
 };
 

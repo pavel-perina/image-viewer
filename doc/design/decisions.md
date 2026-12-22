@@ -39,6 +39,12 @@ its area. Change what it replaces rather than adding below it, so that no file s
   registrations include each header by its name alone, so each library lists every folder holding
   a QML type as a private include folder.
 
+## Linear light for averages, display values for what the eye judges
+
+* Pixels are averaged in linear light, assuming the sRGB curve, and sharpened on display values.
+  Anything new that mixes, scales or sharpens pixels follows the table and the reasons in
+  [images.md](images.md#linear-light-when-and-when-not), or says there why not.
+
 ## Three tiers of reuse, kept by a list and a test
 
 * The kit serves any Qt program, the reusable parts any image program, and the rest is this
