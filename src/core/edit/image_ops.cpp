@@ -378,9 +378,25 @@ const std::array<std::uint8_t, kEncodeSteps + 1>& linearToSrgbTable() {
     return table;
 }
 
-// One channel of a row as floats that can be mixed, and back.
+// Linear light as display values from 0 to 1, for more steps than 8 bits have. The entries are
+// close enough that rounding to one is at most 0.03 of an 8-bit step off, near black.
+float displayValue(float linear) {
+    static const std::vector<float> table = [] {
+        std::vector<float> values(65536);
+        for (int i = 0; i < 65536; ++i) {
+            values[static_cast<std::size_t>(i)] = static_cast<float>(srgbEncode(i / 65535.0));
+        }
+        return values;
+    }();
+    return table[static_cast<std::size_t>(std::clamp(linear, 0.0F, 1.0F) * 65535.0F + 0.5F)];
+}
+
+// One channel of a row as floats that can be mixed, and back. Sharpening works on display values:
+// what kDecoded says was made linear for mixing goes through toDisplay first and leaves through
+// encodeDisplay.
 template <typename Sample>
 struct PlainSamples {
+    static constexpr bool kDecoded = false;
     static float decode(Sample value, int) { return static_cast<float>(value); }
     static Sample encode(float value, int) {
         if constexpr (std::is_floating_point_v<Sample>) {
@@ -394,6 +410,7 @@ struct PlainSamples {
 
 // The channels are B, G, R and the unused one, which is not light.
 struct DisplaySamples {
+    static constexpr bool kDecoded = true;
     static float decode(std::uint8_t value, int channel) {
         return channel < 3 ? srgbToLinearTable()[value] : static_cast<float>(value);
     }
@@ -402,6 +419,10 @@ struct DisplaySamples {
             return static_cast<std::uint8_t>(std::clamp(value, 0.0F, 255.0F) + 0.5F);
         }
         return linearToSrgbTable()[static_cast<std::size_t>(std::clamp(value, 0.0F, 1.0F) * kEncodeSteps + 0.5F)];
+    }
+    static float toDisplay(float value, int channel) { return channel < 3 ? displayValue(value) : value; }
+    static std::uint8_t encodeDisplay(float value, int channel) {
+        return static_cast<std::uint8_t>(std::clamp(channel < 3 ? value * 255.0F : value, 0.0F, 255.0F) + 0.5F);
     }
 };
 
@@ -597,8 +618,9 @@ struct KernelSpan {
 
 // Magic Kernel Sharp is the Magic Kernel followed by the weights -1/4 3/2 -1/4 between target
 // pixels. When reducing, doing those as two steps reads 3 rather than 5 source pixels per unit of
-// the kernel, as the second step runs on the smaller image. When enlarging the kernel has no
-// room to be split, as its units are source pixels.
+// the kernel, as the second step runs on the smaller image. It also lets the second step work on
+// display values, so that it darkens beside an edge no more than it lightens. When enlarging the
+// kernel has no room to be split, as its units are source pixels.
 struct AxisFilter {
     std::vector<KernelSpan> spans;
     bool sharpenAfter = false;
@@ -706,6 +728,29 @@ ImageBuffer resizeTyped(const ImageBuffer& source, Size size, const std::stop_to
         }
     }
 
+    const auto eachPixel = [&](const auto& change) {
+        for (std::size_t i = 0; i < result.size(); i += Channels) {
+            change(result.data() + i);
+        }
+    };
+    const bool sharpen = across.sharpenAfter || down.sharpenAfter;
+    const bool onDisplayValues = Samples::kDecoded && sharpen;
+    if constexpr (Samples::kDecoded) {
+        if (sharpen) {
+            eachPixel([&](float* pixel) {
+                // The curve is for the colour itself, not for the colour times alpha.
+                if (alpha) {
+                    unpremultiply(pixel, kAlphaMax<Sample>);
+                }
+                for (int c = 0; c < Channels; ++c) {
+                    pixel[c] = Samples::toDisplay(pixel[c], c);
+                }
+                if (alpha) {
+                    premultiply(pixel, kAlphaMax<Sample>);
+                }
+            });
+        }
+    }
     if (across.sharpenAfter) {
         sharpenLines(result.data(), size.height, size.width, Channels, rowLength, Channels);
     }
@@ -714,15 +759,18 @@ ImageBuffer resizeTyped(const ImageBuffer& source, Size size, const std::stop_to
     }
 
     if (alpha) {
-        for (std::size_t i = 0; i < result.size(); i += 4) {
-            unpremultiply(result.data() + i, kAlphaMax<Sample>);
-        }
+        eachPixel([](float* pixel) { unpremultiply(pixel, kAlphaMax<Sample>); });
     }
     for (int y = 0; y < size.height; ++y) {
         auto* out = reinterpret_cast<Sample*>(target.row(y));
         const float* in = result.data() + rowLength * static_cast<std::size_t>(y);
         for (std::size_t i = 0; i < rowLength; ++i) {
-            out[i] = Samples::encode(in[i], static_cast<int>(i % Channels));
+            const int channel = static_cast<int>(i % Channels);
+            if constexpr (Samples::kDecoded) {
+                out[i] = onDisplayValues ? Samples::encodeDisplay(in[i], channel) : Samples::encode(in[i], channel);
+            } else {
+                out[i] = Samples::encode(in[i], channel);
+            }
         }
     }
     return target;

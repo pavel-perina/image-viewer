@@ -104,7 +104,7 @@ libjpeg-turbo and libjxl already use SIMD internally, so the decoders need nothi
 
 ### Where Magic Kernel Sharp runs
 
-* On the GPU: the optional sharp resampling of the view (M), as two shader passes over the
+* On the GPU: the optional sharp resampling of the view, as three shader passes over the
   level chosen for the zoom. It does not build levels.
 * On the CPU: `resize`, used for thumbnails and meant for exports. It is not used for levels.
 * Levels are made by the 1-3-3-1 halving on the CPU, which is cheaper than MKS and never

@@ -23,6 +23,7 @@
 #include <thread>
 #include <vector>
 
+#include "core/color/oklab.h"
 #include "core/edit/image_ops.h"
 #include "core/model/image_source.h"
 #include "core/background/thumbnail.h"
@@ -842,6 +843,49 @@ TEST(Resize, MatchesTheSharpKernelWhenReducing) {
             }
             ASSERT_NEAR(out[x], sum / weights, 0.05) << "width " << width << " at " << x;
         }
+    }
+}
+
+// Why: sharpening in linear light took the dark side of an edge down to black, where the same
+// weights on display values leave dips and peaks alike. Input: an 8-bit edge from 32 to 160 and
+// noise, reduced across only. Truth: the Magic Kernel in linear light, encoded, and then -1/4,
+// 3/2, -1/4, computed here in doubles; and by hand, that both sides of the edge overshoot alike.
+TEST(Resize, SharpensDisplayPixelsAsStored) {
+    const auto kernel = [](double x) {
+        x = std::abs(x);
+        return x <= 0.5 ? 0.75 - x * x : x <= 1.5 ? 0.5 * (x - 1.5) * (x - 1.5) : 0.0;
+    };
+    constexpr int kWidth = 600;
+    std::mt19937 random(5);
+    const ImageBuffer source = ImageBuffer::create({kWidth, 1}, PixelFormat::Gray8);
+    auto* in = reinterpret_cast<std::uint8_t*>(source.row(0));
+    for (int x = 0; x < kWidth; ++x) {
+        in[x] = static_cast<std::uint8_t>(x < 150 ? 32 : x < 300 ? 160 : random() % 256);
+    }
+    for (const int width : {300, 201, 77}) {
+        const double ratio = static_cast<double>(kWidth) / width;
+        std::vector<double> reduced;
+        for (int x = 0; x < width; ++x) {
+            const double centre = (x + 0.5) * ratio;
+            double sum = 0;
+            double weights = 0;
+            for (int i = static_cast<int>(std::ceil(centre - 0.5 - 1.5 * ratio)); i <= static_cast<int>(std::floor(centre - 0.5 + 1.5 * ratio)); ++i) {
+                const double weight = kernel((i + 0.5 - centre) / ratio);
+                sum += weight * srgbDecode(in[std::clamp(i, 0, kWidth - 1)] / 255.0);
+                weights += weight;
+            }
+            reduced.push_back(255 * srgbEncode(sum / weights));
+        }
+        const ImageBuffer resized = resize(source, {width, 1});
+        const auto* out = reinterpret_cast<const std::uint8_t*>(resized.row(0));
+        for (std::size_t x = 1; x + 1 < reduced.size(); ++x) {
+            const double sharp = std::clamp(1.5 * reduced[x] - 0.25 * (reduced[x - 1] + reduced[x + 1]), 0.0, 255.0);
+            ASSERT_NEAR(out[x], sharp, 0.6) << "width " << width << " at " << x;
+        }
+        const auto [dark, light] = std::minmax_element(out + 5, out + width / 2 - 5);
+        EXPECT_GE(*dark, 8) << "width " << width;
+        EXPECT_LT(*dark, 32);
+        EXPECT_GT(*light, 160);
     }
 }
 

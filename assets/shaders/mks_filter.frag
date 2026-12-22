@@ -1,36 +1,42 @@
 #version 440
-// First pass of Magic Kernel Sharp 2013, or of its sharpening step alone: the tiles, in display encoding at one texel per pixel
-// of the level, or linear already, become linear light at the view's width. Later than this nothing is encoded,
-// and the result can be negative, so it needs a float target.
+// One direction of Magic Kernel Sharp 2013, used across and then down. The tiles come in display
+// encoding at one texel per pixel of the level, or linear already, are mixed in linear light, and
+// the second pass encodes them again. Between the two the result can be negative, so it needs a
+// float target.
+//
+// When reducing this is the Magic Kernel alone, as mks_sharpen.frag sharpens the reduced picture
+// in display encoding. When enlarging the two cannot be split, as the kernel's units are texels
+// of the source, so this is the whole of Magic Kernel Sharp.
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
 
 layout(std140, binding = 0) uniform buf {
     mat4 qt_Matrix;
     float qt_Opacity;
-    float destSize;   // view width in device pixels
-    float texSize;    // width of the source
-    float ratio;      // source texels per device pixel
-    float phase;      // the source position of the view's left edge
-    float spacing;    // how far the kernel is stretched, in source texels
-    float boundLow;   // the first texel of the image in the source
-    float boundHigh;  // the texel after its last
-    float sharpenOnly; // 1 at exactly a soft level's scale
-    float linearInput; // 1 when the tiles, or the colour preview before this, are linear already
+    float down;        // 0 filters across, 1 down
+    float destSize;    // the target in that direction, in device pixels
+    float texSize;     // the source in that direction
+    float ratio;       // source texels per device pixel
+    float phase;       // the source position of the target's first edge
+    float spacing;     // how far the kernel is stretched, in source texels
+    float boundLow;    // the first texel of the image in the source
+    float boundHigh;   // the texel after its last
+    float sharpenOnly; // 1 at exactly a soft level's scale, which needs no reducing
+    float decodeInput; // 1 when the source is in display encoding
+    float encodeOutput;
 };
 layout(binding = 1) uniform sampler2D source;
 
-// At exactly a soft level's scale, Magic Kernel Sharp's sharpening step alone, -1/4, 3/2, -1/4,
-// read between texels as bilinear filtering would, for a view panned by part of a pixel. The
-// level was reduced without it, as the Magic Kernel reduces before Sharp sharpens.
-float tent(float x) {
-    return max(0.0, 1.0 - abs(x));
-}
-
 float kernel(float x) {
-    if (sharpenOnly > 0.5)
-        return 1.5 * tent(x) - 0.25 * (tent(x - 1.0) + tent(x + 1.0));
     x = abs(x);
+    // Between texels as bilinear filtering would, for a view panned by part of a pixel.
+    if (sharpenOnly > 0.5)
+        return max(0.0, 1.0 - x);
+    if (ratio >= 1.0) {
+        if (x <= 0.5)
+            return 0.75 - x * x;
+        return x <= 1.5 ? 0.5 * (x - 1.5) * (x - 1.5) : 0.0;
+    }
     if (x <= 0.5)
         return 17.0 / 16.0 - 1.75 * x * x;
     if (x <= 1.5)
@@ -85,9 +91,14 @@ vec3 toLinear(vec3 c) {
                vec3(kToLinear[i.r + 1], kToLinear[i.g + 1], kToLinear[i.b + 1]), f);
 }
 
+vec3 toDisplay(vec3 c) {
+    c = clamp(c, 0.0, 1.0);
+    return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+}
+
 void main() {
-    const float centre = phase + qt_TexCoord0.x * destSize * ratio;
-    const float radius = 2.5 * spacing;
+    const float centre = phase + (down > 0.5 ? qt_TexCoord0.y : qt_TexCoord0.x) * destSize * ratio;
+    const float radius = (ratio >= 1.0 ? 1.5 : 2.5) * spacing;
     const int first = int(ceil(centre - 0.5 - radius));
     const int last = int(floor(centre - 0.5 + radius));
     vec3 sum = vec3(0.0);
@@ -95,11 +106,12 @@ void main() {
     for (int i = first; i <= last; ++i) {
         const float w = kernel((float(i) + 0.5 - centre) / spacing);
         // The edge pixel continues outwards, as nothing lies beyond the image.
-        const float texel = clamp(float(i), boundLow, boundHigh - 1.0);
+        const float at = (clamp(float(i), boundLow, boundHigh - 1.0) + 0.5) / texSize;
         // With an explicit level, as Direct3D cannot compile texture() in a loop of this length.
-        const vec3 read = textureLod(source, vec2((texel + 0.5) / texSize, qt_TexCoord0.y), 0.0).rgb;
-        sum += w * (linearInput > 0.5 ? read : toLinear(read));
+        const vec3 read = textureLod(source, down > 0.5 ? vec2(qt_TexCoord0.x, at) : vec2(at, qt_TexCoord0.y), 0.0).rgb;
+        sum += w * (decodeInput > 0.5 ? toLinear(read) : read);
         weights += w;
     }
-    fragColor = vec4(sum / weights, 1.0);
+    const vec3 mixed = sum / weights;
+    fragColor = vec4(encodeOutput > 0.5 ? toDisplay(mixed) : mixed, 1.0);
 }

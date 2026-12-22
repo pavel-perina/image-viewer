@@ -347,11 +347,34 @@ inline double mks2013(double x) {
     return x <= 2.5 ? -0.125 * (x - 2.5) * (x - 2.5) : 0.0;
 }
 
-// Magic Kernel Sharp's sharpening step alone, -1/4, 3/2, -1/4, read between texels linearly: what
-// the view applies at exactly a soft level's scale.
-inline double mksSharpenStep(double x) {
-    const auto tent = [](double t) { return std::max(0.0, 1.0 - std::abs(t)); };
-    return 1.5 * tent(x) - 0.25 * (tent(x - 1) + tent(x + 1));
+// The Magic Kernel without its Sharp, which is what the view reduces with.
+inline double magicKernel(double x) {
+    x = std::abs(x);
+    if (x <= 0.5) {
+        return 0.75 - x * x;
+    }
+    return x <= 1.5 ? 0.5 * (x - 1.5) * (x - 1.5) : 0.0;
+}
+
+// Magic Kernel Sharp's sharpening step at a pixel of a reduced picture: -1/4, 3/2, -1/4 in each
+// direction. reduced(x, y) gives display values from 0 to 1, also a pixel outside the view.
+template <typename Reduced>
+std::array<int, 3> mksSharpened(const Reduced& reduced, int x, int y) {
+    std::array<double, 3> sum{};
+    for (int j = -1; j <= 1; ++j) {
+        for (int i = -1; i <= 1; ++i) {
+            const double weight = (i == 0 ? 1.5 : -0.25) * (j == 0 ? 1.5 : -0.25);
+            const std::array<double, 3> c = reduced(x + i, y + j);
+            for (std::size_t k = 0; k < 3; ++k) {
+                sum[k] += weight * c[k];
+            }
+        }
+    }
+    std::array<int, 3> result{};
+    for (std::size_t k = 0; k < 3; ++k) {
+        result[k] = static_cast<int>(std::lround(255 * std::clamp(sum[k], 0.0, 1.0)));
+    }
+    return result;
 }
 
 // The large view's page in a 400 x 400 window with sharp resampling, for the GPU tests, which

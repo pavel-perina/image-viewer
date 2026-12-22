@@ -133,7 +133,7 @@ Cameras store a finished JPEG in the RAW. That is shown, with nothing developed 
   near white and more below, and the shaders work in float.
 * The colour preview's shader runs on the level's pixels before Magic Kernel Sharp, as the
   adjustment comes before resampling once it is applied, and both read half-float textures.
-* The last pass dithers: Magic Kernel Sharp's second, or else the colour preview's, which deeper
+* The last pass dithers: Magic Kernel Sharp's, or else the colour preview's, which deeper
   images pass through for that even when nothing is adjusted. Triangular noise a step of the
   output wide (`ViewSettings.ditherStep`, 1/255 for an 8-bit window) keeps the average of each
   area at its true value, so smooth gradients show grain finer than the eye resolves instead of
@@ -178,9 +178,16 @@ Cameras store a finished JPEG in the RAW. That is shown, with nothing developed 
   next level earlier (a reduction of at most 1.6), as bilinear filtering skips pixels beyond that.
 * Sharp resampling is always on; only the GPU tests turn it off, to compare. Bilinear enlarges a
   level by up to 1.25, which shows as blur just above each level's scale. Sharp resampling uses
-  Magic Kernel Sharp 2013 in linear light, in two separable passes. That kernel already
-  contains the post-sharpening step, stretched along when minifying, so no separate pass
-  follows, and another would sharpen twice.
+  Magic Kernel Sharp 2013. When reducing, the Magic Kernel runs across and down in linear light,
+  and a third pass applies Sharp's -1/4, 3/2, -1/4 to the reduced picture in display encoding.
+* **Why the sharpening is not in linear light:** the average of light has to be, or fine contrast
+  darkens, but the same overshoot in light is far more visible in the shadows. An edge from 32 to
+  160 went down to 0 on its dark side and up to 166 on its light one; on display values it gives
+  about 20 and 172. A weaker linear sharpening would soften texture that had no such lines. No
+  limit on the overshoot follows: it would also weaken hair, grass and glints, which are the
+  darkest or lightest pixels around them.
+* When enlarging, up to 200%, the kernel's units are texels of the source, so the sharpening
+  cannot be split off, and the whole kernel runs in linear light in the first two passes.
 * It is built from `ShaderEffect` and layers, public API only. Tiles cannot be filtered one by
   one, as the kernel reaches past their edges, so the view draws them into a texture at the
   level's own resolution, aligned to its pixels, and the kernel reads from that.
@@ -191,17 +198,21 @@ Cameras store a finished JPEG in the RAW. That is shown, with nothing developed 
 * At exactly a level's scale, the image itself and a level stored in the file are shown as they
   are. A level the program reduced without sharpening (halved with 1 3 3 1, which is the Magic
   Kernel without its Sharp, or scaled by libjpeg) takes the sharpening step alone, -1/4, 3/2,
-  -1/4 in linear light: without it, 50%, 25% and 12.5%, exactly where the zoom steps land, looked
+  -1/4, on display values too: without it, 50%, 25% and 12.5%, exactly where the zoom steps land, looked
   softer than 40% or 60%, which the full kernel sharpens once. The level cannot be sharpened when
   made, as it is also the source of the next reduction, which would sharpen twice.
   `LevelInfo::soft` marks such levels, apart from `generated`, which says what a level costs.
 * It stays out from 200%, where pixels are meant to be seen, and on the software renderer. Tiles
   outside the view are read for the kernel's margin, so it costs slightly more decoding.
 * The first pass decodes through a table of 256 values, read between them for deeper input, as it
-  runs for every texel the kernel reads. The second keeps `pow`, because a table for its float
-  input was no faster. On Intel UHD 620 at 1920x1000, in the worst case just above 50% zoom, frames
+  runs for every texel the kernel reads. The second encodes with `pow`, because a table for its
+  float input was no faster. On Intel UHD 620 at 1920x1000, in the worst case just above 50% zoom, frames
   take 17-18 ms with the table and 18-19 ms with `pow`, against 12-13 ms with no conversion at all,
   so the rest of the cost is in reading the texels.
+* The separate sharpening pass costs less than it saves, as the two before it read 3 texels per
+  unit of the kernel instead of 5: on the same GPU and size, timed by GPU queries for the passes
+  alone, 37 ms against 50 just above 50% zoom and 12 ms against 18 at exactly 50%. The machine was
+  saving power, so only the ratio compares with the frame times above.
 * The passes assume the sRGB curve, so with another display profile linear light is
   approximate.
 

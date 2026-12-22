@@ -641,6 +641,11 @@ TEST(ImageView, ResamplingNeedsTheGpuAndLeavesTheSoftwareRendererAlone) {
     expectColor(fixture.grab(), 200, 200, QColor(200, 40, 40));
 }
 
+// Why: the filter is spread over three shader passes, textures and coordinates, any of which can
+// be off by part of a pixel without looking wrong. Input: a pattern of hard edges and a gradient,
+// shown reduced and enlarged. Truth: the kernel computed here from the source pixels. Reduced, it
+// is the Magic Kernel in linear light and then the sharpening on display values; enlarged, all of
+// Magic Kernel Sharp in linear light.
 // Needs a GPU or at least a GL driver, so run this one by hand on a real display or Xvfb:
 //   QT_QPA_PLATFORM=xcb QSG_RHI_BACKEND=opengl iv_ui_tests --gtest_filter='ResampledView.*'
 TEST(ResampledView, MatchesTheKernelComputedOnTheCpu) {
@@ -674,7 +679,7 @@ TEST(ResampledView, MatchesTheKernelComputedOnTheCpu) {
     const auto settle = [&] { shown = page.settle(); };
     settle();
 
-    const auto expected = [&](int px, int py) {
+    const auto mixed = [&](int px, int py) {
         const double ratio = view->resampleRatio();
         const double spacing = view->resampleSpacing();
         const QRectF bounds = view->resampleBounds();
@@ -683,10 +688,11 @@ TEST(ResampledView, MatchesTheKernelComputedOnTheCpu) {
         std::array<double, 3> sum{};
         double weights = 0;
         const int radiusX = static_cast<int>(std::ceil(2.5 * spacing));
+        const auto kernel = ratio >= 1 ? magicKernel : mks2013;
         for (int j = static_cast<int>(std::floor(cy)) - radiusX; j <= static_cast<int>(std::floor(cy)) + radiusX; ++j) {
-            const double wy = mks2013((j + 0.5 - cy) / spacing);
+            const double wy = kernel((j + 0.5 - cy) / spacing);
             for (int i = static_cast<int>(std::floor(cx)) - radiusX; i <= static_cast<int>(std::floor(cx)) + radiusX; ++i) {
-                const double w = wy * mks2013((i + 0.5 - cx) / spacing);
+                const double w = wy * kernel((i + 0.5 - cx) / spacing);
                 const Rgb c = pattern(std::clamp(i, 0, width - 1), std::clamp(j, 0, height - 1));
                 sum[0] += w * srgbToLinear(c.r / 255.0);
                 sum[1] += w * srgbToLinear(c.g / 255.0);
@@ -694,9 +700,15 @@ TEST(ResampledView, MatchesTheKernelComputedOnTheCpu) {
                 weights += w;
             }
         }
-        return std::array<int, 3>{static_cast<int>(std::lround(255 * linearToSrgb(sum[0] / weights))),
-                                  static_cast<int>(std::lround(255 * linearToSrgb(sum[1] / weights))),
-                                  static_cast<int>(std::lround(255 * linearToSrgb(sum[2] / weights)))};
+        return std::array<double, 3>{linearToSrgb(sum[0] / weights), linearToSrgb(sum[1] / weights), linearToSrgb(sum[2] / weights)};
+    };
+    const auto expected = [&](int px, int py) {
+        if (view->resampleRatio() >= 1) {
+            return mksSharpened(mixed, px, py);
+        }
+        const std::array<double, 3> c = mixed(px, py);
+        return std::array<int, 3>{static_cast<int>(std::lround(255 * c[0])), static_cast<int>(std::lround(255 * c[1])),
+                                  static_cast<int>(std::lround(255 * c[2]))};
     };
 
     const auto compareAll = [&](int tolerance) {
@@ -784,7 +796,7 @@ void zoomToHalf(ImageView* view) {
 // looked softer than those around them. A level stored in the file stays as its maker left it.
 // Input: a flat 2400 x 2000 TIFF, whose 50% level is halved by the program, and one with a stored
 // 50% level, both shown at exactly 50%. Truth: the first equals its level after the sharpening
-// step alone, -1/4, 3/2, -1/4 in linear light, computed here from the level's own pixels, and
+// step alone, -1/4, 3/2, -1/4 on display values, computed here from the level's own pixels, and
 // differs visibly from the level unsharpened; the second is not resampled at all. Needs a GPU,
 // like the tests above.
 TEST(ResampledView, ASoftLevelAtItsOwnScaleIsSharpenedOnce) {
@@ -846,25 +858,26 @@ TEST(ResampledView, ASoftLevelAtItsOwnScaleIsSharpenedOnce) {
             }
             const double cx = view->resamplePhase().x() + x + 0.5 - bounds.x();
             const double cy = view->resamplePhase().y() + y + 0.5 - bounds.y();
-            std::array<double, 3> sum{};
-            double weights = 0;
-            for (int j = static_cast<int>(std::floor(cy)) - 2; j <= static_cast<int>(std::floor(cy)) + 2; ++j) {
-                const double wy = mksSharpenStep(j + 0.5 - cy);
-                for (int i = static_cast<int>(std::floor(cx)) - 2; i <= static_cast<int>(std::floor(cx)) + 2; ++i) {
-                    const double w = wy * mksSharpenStep(i + 0.5 - cx);
-                    const auto c = texel(i, j);
-                    for (int k = 0; k < 3; ++k) {
-                        sum[k] += w * c[k];
-                    }
-                    weights += w;
+            // Between the level's pixels in linear light, as the view may be panned by part of one.
+            const auto between = [&](int px, int py) {
+                const double atX = cx + (px - x) - 0.5;
+                const double atY = cy + (py - y) - 0.5;
+                const int i = static_cast<int>(std::floor(atX));
+                const int j = static_cast<int>(std::floor(atY));
+                std::array<double, 3> c{};
+                for (int k = 0; k < 3; ++k) {
+                    const double top = std::lerp(texel(i, j)[k], texel(i + 1, j)[k], atX - i);
+                    const double bottom = std::lerp(texel(i, j + 1)[k], texel(i + 1, j + 1)[k], atX - i);
+                    c[k] = linearToSrgb(std::lerp(top, bottom, atY - j));
                 }
-            }
+                return c;
+            };
+            const std::array<int, 3> expected = mksSharpened(between, x, y);
             const QColor c = shown.pixelColor(x, y);
             const int got[3] = {c.red(), c.green(), c.blue()};
             const auto plain = texel(static_cast<int>(std::floor(cx)), static_cast<int>(std::floor(cy)));
             for (int k = 0; k < 3; ++k) {
-                const int expected = static_cast<int>(std::lround(255 * linearToSrgb(sum[k] / weights)));
-                worst = std::max(worst, std::abs(got[k] - expected));
+                worst = std::max(worst, std::abs(got[k] - expected[k]));
                 unsharpened = std::max(unsharpened, std::abs(got[k] - static_cast<int>(std::lround(255 * linearToSrgb(plain[k])))));
             }
             ++checked;

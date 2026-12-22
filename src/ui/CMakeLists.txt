@@ -172,8 +172,8 @@ qt_add_shaders(iv_ui "iv_shaders"
     PREFIX "/"
     BASE ${CMAKE_SOURCE_DIR}/assets
     FILES
-        ${CMAKE_SOURCE_DIR}/assets/shaders/mks_horizontal.frag
-        ${CMAKE_SOURCE_DIR}/assets/shaders/mks_vertical.frag
+        ${CMAKE_SOURCE_DIR}/assets/shaders/mks_filter.frag
+        ${CMAKE_SOURCE_DIR}/assets/shaders/mks_sharpen.frag
 )
 
 # texelFetch needs GLSL ES 3 or GLSL 1.30.
