@@ -1128,6 +1128,7 @@ struct ImageView::Impl {
 
     void closeDocument() {
         ++document;
+        const bool wasLinear = q->linearTiles();
         fileSource.reset();
         filePage = 0;
         edit.reset();
@@ -1140,6 +1141,9 @@ struct ImageView::Impl {
         preview.clear();
         previewIsRough = false;
         tiles.start(TileFormat::Eight, {}, false);
+        if (wasLinear) {
+            emit q->linearTilesChanged();  // or the shaders take the next picture's tiles for linear
+        }
         viewport.setImageSize({});
         fileDetails.clear();
         details.clear();

@@ -1933,3 +1933,45 @@ TEST(ColorPreview, DeepPicturesAreLinearFromTheStart) {
     shown.view->setPreparingAdjustments(true);
     EXPECT_TRUE(shown.view->linearTiles());
 }
+
+// Why: closing a picture with linear tiles did not say that they were gone, so the shaders took the
+// encoded tiles of the next 8-bit picture for linear light, encoded them again, and showed it
+// lighter and flatter until something else changed the mode. Input: a flat dark gray 8-bit
+// picture, shown first of all and then after a 16-bit one was closed. The truth: its first look.
+TEST(ColorPreview, APictureOpenedAfterADeepOneWasClosedIsNotShownLighter) {
+    QTemporaryDir dir;
+    TiffImage plain;
+    plain.width = 2400;
+    plain.height = 1800;
+    plain.pixel = [](int, int) { return Rgb{60, 60, 60}; };
+    const QString plainPath = dir.filePath(QStringLiteral("plain.tif"));
+    iv::test::writeTiff(QFileInfo(plainPath).filesystemFilePath(), {plain});
+    TiffImage deep;
+    deep.width = 2400;
+    deep.height = 1800;
+    deep.bits = 16;
+    const QString deepPath = dir.filePath(QStringLiteral("deep.tif"));
+    iv::test::writeTiff(QFileInfo(deepPath).filesystemFilePath(), {deep});
+
+    for (const bool sharp : {false, true}) {
+        LinearPreviewWindow shown(plainPath, sharp);
+        if (!shown.usable) {
+            GTEST_SKIP() << "needs a GPU";
+        }
+        shown.view->setLinearPreview(true);  // whatever IV_LINEAR_PREVIEW says
+        const auto ready = [&] { return shown.view->status() == ImageView::Status::Ready; };
+        ASSERT_TRUE(waitUntil(ready));
+        ASSERT_EQ(shown.view->resampleActive(), sharp);
+        const QImage before = shown.grab();
+        shown.view->setSource(deepPath);
+        ASSERT_TRUE(waitUntil([&] { return ready() && shown.view->linearTiles(); }));
+        shown.view->setSource({});
+        shown.view->setSource(plainPath);
+        ASSERT_TRUE(waitUntil(ready));
+        const QImage after = shown.grab();
+        ASSERT_FALSE(before.isNull() || after.isNull());
+        const QPoint middle = before.rect().center();
+        EXPECT_NEAR(before.pixelColor(middle).green(), 60, 1);
+        EXPECT_NEAR(after.pixelColor(middle).green(), 60, 1) << (sharp ? "resampled" : "drawn as is");
+    }
+}
