@@ -440,15 +440,15 @@ TEST(BrowserPage, StatusSaysWhatIsInTheFolder) {
     BrowserPageFixture f;
     QQuickItem* status = findNamed(f.view.rootObject(), QStringLiteral("browserStatus"));
     ASSERT_NE(status, nullptr);
-    EXPECT_TRUE(status->property("text").toString().startsWith(QStringLiteral("1 directory | 4 files (")));
-    EXPECT_TRUE(status->property("text").toString().contains(QStringLiteral("| 1 selected (")));
+    EXPECT_TRUE(status->property("text").toString().startsWith(QStringLiteral("1 directory  ·  4 files (")));
+    EXPECT_TRUE(status->property("text").toString().contains(QStringLiteral("·  1 selected (")));
     // Position counts the current image, independently of the number selected.
     QQuickItem* position = findNamed(f.view.rootObject(), QStringLiteral("browserImagePosition"));
     ASSERT_NE(position, nullptr);
     EXPECT_EQ(position->property("text").toString(), QStringLiteral("1 / 4"));
     f.clickFile(2, Qt::ControlModifier);
     EXPECT_EQ(position->property("text").toString(), QStringLiteral("3 / 4"));
-    EXPECT_TRUE(status->property("text").toString().contains(QStringLiteral("| 2 selected (")));
+    EXPECT_TRUE(status->property("text").toString().contains(QStringLiteral("·  2 selected (")));
     f.context.clearSelection();
     EXPECT_EQ(position->property("text").toString(), QStringLiteral("3 / 4"));
 }
@@ -462,8 +462,8 @@ TEST(BrowserPage, PreviewCollapsesAndDescribesItsImage) {
     QQuickItem* summary = findNamed(f.view.rootObject(), QStringLiteral("previewSummary"));
     ASSERT_NE(summary, nullptr);
     const QString text = summary->property("text").toString();
-    EXPECT_TRUE(text.startsWith(QStringLiteral("64x64 0.00MP 24bit JPEG\n"))) << text.toStdString();
-    EXPECT_TRUE(QRegularExpression(QStringLiteral("\\n\\d+(B|kB) \\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d$")).match(text).hasMatch()) << text.toStdString();
+    EXPECT_TRUE(text.startsWith(QStringLiteral("64x64 · 0.00MP · 24bit JPEG\n"))) << text.toStdString();
+    EXPECT_TRUE(QRegularExpression(QStringLiteral("\\n\\d+(B|kB) · \\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d$")).match(text).hasMatch()) << text.toStdString();
     QQuickItem* camera = findNamed(f.view.rootObject(), QStringLiteral("previewCamera"));
     ASSERT_NE(camera, nullptr);
     EXPECT_FALSE(camera->isVisible()) << "this image has no EXIF";

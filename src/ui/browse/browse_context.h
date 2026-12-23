@@ -50,7 +50,7 @@ class BrowseContext : public QObject {
     Q_PROPERTY(bool canGoBack READ canGoBack NOTIFY historyChanged)
     Q_PROPERTY(bool canGoForward READ canGoForward NOTIFY historyChanged)
     Q_PROPERTY(bool canGoUp READ canGoUp NOTIFY directoryChanged)
-    // "13 directories | 311 files (500 MB) | 1 selected (780 kB)"
+    // "13 directories  ·  311 files (500 MB)  ·  1 selected (780 kB)"
     Q_PROPERTY(QString summary READ summary NOTIFY summaryChanged)
     Q_PROPERTY(bool canConvertToJxl READ canConvertToJxl CONSTANT)
     // The extensions of every format this build reads, without dots, for choosers of files.

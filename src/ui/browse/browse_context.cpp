@@ -513,13 +513,13 @@ QString BrowseContext::summary() const {
     if (onDisk > files.rowCount()) {  // RAWs and sidecars are there too: "12 photos, 31 files"
         kind = (counted == 1 ? tr("photo, %1 files") : tr("photos, %1 files")).arg(onDisk);
     }
-    QString text = tr("%1 %2 | %3 %4 (%5)")
+    QString text = tr("%1 %2  ·  %3 %4 (%5)")
                        .arg(folders)
                        .arg(folders == 1 ? tr("directory") : tr("directories"))
                        .arg(count)
                        .arg(kind, sizeText(total));
     if (selected > 0) {
-        text += tr(" | %1 selected (%2)").arg(selected).arg(sizeText(selectedBytes));
+        text += tr("  ·  %1 selected (%2)").arg(selected).arg(sizeText(selectedBytes));
     }
     return text;
 }

@@ -717,17 +717,17 @@ TEST(BrowseContext, SummarizesFoldersFilesAndSelection) {
     context.openPath(dir.path());
     ASSERT_TRUE(waitUntil([&] { return context.fileCount() == 2; }));
     EXPECT_GT(changes.count(), 0);
-    EXPECT_EQ(context.summary(), QStringLiteral("1 directory | 2 files (6 kB) | 1 selected (5 kB)"));
+    EXPECT_EQ(context.summary(), QStringLiteral("1 directory  ·  2 files (6 kB)  ·  1 selected (5 kB)"));
 
     context.clearSelection();
-    EXPECT_EQ(context.summary(), QStringLiteral("1 directory | 2 files (6 kB)"));
+    EXPECT_EQ(context.summary(), QStringLiteral("1 directory  ·  2 files (6 kB)"));
     context.selectAll();
-    EXPECT_EQ(context.summary(), QStringLiteral("1 directory | 2 files (6 kB) | 2 selected (6 kB)"));
+    EXPECT_EQ(context.summary(), QStringLiteral("1 directory  ·  2 files (6 kB)  ·  2 selected (6 kB)"));
 
     // Folders change on their own, with no image coming or going.
     ASSERT_TRUE(QDir(dir.path()).mkpath(QStringLiteral("two")));
     context.refresh();
-    EXPECT_TRUE(waitUntil([&] { return context.summary().startsWith(QStringLiteral("2 directories | ")); }));
+    EXPECT_TRUE(waitUntil([&] { return context.summary().startsWith(QStringLiteral("2 directories  ·  ")); }));
 }
 
 // Why: the browser's filter narrows the files, and then everything that walks through them
@@ -780,10 +780,10 @@ TEST(BrowseContext, CountsHiddenFoldersOnlyWhenTheyAreShown) {
     makeHiddenEntries(dir);
     BrowseContext context;
     context.openPath(dir.path());
-    ASSERT_TRUE(waitUntil([&] { return context.summary().startsWith(QStringLiteral("1 directory | 0 files")); }))
+    ASSERT_TRUE(waitUntil([&] { return context.summary().startsWith(QStringLiteral("1 directory  ·  0 files")); }))
         << context.summary().toStdString();
     context.setShowHiddenFolders(true);
-    EXPECT_TRUE(waitUntil([&] { return context.summary().startsWith(QStringLiteral("2 directories | 0 files")); }))
+    EXPECT_TRUE(waitUntil([&] { return context.summary().startsWith(QStringLiteral("2 directories  ·  0 files")); }))
         << context.summary().toStdString();
 }
 

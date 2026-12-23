@@ -244,30 +244,27 @@ TEST(Main, LoadsWithItsFileActionsWithoutWarnings) {
 
 // Why: browser details belong beside their panes, while the viewer still needs them in
 // the app status bar. Input: a loaded image switched browser -> viewer -> browser;
-// the same details are visible in the app bar only in viewer mode.
+// the same details are visible in the app bar only in viewer mode, with a dot between them,
+// as without one the zoom and the position read as one number.
 TEST(Main, ImageStatusDetailsBelongToTheViewerRatherThanDuplicatingThePreview) {
     MainFixture f(1);
     ASSERT_NE(f.window, nullptr);
     auto* preview = f.window->property("activeView").value<ImageView*>();
     ASSERT_NE(preview, nullptr);
     ASSERT_TRUE(waitUntil([&] { return preview->status() == ImageView::Status::Ready; }));
-    for (const char* name : {"statusResolution", "statusZoom", "statusImagePosition"}) {
-        auto* item = qobject_cast<QQuickItem*>(f.find(name));
-        ASSERT_NE(item, nullptr);
-        EXPECT_FALSE(item->isVisible()) << name;
-    }
+    auto* details = qobject_cast<QQuickItem*>(f.find("statusDetails"));
+    ASSERT_NE(details, nullptr);
+    EXPECT_FALSE(details->isVisible());
     f.window->setProperty("viewing", true);
     ASSERT_TRUE(waitUntil([&] {
         auto* view = f.window->property("activeView").value<ImageView*>();
         return view && view->status() == ImageView::Status::Ready;
     }));
-    for (const char* name : {"statusResolution", "statusZoom", "statusImagePosition"}) {
-        EXPECT_TRUE(qobject_cast<QQuickItem*>(f.find(name))->isVisible()) << name;
-    }
+    EXPECT_TRUE(details->isVisible());
+    const QString text = details->property("text").toString();
+    EXPECT_TRUE(QRegularExpression(QStringLiteral("^\\d+ x \\d+  ·  \\d+%  ·  1 / 1$")).match(text).hasMatch()) << text.toStdString();
     f.window->setProperty("viewing", false);
-    for (const char* name : {"statusResolution", "statusZoom", "statusImagePosition"}) {
-        EXPECT_FALSE(qobject_cast<QQuickItem*>(f.find(name))->isVisible()) << name;
-    }
+    EXPECT_FALSE(details->isVisible());
 }
 
 // Why: the tool bar's buttons show icons instead of words, so their names and keys must still
@@ -1271,7 +1268,7 @@ TEST(Compare, EachPictureShowsItsExposureUnderItsName) {
     QMetaObject::invokeMethod(f.page, "compareSelected", Q_ARG(QVariant, QVariant(QStringList{a, b})));
     ASSERT_TRUE(waitUntil([&] { return f.active(); }));
     const auto tag = [&](const char* name) { return f.page->findChild<QObject*>(QString::fromLatin1(name))->property("text").toString(); };
-    EXPECT_EQ(tag("compareSecondLabel"), QStringLiteral("a.jpg\n50mm 1/250s f/2.8 ISO-400 EV -0.67"));
+    EXPECT_EQ(tag("compareSecondLabel"), QStringLiteral("a.jpg\n50mm · 1/250s · f/2.8 · ISO-400 · EV -0.67"));
     EXPECT_EQ(tag("compareFirstLabel"), QStringLiteral("Favourite: b.jpg"));
 }
 

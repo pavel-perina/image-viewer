@@ -985,7 +985,7 @@ struct ImageView::Impl {
             // When it was taken says more than when the file was last copied or edited.
             const auto& taken = subimage().exif.dateTaken;
             summary = QString::fromStdString(imageSummary(subimage())) + QLatin1Char('\n') + fileSummary +
-                      QLatin1Char(' ') + (taken.empty() ? fileModified : QString::fromStdString(taken));
+                      QStringLiteral(" · ") + (taken.empty() ? fileModified : QString::fromStdString(taken));
             cameraSummary = QString::fromStdString(iv::cameraSummary(subimage().exif));
             const auto pages = std::ssize(fileSource->subimages());
             if (pages > 1) {

@@ -119,6 +119,9 @@ In logical pixels, from `Theme`; a number that lays out one page alone stays in 
   from the system's fonts.
 * Tabular figures everywhere, so that numbers changing under the mouse keep still and line up.
   Numbers typed in have no group separators.
+* A middle dot stands between facts in one line: the status bars, the lines under the preview,
+  Compare's caption. Two spaces on each side, or one in the small lines of a narrow pane. Not a
+  drawn line, as some of these lines wrap.
 * Drawn by the platform's own rasteriser (`NativeTextRendering`), as Qt Quick's default is soft at
   these sizes and mixed sharp and soft text in one window. So text is never scaled by animation.
 * British English: Colour, Anticlockwise.

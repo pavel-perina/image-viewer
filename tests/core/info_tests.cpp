@@ -528,17 +528,17 @@ TEST(Summary, DescribesAnImageInALine) {
     info.levels.push_back({Size{400, 300}, Size{400, 300}, false});
     info.stored.container = "PNG";
     info.stored.colorModel = "RGB";
-    EXPECT_EQ(imageSummary(info), "400x300 0.12MP 24bit PNG");
+    EXPECT_EQ(imageSummary(info), "400x300 · 0.12MP · 24bit PNG");
 
     info.levels.front().size = {6000, 4000};
     info.orientation = Orientation::Rotate90CW;
     info.stored.colorModel = "Grayscale";
     info.stored.bitsPerSample = 16;
-    EXPECT_EQ(imageSummary(info), "4000x6000 24.0MP 16bit PNG");
+    EXPECT_EQ(imageSummary(info), "4000x6000 · 24.0MP · 16bit PNG");
 
     info.stored.colorModel = "RGB + alpha";
     info.stored.bitsPerSample = 8;
-    EXPECT_EQ(imageSummary(info), "4000x6000 24.0MP 32bit PNG");
+    EXPECT_EQ(imageSummary(info), "4000x6000 · 24.0MP · 32bit PNG");
 }
 
 // Why: a palette PNG with transparency was summed up as 16bit, its tRNS counted as an alpha
@@ -550,12 +550,12 @@ TEST(Summary, GivesAPaletteTheDepthOfItsIndex) {
     info.stored.container = "PNG";
     info.stored.bitsPerSample = 8;
     info.stored.colorModel = "Palette + alpha";
-    EXPECT_EQ(imageSummary(info), "300x300 0.09MP 8bit PNG");
+    EXPECT_EQ(imageSummary(info), "300x300 · 0.09MP · 8bit PNG");
 
     info.stored.container = "GIF";
     info.stored.colorModel = "Grayscale palette";
     info.stored.bitsPerSample = 4;
-    EXPECT_EQ(imageSummary(info), "300x300 0.09MP 4bit GIF");
+    EXPECT_EQ(imageSummary(info), "300x300 · 0.09MP · 4bit GIF");
 }
 
 TEST(Summary, DescribesTheExposureInALine) {
@@ -565,13 +565,13 @@ TEST(Summary, DescribesTheExposureInALine) {
     exif.fNumber = 4;
     exif.iso = 500;
     exif.exposureBias = -1.0 / 3;
-    EXPECT_EQ(cameraSummary(exif), "1/60s f/4 ISO-500 EV -0.33");
+    EXPECT_EQ(cameraSummary(exif), "1/60s · f/4 · ISO-500 · EV -0.33");
     exif.focalLength = 23.0;
-    EXPECT_EQ(cameraSummary(exif), "23mm 1/60s f/4 ISO-500 EV -0.33");
+    EXPECT_EQ(cameraSummary(exif), "23mm · 1/60s · f/4 · ISO-500 · EV -0.33");
     exif.exposureBias = 0;
     exif.fNumber.reset();
     exif.focalLength = 18.46;
-    EXPECT_EQ(cameraSummary(exif), "18.5mm 1/60s ISO-500");
+    EXPECT_EQ(cameraSummary(exif), "18.5mm · 1/60s · ISO-500");
 }
 
 TEST(Summary, GivesSizesInDecimalUnits) {

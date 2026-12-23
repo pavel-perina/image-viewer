@@ -230,14 +230,17 @@ std::string mapLink(double latitude, double longitude) {
                        latitude < 0 ? 'S' : 'N', std::abs(longitude), longitude < 0 ? 'W' : 'E');
 }
 
+// Between the parts of a summary: a middle dot, in UTF-8.
+constexpr std::string_view kDot = " \xC2\xB7 ";
+
 std::string imageSummary(const SubimageInfo& subimage) {
     const StoredFormat& stored = subimage.stored;
     std::string text;
     if (!subimage.levels.empty()) {
         const Size size = displaySize(subimage.levels.front().size, subimage.orientation);
         const double megapixels = static_cast<double>(size.width) * size.height / 1e6;
-        text = megapixels >= 1 ? std::format("{}x{} {:.1f}MP ", size.width, size.height, megapixels)
-                               : std::format("{}x{} {:.2f}MP ", size.width, size.height, megapixels);
+        text = megapixels >= 1 ? std::format("{}x{}{}{:.1f}MP{}", size.width, size.height, kDot, megapixels, kDot)
+                               : std::format("{}x{}{}{:.2f}MP{}", size.width, size.height, kDot, megapixels, kDot);
     }
     text += std::format("{}bit{}", bitsPerPixel(stored), stored.floatSamples ? " float" : "");
     if (!stored.container.empty()) {
@@ -250,7 +253,10 @@ std::string cameraSummary(const ExifData& exif) {
     std::string text;
     const auto add = [&](const std::string& part) {
         if (!part.empty()) {
-            text += (text.empty() ? "" : " ") + part;
+            if (!text.empty()) {
+                text += kDot;
+            }
+            text += part;
         }
     };
     if (exif.focalLength && *exif.focalLength > 0) {

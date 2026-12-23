@@ -879,24 +879,21 @@ ApplicationWindow {
                 elide: Text.ElideMiddle
                 Layout.fillWidth: true
             }
+            // "5776 x 4336  ·  18%  ·  page 1 / 2  ·  3 / 9", of what is known.
             Label {
-                objectName: "statusResolution"
-                visible: window.viewing && window.activeView.imageWidth > 0
-                text: window.activeView.imageWidth + " x " + window.activeView.imageHeight
-            }
-            Label {
-                objectName: "statusZoom"
-                visible: window.viewing && window.activeView.imageWidth > 0
-                text: Math.round(window.activeView.zoom * 100) + "%"
-            }
-            Label {
-                visible: window.activeView.pageCount > 1
-                text: "page " + (window.activeView.page + 1) + " / " + window.activeView.pageCount
-            }
-            Label {
-                objectName: "statusImagePosition"
-                visible: window.viewing && context.fileCount > 0
-                text: (context.currentIndex + 1) + " / " + context.fileCount
+                objectName: "statusDetails"
+                visible: window.viewing && text !== ""
+                text: {
+                    const view = window.activeView
+                    const parts = []
+                    if (view.imageWidth > 0)
+                        parts.push(view.imageWidth + " x " + view.imageHeight, Math.round(view.zoom * 100) + "%")
+                    if (view.pageCount > 1)
+                        parts.push("page " + (view.page + 1) + " / " + view.pageCount)
+                    if (context.fileCount > 0)
+                        parts.push((context.currentIndex + 1) + " / " + context.fileCount)
+                    return parts.join("  \u00b7  ")
+                }
             }
         }
     }
