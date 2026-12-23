@@ -82,6 +82,9 @@ kit or reusable file goes in `source_tiers.txt` too.
     of adding below it.
 12. **Briefly document tests**, for example explain motivation why it exists, what are
     inputs and outputs and what is source of truth, if applicable
+13. **Prefer `return`, `break` and `continue` on a line of their own**, not after an `if` on the
+    same line. Fine on one line: a `case` that only returns a value, and short lambdas. Don't
+    reformat existing code for this.
 
 ## Rules for libraries
 
