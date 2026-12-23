@@ -453,18 +453,20 @@ std::unique_ptr<ThumbnailCache> ThumbnailCache::open(const std::filesystem::path
 }
 
 std::optional<ImageBuffer> ThumbnailCache::find(const Key& key) {
-    const std::scoped_lock lock(m_impl->mutex);
+    std::vector<unsigned char> bytes;
+    std::unique_lock lock(m_impl->mutex);
     sqlite3_stmt* select = m_impl->select.get();
     sqlite3_bind_text(select, 1, key.path.c_str(), static_cast<int>(key.path.size()), SQLITE_STATIC);
     sqlite3_bind_int(select, 2, key.edge);
     sqlite3_bind_text(select, 3, key.color.c_str(), static_cast<int>(key.color.size()), SQLITE_STATIC);
-    std::optional<ImageBuffer> found;
     std::int64_t refresh = -1;
     if (sqlite3_step(select) == SQLITE_ROW && sqlite3_column_int(select, 1) == kFilterVersion &&
         sqlite3_column_int64(select, 2) == key.modified && static_cast<std::uint64_t>(sqlite3_column_int64(select, 3)) == key.size) {
-        found = decodeThumbnail(sqlite3_column_blob(select, 5), sqlite3_column_bytes(select, 5));
+        if (const auto* blob = static_cast<const unsigned char*>(sqlite3_column_blob(select, 5))) {
+            bytes.assign(blob, blob + sqlite3_column_bytes(select, 5));
+        }
         // Writing on every read would make browsing wear on the disk for little.
-        if (found && now() - sqlite3_column_int64(select, 4) > kSecondsPerDay) {
+        if (!bytes.empty() && now() - sqlite3_column_int64(select, 4) > kSecondsPerDay) {
             refresh = sqlite3_column_int64(select, 0);
         }
     }
@@ -476,7 +478,11 @@ std::optional<ImageBuffer> ThumbnailCache::find(const Key& key) {
         sqlite3_step(touch);
         sqlite3_reset(touch);
     }
-    return found;
+    lock.unlock();  // decoding takes most of the time, and the other threads can do theirs meanwhile
+    if (bytes.empty()) {
+        return std::nullopt;
+    }
+    return decodeThumbnail(bytes.data(), static_cast<int>(bytes.size()));
 }
 
 void ThumbnailCache::store(const Key& key, const ImageBuffer& thumbnail) {
