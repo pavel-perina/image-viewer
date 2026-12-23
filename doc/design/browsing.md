@@ -49,6 +49,11 @@ Folders, thumbnails, the file chooser and what is done with files.
 * A flat image is reduced directly from its pixels, without generating levels, which is faster
   (about 120 ms against 220 ms for 20 megapixels) and at least as clean. Only one too large to
   hold at once (512 MB) goes through generated levels, which are built a tile at a time.
+* A JPEG is decoded at half its size where that still has twice the thumbnail's pixels, which takes
+  about half the time: 88 ms against 190 for 12 megapixels, 150 to 240 against 360 to 460 for 25.
+  The cost is that libjpeg halves encoded values rather than light: on seven photos the thumbnails
+  differ from those of the whole picture by 0.5 to 1.1 levels RMS. A quarter would save a little
+  more and differ by 1.3 to 3.2.
 * The CPU resize runs as the Magic Kernel across, the same down, then -1/4 3/2 -1/4 in each
   direction on the result. That is Magic Kernel Sharp 2013 with fewer source pixels read, and with
   the sharpening on display values, as [on screen](images.md#rendering).

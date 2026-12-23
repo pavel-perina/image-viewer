@@ -22,6 +22,7 @@
 #include "core/model/overview_source.h"
 #include "core/model/shared_image.h"
 #include "core/background/thumbnail.h"
+#include "core/edit/image_ops.h"
 #include "core/model/viewport.h"
 #include "core/background/work_queue.h"
 #include "test_jpeg.h"
@@ -914,6 +915,47 @@ TEST(Thumbnail, AssemblesLevelsThatSpanSeveralTiles) {
     EXPECT_EQ(thumbnail->width(), 4000);
     expectPixel(*thumbnail, 500, 40, {220, 30, 30});
     expectPixel(*thumbnail, 3500, 40, {30, 30, 220});
+}
+
+// Why: decoding a whole photo is most of the time its thumbnail takes, and half its size is enough
+// for a small one. Input: a JPEG of noise 1001 x 601, and thumbnails that half of it has twice the
+// pixels for, and not. The truth: the picture decoded at half size, or whole, reduced by the
+// same resize; noise tells the two apart.
+TEST(Thumbnail, ReadsAJpegAtHalfSizeWhereThatIsEnough) {
+    JpegOptions options;
+    options.width = 1001;
+    options.height = 601;
+    options.pixel = [](int x, int y) {
+        const auto level = static_cast<std::uint8_t>(std::mt19937(static_cast<unsigned>(y * 1001 + x))() % 256);
+        return Rgb{level, level, level};
+    };
+    const TempJpeg file(options);
+    const auto source = openBytes(encodeJpeg(options));
+    ASSERT_TRUE(source);
+    const auto half = source->roughLevel(0, {501, 301}, {});
+    const auto whole = readLevel(*source, 0, 0, {});
+    ASSERT_TRUE(half && whole);
+
+    const auto same = [](const ImageBuffer& a, const ImageBuffer& b) {
+        if (a.size() != b.size()) {
+            return false;
+        }
+        for (int y = 0; y < a.height(); ++y) {
+            if (!std::equal(a.row(y), a.row(y) + a.width() * 4, b.row(y))) {
+                return false;
+            }
+        }
+        return true;
+    };
+    const auto small = makeThumbnail(file.path(), 250, {});
+    ASSERT_TRUE(small.has_value()) << small.error();
+    EXPECT_EQ(small->size(), (Size{250, 150}));
+    EXPECT_TRUE(same(*small, resize(*half, {250, 150})));
+    EXPECT_FALSE(same(*small, resize(*whole, {250, 150})));
+
+    const auto large = makeThumbnail(file.path(), 251, {});
+    ASSERT_TRUE(large.has_value()) << large.error();
+    EXPECT_TRUE(same(*large, resize(*whole, large->size())));
 }
 
 TEST(Thumbnail, ReportsErrorsAndCancellation) {

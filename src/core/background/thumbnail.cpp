@@ -89,6 +89,19 @@ ImageBuffer toEightBit(const ImageBuffer& pixels, const SubimageInfo& subimage, 
     return result;
 }
 
+// The pixels to reduce to a thumbnail: the level, or a quick likeness of half its size where that
+// still has minEdge pixels. Decoding a photo from a camera is most of the time a thumbnail takes.
+Result<ImageBuffer> readForThumbnail(ImageSource& source, int levelIndex, int minEdge, const std::stop_token& stop) {
+    const LevelInfo& level = source.subimages()[0].levels[static_cast<std::size_t>(levelIndex)];
+    const Size half = halvedSize(level.size);
+    if (levelIndex == 0 && std::max(half.width, half.height) >= minEdge) {
+        if (auto quick = source.roughLevel(0, half, stop); quick || stop.stop_requested()) {
+            return quick;
+        }
+    }
+    return readLevel(source, 0, levelIndex, stop);
+}
+
 }  // namespace
 
 Result<ImageBuffer> makeThumbnail(const std::filesystem::path& path, int maxEdge, std::stop_token stop, const ColorTarget& target) {
@@ -99,19 +112,21 @@ Result<ImageBuffer> makeThumbnail(const std::filesystem::path& path, int maxEdge
     const SubimageInfo& subimage = (*source)->subimages()[0];
     // Twice the pixels gives the kernel enough to work with, as levels that come from a file
     // can hold false detail near their own resolution.
-    const int levelIndex = chooseThumbnailLevel(subimage, maxEdge > kMaxOversampledEdge ? maxEdge : maxEdge * 2);
+    const int minEdge = maxEdge > kMaxOversampledEdge ? maxEdge : maxEdge * 2;
+    const int levelIndex = chooseThumbnailLevel(subimage, minEdge);
     if (tooExpensive(subimage, levelIndex)) {
         return std::unexpected(kTooLargeError);  // no reduced levels, and too large to read whole for one
     }
 
     try {
-        const auto level = readLevel(**source, 0, levelIndex, stop);
+        const auto level = readForThumbnail(**source, levelIndex, minEdge, stop);
         if (!level) {
             return level;
         }
-        const double scale = std::min(1.0, static_cast<double>(maxEdge) / std::max(level->width(), level->height()));
-        const Size size{std::max(1, static_cast<int>(std::lround(level->width() * scale))),
-                        std::max(1, static_cast<int>(std::lround(level->height() * scale)))};
+        const Size whole = subimage.levels[static_cast<std::size_t>(levelIndex)].size;
+        const double scale = std::min(1.0, static_cast<double>(maxEdge) / std::max(whole.width, whole.height));
+        const Size size{std::max(1, static_cast<int>(std::lround(whole.width * scale))),
+                        std::max(1, static_cast<int>(std::lround(whole.height * scale)))};
         const ImageBuffer small = resize(*level, size, stop);
         if (stop.stop_requested()) {
             return std::unexpected("cancelled");
