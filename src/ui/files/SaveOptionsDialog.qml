@@ -25,6 +25,7 @@ AppDialog {
     title: "Save As " + ({jpeg: "JPEG", png: "PNG", tiff: "TIFF", webp: "WebP", avif: "AVIF", jxl: "JPEG XL"}[format] ?? "")
     width: Math.min(460, parent.width - 32)
     standardButtons: Dialog.Save | Dialog.Cancel
+    defaultButton: Dialog.Save
 
     // The values per format, as the dialog last left them.
     Settings {
@@ -205,6 +206,7 @@ AppDialog {
             Label { text: "Chroma"; visible: chroma.visible }
             ComboBox {
                 id: chroma
+                objectName: "chromaCombo"
                 visible: dialog.format === "jpeg" || dialog.format === "avif"
                 Layout.fillWidth: true
                 model: ["4:4:4", "4:2:2", "4:2:0"]

@@ -3,16 +3,54 @@ import QtQuick.Controls
 import ImageViewerKit
 
 // A dialog drawn inside the main window, which the system does not decorate, so it brings its own
-// frame, title bar and shadow to read as a window above the rest.
+// frame, title bar and shadow to read as a window above the rest. With a default button, Enter
+// presses it from anywhere in the dialog but another button, which it presses instead.
 Dialog {
     id: dialog
 
     readonly property color frameColor: Theme.frame
 
+    // Which of the standard buttons does the job: it starts in focus, filled with the accent, as
+    // focus given on opening is not from the keyboard and draws no ring.
+    property int defaultButton: Dialog.NoButton
+    // A dialog with buttons of its own in the footer may turn this on without a default.
+    property bool enterPresses: defaultButton !== Dialog.NoButton
+
     parent: Overlay.overlay
     anchors.centerIn: parent
     modal: true
     padding: Theme.dialogPadding
+
+    function isFooterButton(item) {
+        for (let parent = item; parent; parent = parent.parent) {
+            if (parent === dialog.footer)
+                return typeof item.click === "function"
+        }
+        return false
+    }
+
+    onOpened: {
+        const button = defaultButton !== Dialog.NoButton ? standardButton(defaultButton) : null
+        if (!button)
+            return
+        for (let i = 0; i < footer.count; ++i)
+            footer.itemAt(i).highlighted = footer.itemAt(i) === button
+        button.forceActiveFocus()
+    }
+
+    Shortcut {
+        sequences: ["Return", "Enter"]
+        enabled: dialog.opened && dialog.enterPresses
+        autoRepeat: false  // Enter still held from the dialog before must not answer this one
+        onActivated: {
+            // A check box is toggled with Space, as in any dialog.
+            const item = dialog.contentItem.Window.activeFocusItem
+            const button = item && dialog.isFooterButton(item) ? item
+                         : dialog.defaultButton !== Dialog.NoButton ? dialog.standardButton(dialog.defaultButton) : null
+            if (button)
+                button.click()
+        }
+    }
 
     // Ours, for the style's margins: the box Qt makes itself for standardButtons is Fusion's,
     // whatever the style. standardButtons fill this one; a dialog may set a footer of its own.

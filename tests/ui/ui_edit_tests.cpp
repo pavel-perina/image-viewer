@@ -317,6 +317,82 @@ TEST(SaveAs, TheOptionsDialogStartsTheSave) {
     EXPECT_TRUE(QFileInfo::exists(target));
 }
 
+// Why: Save As ends with the format's options, usually right as they were left, so Enter has to
+// save rather than do nothing. But with the list of chromas unfolded Enter chooses from it, and on
+// Cancel it cancels. Input: Save As JPEG, with Enter pressed in each of the three states. Truth:
+// whether the dialog is still open, and the file on the disk.
+TEST(SaveAs, EnterSavesUnlessAListIsOpenOrCancelHasTheFocus) {
+    QTemporaryDir dir;
+    writeJpeg(dir.filePath(QStringLiteral("a.jpg")));
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.setData(R"(
+        import QtQuick
+        import QtQuick.Controls
+        import ImageViewer
+        ApplicationWindow {
+            width: 800; height: 600; visible: true
+            property alias context: context
+            property alias actions: actions
+            BrowseContext { id: context }
+            FileActions { id: actions; context: context; viewing: false }
+        }
+    )", QUrl());
+    ASSERT_TRUE(component.isReady()) << component.errorString().toStdString();
+    std::unique_ptr<QObject> root(component.create());
+    auto* window = qobject_cast<QQuickWindow*>(root.get());
+    ASSERT_NE(window, nullptr);
+    window->requestActivate();
+    ASSERT_TRUE(waitUntil([&] { return window->isExposed(); }));
+    auto* context = root->property("context").value<BrowseContext*>();
+    auto* actions = root->property("actions").value<QObject*>();
+    context->openPath(dir.filePath(QStringLiteral("a.jpg")));
+    ASSERT_TRUE(waitUntil([&] { return context->selectedCount() == 1; }));
+    auto* dialog = actions->findChild<QObject*>(QStringLiteral("saveOptionsDialog"));
+    ASSERT_NE(dialog, nullptr);
+    const QString target = dir.filePath(QStringLiteral("b.jpg"));
+    const auto open = [&] {
+        QMetaObject::invokeMethod(actions, "chooseSaveOptions", Q_ARG(QVariant, dir.filePath(QStringLiteral("a.jpg"))),
+                                  Q_ARG(QVariant, 0), Q_ARG(QVariant, target), Q_ARG(QVariant, QVariant()));
+        return waitUntil([&] { return dialog->property("opened").toBool(); });
+    };
+    const auto closed = [&] { return waitUntil([&] { return !dialog->property("visible").toBool(); }); };
+
+    // In the unfolded list, Enter takes the entry the arrow moved to.
+    ASSERT_TRUE(open());
+    QQuickItem* chroma = findNamed(dialog->property("contentItem").value<QQuickItem*>(), QStringLiteral("chromaCombo"));
+    ASSERT_NE(chroma, nullptr);
+    const int before = chroma->property("currentIndex").toInt();
+    auto* list = chroma->property("popup").value<QObject*>();
+    ASSERT_NE(list, nullptr);
+    chroma->forceActiveFocus();
+    QTest::keyClick(window, Qt::Key_Space);
+    ASSERT_TRUE(waitUntil([&] { return list->property("opened").toBool(); }));
+    QTest::keyClick(window, before == 0 ? Qt::Key_Down : Qt::Key_Up);
+    QTest::keyClick(window, Qt::Key_Return);
+    EXPECT_TRUE(waitUntil([&] { return !list->property("visible").toBool(); }));
+    EXPECT_NE(chroma->property("currentIndex").toInt(), before);
+    EXPECT_TRUE(dialog->property("opened").toBool());
+
+    QQuickItem* cancel = nullptr;
+    for (auto* button : dialog->property("footer").value<QObject*>()->findChildren<QQuickItem*>()) {
+        if (button->inherits("QQuickAbstractButton") && button->property("text").toString() == QStringLiteral("Cancel")) {
+            cancel = button;
+        }
+    }
+    ASSERT_NE(cancel, nullptr);
+    cancel->forceActiveFocus();
+    QTest::keyClick(window, Qt::Key_Return);
+    EXPECT_TRUE(closed());
+    EXPECT_FALSE(context->busy());
+    EXPECT_FALSE(QFileInfo::exists(target));
+
+    ASSERT_TRUE(open());
+    QTest::keyClick(window, Qt::Key_Return);
+    ASSERT_TRUE(closed());
+    EXPECT_TRUE(waitUntil([&] { return !context->busy() && QFileInfo::exists(target); }));
+}
+
 #ifdef IV_HAVE_WEBP
 // Why: Quality means nothing for a lossless save, but hiding it moved the rows below it when
 // Lossless was ticked, and left no hint that quality comes back with lossy. Input: Save As WebP,

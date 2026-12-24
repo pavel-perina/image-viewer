@@ -10,52 +10,18 @@ AppDialog {
 
     property string kind: "info"  // info, question, warning or error
     property string text
-    // Which of the standard buttons starts in focus. The first if unset.
+    // Which of the standard buttons is the default. OK or Yes if unset.
     property int focusedButton: Dialog.NoButton
     // Shown under the text, such as check boxes.
     property alias extras: extraColumn.data
 
     width: Math.min(560, parent ? parent.width - 32 : 560)
 
-    // The button that starts in focus, which Enter presses from anywhere but another button.
-    function defaultButton() {
-        for (const which of [focusedButton, Dialog.Ok, Dialog.Yes]) {
-            const button = which !== Dialog.NoButton ? standardButton(which) : null
-            if (button)
-                return button
-        }
-        return null
-    }
+    defaultButton: focusedButton !== Dialog.NoButton ? focusedButton
+                 : standardButtons & Dialog.Ok ? Dialog.Ok
+                 : standardButtons & Dialog.Yes ? Dialog.Yes : Dialog.NoButton
+    enterPresses: true
 
-    function isFooterButton(item) {
-        for (let parent = item; parent; parent = parent.parent) {
-            if (parent === box.footer)
-                return typeof item.click === "function"
-        }
-        return false
-    }
-
-    // The default button is filled with the accent, as in the other dialogs, so that what Enter
-    // does is seen; focus given on opening is not from the keyboard and draws no ring.
-    onOpened: {
-        const button = defaultButton()
-        for (let i = 0; footer && i < footer.count; ++i)
-            footer.itemAt(i).highlighted = footer.itemAt(i) === button
-        if (button)
-            button.forceActiveFocus()
-    }
-
-    Shortcut {
-        sequences: ["Return", "Enter"]
-        enabled: box.opened
-        onActivated: {
-            // A check box is toggled with Space, as in any dialog.
-            const item = box.contentItem.Window.activeFocusItem
-            const button = item && box.isFooterButton(item) ? item : box.defaultButton()
-            if (button)
-                button.click()
-        }
-    }
     Shortcut {
         sequences: [StandardKey.Copy]
         enabled: box.opened
