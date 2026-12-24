@@ -16,7 +16,7 @@ RUN dnf -y install epel-release dnf-plugins-core && dnf config-manager --set-ena
     dnf clean all
 
 # The Python tools through uv, each in an environment of its own with a Python uv brings, at fixed
-# versions, so that a rebuilt image has the same tools. The scripts' own Python is the system's.
+# versions, so that a rebuilt image has the same tools.
 COPY --from=ghcr.io/astral-sh/uv:0.13.9 /uv /usr/local/bin/uv
 # Without only-managed, uv would take the system's Python 3.9, out of support since 2025.
 ENV UV_TOOL_DIR=/opt/uv/tools UV_TOOL_BIN_DIR=/usr/local/bin UV_PYTHON_INSTALL_DIR=/opt/uv/python \
@@ -42,5 +42,8 @@ RUN mkdir -p /opt/tools && cd /opt/tools && \
     curl -fsSLO https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage && \
     chmod +x *.AppImage
 ENV APPIMAGE_EXTRACT_AND_RUN=1 PATH=/opt/tools:$PATH
+
+# The same Python for the scripts, and for Meson, which builds dav1d: 1.12 needs 3.10.
+RUN ln -s "$(uv python find)" /usr/local/bin/python3
 
 WORKDIR /src

@@ -1,9 +1,9 @@
 # The libraries for Windows and for the Linux AppImage; everyday Linux builds use the system's.
 # Qt comes from its official binaries. See doc/building-windows.md and doc/building-linux.md.
 [requires]
-libjpeg-turbo/3.2.1
+libjpeg-turbo/3.2.2
 libtiff/4.7.2
-sqlite3/3.54.1
+sqlite3/3.55.0
 lcms/2.19.1
 libpng/1.6.59
 libwebp/1.6.0
@@ -21,6 +21,8 @@ gtest/1.18.0
 pkgconf/2.5.1
 
 [options]
+# Its TurboJPEG interface is not used, and would link zlib under a name zlib-ng does not have.
+libjpeg-turbo/*:turbojpeg=False
 # One libjpeg-turbo for the app and for everything that reads JPEG on its behalf.
 libtiff/*:jpeg=libjpeg-turbo
 libyuv/*:with_jpeg=libjpeg-turbo
