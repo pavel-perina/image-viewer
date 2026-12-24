@@ -78,6 +78,7 @@ rules out GPL libraries, including a library's own dependencies.
   opens in a choice of maps.
 * Before and after the edits, side by side with a line to drag, and the selected images compared
   the same way, a favourite against each of the others, to pick the best.
+* A surround of black, middle gray or white to judge a picture on, with a margin and a soft shadow.
 * A colour probe reads single pixels, as stored and as sRGB; a click copies a value.
 
 ![The large view with the info panel: histogram, file, image and camera](doc/images/viewer.webp)

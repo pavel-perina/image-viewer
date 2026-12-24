@@ -3,6 +3,35 @@
 What each version brought to the person using the program. Smaller fixes, tests and work inside the
 code are left to the git history.
 
+## 0.7.0 (2026-12-24)
+
+**Camera RAW and groups of files**
+
+* RAW files show the JPEG the camera stored in them: Canon, Nikon, Sony, Fujifilm, Panasonic, Olympus,
+  Pentax, Leica, Samsung and others. The size is marked when the preview is smaller than the photo.
+* A photo's RAW, JPEG and sidecars are shown as one, and copied, moved, renamed and trashed together.
+  The RAW or the JPEG can still be handled alone, and grouping can be turned off.
+
+**Judging a picture**
+
+* While colours are adjusted or pictures compared, the picture can lie on black, gray or white, with
+  a margin, a line and a soft shadow around it.
+* Selected files are compared in the same three ways as before and after: one picture, split by a
+  line, or side by side, which stacks the pictures where that shows them larger.
+
+**Sharper and truer colours**
+
+* Reduced pictures have lighter halos around strong edges in the dark. Resize offers no, standard or
+  high sharpening, and reduces 16-bit colour in linear light.
+* Fixes a picture that could be shown lighter than it is after a 16-bit or HDR one.
+
+**The rest**
+
+* Sort by the date taken, and set a file's date to it.
+* The info panel names the look a Fujifilm or Panasonic camera gave its JPEG.
+* Thumbnails of JPEGs from cameras are made about twice as fast. Those stored by earlier versions
+  are made again when their folder is next opened.
+
 ## 0.6.0 (2026-12-19)
 
 **Adjust Colours**
