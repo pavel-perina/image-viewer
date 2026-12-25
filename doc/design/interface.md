@@ -31,7 +31,8 @@ the panels of the tools in [tools.md](tools.md).
   a frame, title bar and shadow. Messages share `MessageBox`: caption, text, an icon for info,
   question, warning or error, and buttons, with Enter, Esc and Ctrl+C as in standard message boxes.
   Enter pressing the default button comes from `AppDialog`, for any dialog that names one, as the
-  options of Save As do.
+  options of Save As do. In Resize the keys start in the width: one Enter takes the number typed and
+  resizes, as Undo is there for a slip, and at the picture's own size it only closes.
   The icon is Tabler's filled one, in the accent for info and questions and in the warning or
   danger fill for the others, the sign cut out of it: filled shapes stay clean at 32 pixels,
   where lines drawn for 24 would blur.

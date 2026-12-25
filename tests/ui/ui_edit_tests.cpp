@@ -1021,6 +1021,73 @@ TEST(Editing, TheResizeDialogKeepsTheRatioOrFillsAnother) {
     EXPECT_EQ(image->imageHeight(), 30);
 }
 
+// Why: the keys start in the width, so Enter there has to take the number typed and resize at once,
+// yet press Cancel when that has the keys. Input: keys sent to the window, for an image of 32 x 64.
+// Truth: the size of the image shown afterwards; at its own size it is not even modified.
+TEST(Editing, EnterInTheResizeDialogTakesTheNumberTypedAndPressesOk) {
+    QTemporaryDir dir;
+    const QString path = writeTurnedJpeg(dir);
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.setData(R"(
+        import QtQuick
+        import QtQuick.Controls
+        import ImageViewer
+        Window {
+            width: 600; height: 500; visible: true
+            property alias view: image
+            property alias dialog: dialog
+            property Item ok: dialog.standardButton(Dialog.Ok)
+            property Item cancel: dialog.standardButton(Dialog.Cancel)
+            ImageView { id: image; anchors.fill: parent }
+            ResizeDialog { id: dialog; view: image }
+        }
+    )", QUrl());
+    ASSERT_TRUE(component.isReady()) << component.errorString().toStdString();
+    std::unique_ptr<QObject> root(component.create());
+    auto* window = qobject_cast<QQuickWindow*>(root.get());
+    ASSERT_NE(window, nullptr);
+    window->requestActivate();
+    ASSERT_TRUE(waitUntil([&] { return window->isExposed(); }));
+    auto* image = root->property("view").value<ImageView*>();
+    auto* dialog = root->property("dialog").value<QObject*>();
+    image->setSource(path);
+    ASSERT_TRUE(settled(image));
+    QQuickItem* width = findNamed(dialog->property("contentItem").value<QQuickItem*>(), QStringLiteral("resizeWidth"));
+    ASSERT_NE(width, nullptr);
+    const auto open = [&] {
+        QMetaObject::invokeMethod(dialog, "open");
+        return waitUntil([&] { return dialog->property("opened").toBool(); });
+    };
+    const auto closed = [&] { return waitUntil([&] { return !dialog->property("visible").toBool(); }); };
+    const auto type = [&](const char* digits) {
+        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+        for (const char* c = digits; *c != 0; ++c) {
+            QTest::keyClick(window, *c);
+        }
+    };
+
+    ASSERT_TRUE(open());
+    EXPECT_TRUE(root->property("ok").value<QQuickItem*>()->property("highlighted").toBool());
+    QTest::keyClick(window, Qt::Key_Return);
+    EXPECT_TRUE(closed());
+    EXPECT_FALSE(image->modified()) << "its own size is no edit";
+
+    ASSERT_TRUE(open());
+    type("20");
+    root->property("cancel").value<QQuickItem*>()->forceActiveFocus();
+    QTest::keyClick(window, Qt::Key_Return);
+    EXPECT_TRUE(closed());
+    EXPECT_FALSE(image->modified()) << "Cancel had the keys";
+
+    ASSERT_TRUE(open());
+    type("16");
+    QTest::keyClick(window, Qt::Key_Return);
+    EXPECT_TRUE(closed());
+    ASSERT_TRUE(waitUntil([&] { return image->status() == ImageView::Status::Ready && image->imageWidth() == 16; }));
+    EXPECT_EQ(image->imageHeight(), 32);
+}
+
 // Why: the sharpening chosen in the dialog has to reach the pixels, and only matters where pixels
 // are lost. Input: a hard black and white pattern halved from the dialog with None and with High.
 // Truth: the range of the shown picture, which sharpening widens; and the choice is unavailable at

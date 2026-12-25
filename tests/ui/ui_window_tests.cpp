@@ -1897,6 +1897,7 @@ TEST(Main, AboutListsWhatItIsBuiltWithAndTheLicenceTextsWhenInstalled) {
         QMetaObject::invokeMethod(dialog, "open");
         ASSERT_TRUE(waitUntil([&] { return dialog->property("opened").toBool(); }));
         EXPECT_EQ(f.find(QStringLiteral("aboutVersion"))->property("text").toString(), QStringLiteral("Version 1.2.3"));
+        EXPECT_TRUE(f.find(QStringLiteral("aboutOk"))->property("highlighted").toBool()) << "what Enter presses";
         // Without the installer's folder, as in a build folder, there is nothing to open.
         EXPECT_FALSE(f.find(QStringLiteral("licenceTextsButton"))->property("visible").toBool());
 
@@ -1907,6 +1908,8 @@ TEST(Main, AboutListsWhatItIsBuiltWithAndTheLicenceTextsWhenInstalled) {
         EXPECT_TRUE(copied.contains(QStringLiteral("\nQt ") + QString::fromLatin1(qVersion()) + QStringLiteral(" (LGPL-3.0)")));
         EXPECT_TRUE(copied.contains(QStringLiteral("\nLittle CMS ")));
         EXPECT_TRUE(copied.contains(QStringLiteral("\nInter typeface 4.1 (SIL OFL 1.1)")));
+        QTest::keyClick(f.window, Qt::Key_Return);
+        EXPECT_TRUE(waitUntil([&] { return !dialog->property("visible").toBool(); }));
         EXPECT_EQ(f.warnings, QStringList());
     }
     QTemporaryDir licences;

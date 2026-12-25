@@ -10,6 +10,7 @@ AppDialog {
 
     title: "About Image Viewer"
     width: Math.min(520, parent ? parent.width - 32 : 520)
+    defaultItem: okButton
 
     // What the window shows, for checking that 10 bits arrive (display_output.h).
     function outputText() {
@@ -24,8 +25,6 @@ AppDialog {
             lines.push(part.name + " " + part.version + " (" + part.licence + ")")
         return lines.join("\n")
     }
-
-    onOpened: okButton.forceActiveFocus()
 
     Shortcut {
         sequences: [StandardKey.Copy]
@@ -47,10 +46,9 @@ AppDialog {
         }
         Button {
             id: okButton
+            objectName: "aboutOk"
             text: "OK"
             DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
-            Keys.onReturnPressed: dialog.accept()
-            Keys.onEnterPressed: dialog.accept()
         }
     }
 

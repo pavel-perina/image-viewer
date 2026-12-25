@@ -59,6 +59,7 @@ The short list is in the [README](../README.md#keys).
 | Ctrl+Q | Quit |
 | Enter, Esc, Ctrl+C in a message | Press the highlighted button, cancel, copy the message |
 | Enter, Esc in the options of Save As | Save, cancel |
+| Enter, Esc in Resize | Resize to the size typed, cancel |
 | Mouse wheel | Previous or next image in the large view; zoom in the preview |
 | Ctrl+mouse wheel, + (or =) and - | Zoom |
 | Hold the left button on an image that fits | Show that place at 100% until released |

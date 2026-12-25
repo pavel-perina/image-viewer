@@ -13,8 +13,12 @@ Dialog {
     // Which of the standard buttons does the job: it starts in focus, filled with the accent, as
     // focus given on opening is not from the keyboard and draws no ring.
     property int defaultButton: Dialog.NoButton
-    // A dialog with buttons of its own in the footer may turn this on without a default.
-    property bool enterPresses: defaultButton !== Dialog.NoButton
+    // The same for a dialog with buttons of its own in the footer: the button itself.
+    property Item defaultItem: null
+    // Off in a dialog that starts in a field of its own, focused in onAboutToShow.
+    property bool focusDefault: true
+    // A dialog may turn this on without a default.
+    property bool enterPresses: defaultButton !== Dialog.NoButton || defaultItem !== null
 
     parent: Overlay.overlay
     anchors.centerIn: parent
@@ -29,13 +33,18 @@ Dialog {
         return false
     }
 
+    function buttonForEnter() {
+        return defaultItem ? defaultItem : defaultButton !== Dialog.NoButton ? standardButton(defaultButton) : null
+    }
+
     onOpened: {
-        const button = defaultButton !== Dialog.NoButton ? standardButton(defaultButton) : null
+        const button = buttonForEnter()
         if (!button)
             return
         for (let i = 0; i < footer.count; ++i)
             footer.itemAt(i).highlighted = footer.itemAt(i) === button
-        button.forceActiveFocus()
+        if (focusDefault)
+            button.forceActiveFocus()
     }
 
     Shortcut {
@@ -45,10 +54,17 @@ Dialog {
         onActivated: {
             // A check box is toggled with Space, as in any dialog.
             const item = dialog.contentItem.Window.activeFocusItem
-            const button = item && dialog.isFooterButton(item) ? item
-                         : dialog.defaultButton !== Dialog.NoButton ? dialog.standardButton(dialog.defaultButton) : null
-            if (button)
+            const button = item && dialog.isFooterButton(item) ? item : dialog.buttonForEnter()
+            if (!button)
+                return
+            // A number typed in a field counts once the field loses the keys, as on a click. That
+            // may turn the button off, and then the field gets them back.
+            if (button !== item)
+                dialog.contentItem.forceActiveFocus()
+            if (button.enabled)
                 button.click()
+            else if (item)
+                item.forceActiveFocus()
         }
     }
 
