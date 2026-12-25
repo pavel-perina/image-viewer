@@ -183,8 +183,13 @@ std::string photoStyleName(std::uint32_t style, std::uint32_t filmMode, std::uin
     case 11: name = "L. Monochrome"; gray = true; break;
     case 12: name = "Like709"; break;
     case 15: name = "L. Monochrome D"; gray = true; break;
+    case 16: name = "Flat"; break;
     case 17: name = "V-Log"; break;
     case 18: name = "Cinelike D2"; break;
+    case 19: name = "Cinelike V2"; break;
+    case 20: name = "L. Monochrome S"; gray = true; break;
+    case 21: name = "L. ClassicNeo"; break;
+    case 22: name = "LEICA Monochrome"; gray = true; break;
     default: break;
     }
     if (gray) {
@@ -211,21 +216,52 @@ void readPanasonicNote(const TiffReader& reader, std::size_t makerNoteEntry, Exi
     std::uint32_t style = 0;
     std::uint32_t filmMode = 0;
     std::uint32_t filter = 0;
+    std::string custom;
+    std::array<std::string, 2> luts;
+    std::array<std::uint32_t, 2> opacities{100, 100};
+    const auto plainText = [&](std::size_t entry) -> std::string {
+        const auto bytes = reader.value(entry);
+        const auto end = std::ranges::find(bytes, std::uint8_t{0});
+        const bool plain = std::all_of(bytes.begin(), end, [](std::uint8_t c) { return c >= 0x20 && c < 0x7F; });
+        return plain ? cleanExifText({reinterpret_cast<const char*>(bytes.data()), static_cast<std::size_t>(end - bytes.begin())})
+                     : std::string();
+    };
     reader.forEachEntry(reader.read32(makerNoteEntry + 8) + kSignature.size(), [&](std::size_t entry) {
         switch (reader.read16(entry)) {
         case 0x0042: filmMode = reader.integer(entry).value_or(0); break;
         case 0x0089: style = reader.integer(entry).value_or(0); break;
         case 0x00AC: filter = reader.integer(entry).value_or(0); break;
         case 0x0051:
-            if (const auto bytes = reader.value(entry); exif.lens.empty() && reader.read16(entry + 2) == Ascii &&
-                std::all_of(bytes.begin(), std::ranges::find(bytes, std::uint8_t{0}), [](std::uint8_t c) { return c >= 0x20 && c < 0x7F; })) {
-                exif.lens = reader.text(entry);
+            if (exif.lens.empty() && reader.read16(entry + 2) == Ascii) {
+                exif.lens = plainText(entry);
             }
             break;
+        case 0x00D5: custom = plainText(entry); break;
+        case 0x00F1: luts[0] = plainText(entry); break;
+        case 0x00F3: opacities[0] = reader.integer(entry).value_or(100); break;
+        case 0x00F4: luts[1] = plainText(entry); break;
+        case 0x00F5: opacities[1] = reader.integer(entry).value_or(100); break;
         default: break;
         }
     });
-    exif.photoStyle = photoStyleName(style, filmMode, filter);
+    // One of the user's own comes first, by the name it has in the camera, then the look it is made
+    // from and the colour tables put on it. V-Log with a table is what the camera's menu calls REAL
+    // TIME LUT, and the picture no longer looks like V-Log.
+    exif.photoStyle = custom;
+    const auto add = [&](const std::string& part) {
+        if (!part.empty()) {
+            exif.photoStyle += (exif.photoStyle.empty() ? "" : ", ") + part;
+        }
+    };
+    const bool realTimeLut = style == 17 && !(luts[0].empty() && luts[1].empty());
+    if (!realTimeLut) {
+        add(photoStyleName(style, filmMode, filter));
+    }
+    for (std::size_t i = 0; i < luts.size(); ++i) {
+        if (!luts[i].empty()) {
+            add((realTimeLut ? "Real Time LUT " : "LUT ") + luts[i] + (opacities[i] < 100 ? " at " + std::to_string(opacities[i]) + " %" : ""));
+        }
+    }
 }
 
 // The name of the look of a Fujifilm camera, or nothing for the standard one, Provia, and for a number

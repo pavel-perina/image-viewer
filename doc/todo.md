@@ -19,11 +19,6 @@ Remove a line when it is done.
 - [ ] File chooser: selecting several files, `~` in a typed name, typing to jump to a name, Move To and
       dropping files on its folder tree
 - [ ] Halve levels of 16-bit colour, and straighten it, [in linear light](design/images.md#linear-light-when-and-when-not)
-- [ ] [Photo styles](design/viewing.md) of newer Panasonics show no row, as their numbers are not known. Take one
-      JPEG in each on a G9 II, in the menu's order, and read tag 0x0089. Missing: L.ClassicNeo, Flat,
-      L.Monochrome S, LEICA Monochrome, Cinelike V2, REAL TIME LUT (with the LUT's name, 0x00F1) and MY PHOTO
-      STYLE based on another than Standard. One of them, black and white, is 22. To confirm: Landscape is 5,
-      our "Scenery". Perhaps show the grain of the monochrome ones too (0x00D2)
 - [ ] Annotations: ask before shapes not applied are thrown away
 - [ ] Adjust: keep the chosen colour table for the next image
 - [ ] Make the file chooser's `OpenWith` only when it is first needed

@@ -268,7 +268,20 @@ TEST(Exif, ReadsThePhotoStyleOfAPanasonic) {
     EXPECT_EQ(style({.photoStyle = 15, .filter = 3}), "L. Monochrome D, red filter");
     EXPECT_EQ(style({.photoStyle = 3, .filter = 3}), "Natural");
     EXPECT_EQ(style({.photoStyle = 15, .filter = 99}), "L. Monochrome D");
+    EXPECT_EQ(style({.photoStyle = 16}), "Flat");
+    EXPECT_EQ(style({.photoStyle = 19}), "Cinelike V2");
+    EXPECT_EQ(style({.photoStyle = 20}), "L. Monochrome S");
+    EXPECT_EQ(style({.photoStyle = 21}), "L. ClassicNeo");
+    EXPECT_EQ(style({.photoStyle = 22, .filter = 3}), "LEICA Monochrome, red filter");
     EXPECT_EQ(style({.photoStyle = 99}), "");
+    EXPECT_EQ(style({.photoStyle = 17, .lutOpacity = 100}), "V-Log");
+    EXPECT_EQ(style({.photoStyle = 2, .lut = "Warm", .lutOpacity = 100}), "Vivid, LUT Warm");
+    // REAL TIME LUT is V-Log with a table, and a style of the user's own keeps its name.
+    EXPECT_EQ(style({.photoStyle = 17, .lut = "Vlog_709", .lutOpacity = 100}), "Real Time LUT Vlog_709");
+    EXPECT_EQ(style({.photoStyle = 17, .lut = "Vlog_709", .lutOpacity = 60}), "Real Time LUT Vlog_709 at 60 %");
+    EXPECT_EQ(style({.photoStyle = 1, .custom = "MY PHOTO STYLE 1"}), "MY PHOTO STYLE 1");
+    EXPECT_EQ(style({.photoStyle = 2, .custom = "MY PHOTO STYLE 2"}), "MY PHOTO STYLE 2, Vivid");
+    EXPECT_EQ(style({.photoStyle = 2, .custom = "\x01\xF0"}), "Vivid") << "not text";
     EXPECT_EQ(style({.filmMode = 99}), "");
     EXPECT_EQ(style({}), "");
     SubimageInfo info;

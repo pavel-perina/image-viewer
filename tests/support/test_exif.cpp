@@ -164,6 +164,12 @@ std::vector<std::uint8_t> panasonicExifBlock(std::string_view lens, PanasonicLoo
     const std::size_t exifAt = tiff.size() + 2 + 2 * 12 + 4 + make.size();
     w.directory(tiff, {{0x010F, 2, static_cast<std::uint32_t>(make.size()), make},
                        {0x8769, 4, 1, w.u32(static_cast<std::uint32_t>(exifAt))}});
+    // As the G9 II writes names: in fields of one size, zeros after the text.
+    const auto padded = [](std::string_view text, std::size_t size) {
+        std::vector<std::uint8_t> field(text.begin(), text.end());
+        field.resize(size);
+        return field;
+    };
     // The note's offsets count from the start of the structure, so it is written in its place.
     std::vector<std::uint8_t> note(exifAt + 2 + 12 + 4, 0);
     const std::size_t noteAt = note.size();
@@ -172,7 +178,10 @@ std::vector<std::uint8_t> panasonicExifBlock(std::string_view lens, PanasonicLoo
     w.directory(note, {{0x0042, 3, 1, w.u16(look.filmMode)},
                        {0x0051, 2, static_cast<std::uint32_t>(name.size()), name},
                        {0x0089, 3, 1, w.u16(look.photoStyle)},
-                       {0x00AC, 3, 1, w.u16(look.filter)}});
+                       {0x00AC, 3, 1, w.u16(look.filter)},
+                       {0x00D5, 7, 64, padded(look.custom, 64)},
+                       {0x00F1, 2, 256, padded(look.lut, 256)},
+                       {0x00F3, 1, 1, {look.lutOpacity}}});
     note.erase(note.begin(), note.begin() + static_cast<std::ptrdiff_t>(noteAt));
     w.directory(tiff, {{0x927C, 7, static_cast<std::uint32_t>(note.size()), note}});
     std::vector<std::uint8_t> block{'E', 'x', 'i', 'f', 0, 0};

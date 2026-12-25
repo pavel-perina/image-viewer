@@ -16,6 +16,9 @@ struct PanasonicLook {
     std::uint16_t filmMode = 0;
     std::uint16_t photoStyle = 0;
     std::uint16_t filter = 0;
+    std::string_view custom = {};  // the name of a style of the user's own
+    std::string_view lut = {};
+    std::uint8_t lutOpacity = 0;
 };
 
 // A little-endian APP1 payload without LensModel, whose Panasonic maker note names the lens and look.

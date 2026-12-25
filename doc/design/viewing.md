@@ -72,7 +72,9 @@ change nothing useful. The first press of a double click does this too, for that
   a RAW keeps its colours whatever it says. The standard one, Provia, and a number not known give
   no row.
 * Photo style is the same of a Panasonic, whose older cameras call it film mode. The standard one
-  gives no row, nor does a custom one, which they do not tell from it.
+  gives no row. One of the user's own is named as in the camera (tag 0x00D5, found on a G9 II; older
+  ones do not tell it from the standard one), followed by the look it is made from, unless standard.
+  V-Log with a colour table is shown as Real Time LUT, as in the camera's menu, with the table's name.
 * The GPS position, from our reader only, so not yet for TIFF, shows under Location as
   degrees with five decimals, about a metre. It is kept only when latitude, longitude and
   their hemispheres are all present and in range. The coordinates open GeoHack, the page
