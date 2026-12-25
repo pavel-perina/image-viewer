@@ -74,6 +74,11 @@ TEST(OpenWith, UsesThePickerOnlyWhenTheSessionSupportsIt) {
         JpegOptions other;
         other.width = 127;
         writeJpeg(dir.filePath(QStringLiteral("b.jpg")), other);
+        for (const char* name : {"b.rw2", "b.rw2.xmp"}) {
+            QFile file(dir.filePath(QString::fromLatin1(name)));
+            ASSERT_TRUE(file.open(QIODevice::WriteOnly));
+            file.write(name);
+        }
     }, QString());
     ASSERT_NE(fixture.window, nullptr);
     ASSERT_NE(fixture.context, nullptr);
@@ -124,6 +129,13 @@ TEST(OpenWith, UsesThePickerOnlyWhenTheSessionSupportsIt) {
     ASSERT_TRUE(waitUntil([&] { return !chooser->busy(); }));
     EXPECT_TRUE(portal.asked);
     EXPECT_EQ(portal.openedBytes, expectedBytes);
+    EXPECT_EQ(failures.count(), 0);
+
+    // RAW Only > Open With passes the RAW of the pair, neither its JPEG nor its sidecar.
+    ASSERT_TRUE(actions->property("canOpenRawWith").toBool());
+    ASSERT_TRUE(QMetaObject::invokeMethod(actions, "openRawWith"));
+    ASSERT_TRUE(waitUntil([&] { return !chooser->busy(); }));
+    EXPECT_EQ(portal.openedBytes, "b.rw2");
     EXPECT_EQ(failures.count(), 0);
 
     auto* rotate = fixture.find(QStringLiteral("rotateClockwiseAction"));

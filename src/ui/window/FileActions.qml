@@ -143,6 +143,12 @@ Item {
         FileClipboard.copyPart(context.photoPart(targetPaths, raw, false))
     }
 
+    // Unsaved edits are of the JPEG, so they do not stand in the way.
+    readonly property bool canOpenRawWith: openWith.available && !openWith.busy && idle && targetPaths.length === 1
+    function openRawWith() {
+        openWith.choose(context.photoPart(targetPaths, true, false)[0] ?? "", root.Window.window)
+    }
+
     function trashPart(raw) {
         const paths = context.photoPart(targetPaths, raw, true)
         guard(() => context.trash(paths))

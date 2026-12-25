@@ -148,7 +148,8 @@ Folders, thumbnails, the file chooser and what is done with files.
   is an entry of its own.
 * RAW Only and JPEG Only copy, trash or delete that part of the photos. Removing passes over photos
   that do not have both, so it never removes a photo whole. Sidecars named after the whole photo
-  stay with what is left.
+  stay with what is left. RAW Only also has Open With, for one photo, so that the system offers the
+  programs for the RAW; Open With on the photo itself opens the JPEG.
 * Files pasted or dropped from elsewhere are taken as given, nothing is added to them. When the
   source folder has more of the same photos, a notice says so; not after RAW Only or JPEG Only, as
   that part was asked for, nor for files the target has already.

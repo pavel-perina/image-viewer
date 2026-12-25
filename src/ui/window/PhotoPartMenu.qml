@@ -10,9 +10,21 @@ AppMenu {
     required property FileActions actions
     required property bool raw
 
-    title: raw ? "RA&W Only" : "JPE&G Only"
+    title: raw ? "RAW On&ly" : "JPE&G Only"
     enabled: actions.pairTargets
 
+    // Not for the JPEG, which Open With on the photo itself opens.
+    AppMenuItem {
+        text: "Open &With..."
+        visible: menu.raw && menu.actions.openWithAvailable
+        height: visible ? implicitHeight : 0
+        enabled: menu.actions.canOpenRawWith
+        onTriggered: menu.actions.openRawWith()
+    }
+    MenuSeparator {
+        visible: menu.raw && menu.actions.openWithAvailable
+        height: visible ? implicitHeight : 0
+    }
     AppMenuItem {
         text: "&Copy"
         onTriggered: menu.actions.copyPart(menu.raw)
