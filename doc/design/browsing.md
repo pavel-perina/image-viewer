@@ -28,6 +28,10 @@ Folders, thumbnails, the file chooser and what is done with files.
 * Going straight to a folder, as from the command line, makes `QFileSystemModel` know only the
   chain leading to it, so the tree could not reach anything beside it. `readParentsOf` reads the
   parents in full, in the background, and the folder is then centred as they fill in above it.
+* The tree's model watches every folder it has read, until it goes, and reads one again on each change
+  in it. It is given an icon provider that looks nothing up, as Qt's asked for the icon and the type
+  of every file each time, on the UI thread: with `/tmp` in the tree, which a browser changes ten
+  times a second, the idle program took a tenth of a core. Now it takes less than a hundredth.
 * Revealing a folder in the tree is not in the background: `QFileSystemModel` asks the shell
   about each folder on the way, on this thread, a noticeable part of the start on Windows. So the
   browser's tree reveals only while it is shown, and only once the window has drawn what the start

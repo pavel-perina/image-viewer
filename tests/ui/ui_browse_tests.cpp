@@ -123,6 +123,25 @@ TEST(DirectoryTreeModel, ShowsOneColumnAndMapsPaths) {
     EXPECT_EQ(model.pathForIndex(index), dir.path());
 }
 
+// Why: the model reads a folder again on every change in it, and looking up the icon and the type of
+// each file there kept a tenth of a core busy with /tmp in the tree. Input: a folder read in full.
+// Truth: a folder has its name and is listed, but the one type every file gets and no icon.
+TEST(DirectoryTreeModel, LooksUpNoIconsAndTypes) {
+    QTemporaryDir dir;
+    ASSERT_TRUE(QDir(dir.path()).mkdir(QStringLiteral("sub")));
+    iv::DirectoryTreeModel model;
+    QSignalSpy loaded(&model, &QFileSystemModel::directoryLoaded);
+    model.fetchMore(model.indexForPath(dir.path()));
+    ASSERT_TRUE(waitUntil([&] {
+        return std::ranges::any_of(loaded, [&](const QList<QVariant>& of) { return of[0].toString() == dir.path(); });
+    }));
+    const QModelIndex sub = model.indexForPath(dir.filePath(QStringLiteral("sub")));
+    ASSERT_TRUE(sub.isValid());
+    EXPECT_EQ(model.data(sub).toString(), QStringLiteral("sub"));
+    EXPECT_EQ(model.type(sub), QStringLiteral("File"));
+    EXPECT_TRUE(model.fileIcon(sub).isNull());
+}
+
 // A folder with a visible and a hidden subfolder, and a hidden file, for the tests below: a dot
 // name on Linux, the hidden attribute too on Windows.
 static void makeHiddenEntries(const QTemporaryDir& dir) {
