@@ -317,6 +317,76 @@ TEST(SaveAs, TheOptionsDialogStartsTheSave) {
     EXPECT_TRUE(QFileInfo::exists(target));
 }
 
+// Why: converting to sRGB or to 8 bits takes from the picture what cannot be brought back, so it is
+// offered but off, only where it means something, and never done by a save that does not ask. Input:
+// the dialog for several formats, both boxes ticked and accepted. The truth: which boxes show, the
+// options given for the save, and those kept for saving without asking.
+TEST(SaveAs, ConversionsAreOfferedButNeverMadeUnasked) {
+    QTemporaryDir dir;
+    writeJpeg(dir.filePath(QStringLiteral("a.jpg")));
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.setData(R"(
+        import QtQuick
+        import QtQuick.Controls
+        import ImageViewer
+        ApplicationWindow {
+            width: 800; height: 600; visible: true
+            property alias context: context
+            property alias dialog: dialog
+            BrowseContext { id: context }
+            SaveOptionsDialog { id: dialog; context: context }
+        }
+    )", QUrl());
+    ASSERT_TRUE(component.isReady()) << component.errorString().toStdString();
+    std::unique_ptr<QObject> root(component.create());
+    auto* context = root->property("context").value<BrowseContext*>();
+    auto* dialog = root->property("dialog").value<QObject*>();
+    auto* content = dialog->property("contentItem").value<QQuickItem*>();
+    QQuickItem* srgb = findNamed(content, QStringLiteral("srgbCheck"));
+    QQuickItem* eightBits = findNamed(content, QStringLiteral("eightBitsCheck"));
+    ASSERT_TRUE(srgb && eightBits);
+    const auto open = [&](const QString& format, const QString& name) {
+        dialog->setProperty("format", format);
+        dialog->setProperty("source", dir.filePath(QStringLiteral("a.jpg")));
+        dialog->setProperty("target", dir.filePath(name));
+        QMetaObject::invokeMethod(dialog, "open");
+        return waitUntil([&] { return dialog->property("opened").toBool(); });
+    };
+    const auto call = [&](const char* function, const QVariant& argument = {}) {
+        QVariant result;
+        if (argument.isValid()) {
+            QMetaObject::invokeMethod(dialog, function, Q_RETURN_ARG(QVariant, result), Q_ARG(QVariant, argument));
+        } else {
+            QMetaObject::invokeMethod(dialog, function, Q_RETURN_ARG(QVariant, result));
+        }
+        return result.value<QJSValue>().toVariant().toMap();
+    };
+
+    ASSERT_TRUE(open(QStringLiteral("jpeg"), QStringLiteral("b.jpg")));
+    EXPECT_TRUE(srgb->isVisible());
+    EXPECT_FALSE(srgb->property("checked").toBool());
+    EXPECT_FALSE(eightBits->isVisible()) << "JPEG has eight anyway";
+    QMetaObject::invokeMethod(dialog, "reject");
+    ASSERT_TRUE(waitUntil([&] { return !dialog->property("visible").toBool(); }));
+
+    ASSERT_TRUE(open(QStringLiteral("png"), QStringLiteral("b.png")));
+    EXPECT_TRUE(eightBits->isVisible());
+    EXPECT_FALSE(eightBits->property("checked").toBool());
+    srgb->setProperty("checked", true);
+    eightBits->setProperty("checked", true);
+    const QVariantMap chosen = call("options");
+    EXPECT_TRUE(chosen.value(QStringLiteral("toSrgb")).toBool());
+    EXPECT_TRUE(chosen.value(QStringLiteral("eightBits")).toBool());
+    QMetaObject::invokeMethod(dialog, "accept");
+    ASSERT_TRUE(waitUntil([&] { return !context->busy() && QFileInfo::exists(dir.filePath(QStringLiteral("b.png"))); }));
+
+    const QVariantMap unasked = call("storedOptions", QStringLiteral("png"));
+    EXPECT_TRUE(unasked.contains(QStringLiteral("compressionLevel")));
+    EXPECT_FALSE(unasked.value(QStringLiteral("toSrgb")).toBool());
+    EXPECT_FALSE(unasked.value(QStringLiteral("eightBits")).toBool());
+}
+
 // Why: Save As ends with the format's options, usually right as they were left, so Enter has to
 // save rather than do nothing. But with the list of chromas unfolded Enter chooses from it, and on
 // Cancel it cancels. Input: Save As JPEG, with Enter pressed in each of the three states. Truth:

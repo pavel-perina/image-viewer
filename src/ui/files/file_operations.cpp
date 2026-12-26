@@ -627,7 +627,7 @@ QString saveFormatFor(const QString& path) {
 }
 
 FileJobResult saveImageAs(const QString& source, int page, const QString& target, const QVariantMap& options,
-                          std::stop_token stop, std::shared_ptr<ImageSource> edited) {
+                          std::stop_token stop, std::shared_ptr<ImageSource> edited, bool replace) {
     FileJobResult result;
     const QString name = QFileInfo(target).fileName();
     const auto writeOptions = writeOptionsFor(target, options);
@@ -644,8 +644,10 @@ FileJobResult saveImageAs(const QString& source, int page, const QString& target
         return result;
     }
     const SaveOptions saveOptions{.keepMetadata = boolFrom(options, "keepMetadata", true),
-                                  .removeLocation = boolFrom(options, "removeLocation", false)};
-    const auto saved = saveSubimage(**opened, page, QFileInfo(target).filesystemFilePath(), *writeOptions, saveOptions, true, stop);
+                                  .removeLocation = boolFrom(options, "removeLocation", false),
+                                  .toSrgb = boolFrom(options, "toSrgb", false),
+                                  .eightBits = boolFrom(options, "eightBits", false)};
+    const auto saved = saveSubimage(**opened, page, QFileInfo(target).filesystemFilePath(), *writeOptions, saveOptions, replace, stop);
     if (!saved) {
         result.cancelled = stop.stop_requested();
         if (!result.cancelled) {

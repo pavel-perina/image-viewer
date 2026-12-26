@@ -24,6 +24,7 @@ BarButton.qml
 IconButton.qml
 Caret.qml
 DecimalSpinBox.qml
+NumberCombo.qml
 NumberRow.qml
 ListFrame.qml
 MessageBox.qml
@@ -95,6 +96,8 @@ ChooserEntryMenu.qml
 open_with.h
 open_with_linux_xdg.cpp
 open_with_windows.cpp
+batch_convert.h
+batch_convert.cpp
 file_operations.h
 file_operations.cpp
 file_job_runner.h
@@ -110,6 +113,8 @@ file_clipboard.cpp
 strip_builder.h
 strip_builder.cpp
 # Viewing
+frame_look.h
+frame_look.cpp
 image_view.h
 image_view.cpp
 tile_store.h

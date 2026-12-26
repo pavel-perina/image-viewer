@@ -141,3 +141,70 @@ int main(int argc, char** argv) {
     testing::InitGoogleTest(&argc, argv);
     return RUN_ALL_TESTS();
 }
+
+// Why: a size is typed or picked from a list of usual ones, and what is typed must be taken as it
+// is; Qt's editable ComboBox would complete 160 to 1600. Input: keys pressed in a NumberCombo of 600,
+// 1600 and 1920 that starts at 1600: a number that begins another, none, one too large, and Down to the
+// list. Truth: the value after each, and the signals.
+TEST(Kit, ANumberTypedBesideAListIsTakenExactly) {
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.setData(R"(
+        import QtQuick
+        import QtQuick.Controls
+        import ImageViewerKit
+        ApplicationWindow {
+            width: 300; height: 300; visible: true
+            property alias box: box
+            property int kept: 1600
+            property int changes: 0
+            NumberCombo {
+                id: box
+                objectName: "size"
+                to: 5000
+                choices: [600, 1600, 1920]
+                value: kept
+                onModified: (value) => { kept = value; ++changes }
+            }
+        }
+    )", QUrl());
+    ASSERT_TRUE(component.isReady()) << component.errorString().toStdString();
+    std::unique_ptr<QObject> root(component.create());
+    auto* window = qobject_cast<QQuickWindow*>(root.get());
+    ASSERT_NE(window, nullptr);
+    window->requestActivate();
+    ASSERT_TRUE(waitUntil([&] { return window->isActive(); }));
+    auto* box = root->property("box").value<QQuickItem*>();
+    auto* field = box->property("contentItem").value<QQuickItem*>();
+    ASSERT_NE(field, nullptr);
+    const auto type = [&](const QByteArray& text) {
+        field->forceActiveFocus();
+        QMetaObject::invokeMethod(field, "selectAll");
+        QTest::keyClick(window, Qt::Key_Delete);
+        for (const char key : text) QTest::keyClick(window, key);
+        QTest::keyClick(window, Qt::Key_Return);
+        return root->property("kept").toInt();
+    };
+    EXPECT_EQ(field->property("text").toString(), QStringLiteral("1600"));
+    EXPECT_EQ(type("160"), 160);
+    EXPECT_EQ(type(""), 160) << "nothing typed changes nothing";
+    EXPECT_EQ(field->property("text").toString(), QStringLiteral("160"));
+    EXPECT_EQ(type("99999"), 5000);
+    EXPECT_EQ(field->property("text").toString(), QStringLiteral("5000"));
+    EXPECT_EQ(type("600"), 600);
+    EXPECT_EQ(root->property("changes").toInt(), 3);
+
+    auto* popup = box->property("popup").value<QObject*>();
+    QTest::keyClick(window, Qt::Key_Down);
+    ASSERT_TRUE(waitUntil([&] { return popup->property("opened").toBool(); }));
+    QTest::keyClick(window, Qt::Key_Escape);
+    ASSERT_TRUE(waitUntil([&] { return !popup->property("visible").toBool(); }));
+    EXPECT_EQ(root->property("kept").toInt(), 600) << "Escape leaves it";
+    QTest::keyClick(window, Qt::Key_Down);
+    ASSERT_TRUE(waitUntil([&] { return popup->property("opened").toBool(); }));
+    QTest::keyClick(window, Qt::Key_Down);
+    QTest::keyClick(window, Qt::Key_Return);
+    EXPECT_TRUE(waitUntil([&] { return !popup->property("visible").toBool(); }));
+    EXPECT_EQ(root->property("kept").toInt(), 1600);
+    EXPECT_EQ(field->property("text").toString(), QStringLiteral("1600"));
+}

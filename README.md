@@ -137,7 +137,12 @@ file as it was is kept beside it as `photo.jpg_original`, as exiftool does, unle
 ### Saving
 
 Save As writes JPEG, PNG, TIFF, WebP, AVIF or JPEG XL with options per format, keeping the camera
-data (EXIF, XMP) and the colour profile; the GPS position can be left out.
+data (EXIF, XMP) and the colour profile; the GPS position can be left out. For sharing, colours can be
+converted to sRGB and 16-bit pictures reduced to 8 bits.
+
+**Batch Convert** writes copies of the selected photos by one set of rules: a long or short edge, a box
+or percent, grayscale, a frame, the format, and names from parts such as the date and a counter.
+Every new name is shown beforehand, clashes are marked, and no file is ever replaced.
 
 ## Formats
 

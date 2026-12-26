@@ -6,6 +6,7 @@
 #include "core/metadata/exif.h"
 #include "core/edit/image_ops.h"
 #include "core/metadata/xmp.h"
+#include "core/save/output_pixels.h"
 
 namespace iv {
 
@@ -51,6 +52,10 @@ Result<void> saveSubimage(ImageSource& source, int subimage, const std::filesyst
             removeXmpLocation(metadata.xmp);
         }
     }
+    if (saveOptions.toSrgb) {
+        metadata.iccProfile.clear();
+        markExifSrgb(metadata.exif);
+    }
 
     try {
         const auto pixels = readLevel(source, subimage, 0, stop);
@@ -60,7 +65,14 @@ Result<void> saveSubimage(ImageSource& source, int subimage, const std::filesyst
         if (stop.stop_requested()) {
             return std::unexpected("cancelled");
         }
-        return writeImage(path, applyOrientation(*pixels, info.orientation), metadata, options, replace, stop);
+        ImageBuffer output = applyOrientation(*pixels, info.orientation);
+        if (saveOptions.toSrgb) {
+            output = toSrgb(output, info);
+        }
+        if (saveOptions.eightBits) {
+            output = toEightBits(output);
+        }
+        return writeImage(path, output, metadata, options, replace, stop);
     } catch (const std::bad_alloc&) {
         return std::unexpected("not enough memory to save the image");
     }

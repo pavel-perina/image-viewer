@@ -23,6 +23,7 @@
 #include "core/model/image_source.h"
 #include "core/save/jpeg_transform.h"
 #include "ui/viewer/edited_image.h"
+#include "ui/files/batch_convert.h"
 #include "ui/files/file_operations.h"
 #include "ui/browse/thumbnail_provider.h"
 #include "ui/files/gpx_reader.h"
@@ -576,6 +577,27 @@ void BrowseContext::saveAs(const QString& source, int page, const QString& targe
                          }
                      },
                      true);
+}
+
+void BrowseContext::convert(const QVariantList& files, const QString& folder, const QVariantMap& recipe, const QVariantMap& options) {
+    QList<BatchFile> batch;
+    for (const QVariant& file : files) {
+        const QVariantMap map = file.toMap();
+        batch << BatchFile{map.value(QStringLiteral("source")).toString(), map.value(QStringLiteral("name")).toString()};
+    }
+    if (batch.isEmpty() || folder.isEmpty()) {
+        return;
+    }
+    m_impl->startJob(this, tr("Converting"), static_cast<int>(batch.size()),
+                     [batch, folder, recipe = batchRecipeFrom(recipe), options](std::stop_token stop, const JobProgress& progress) {
+                         return convertFiles(batch, folder, recipe, options, stop, progress);
+                     },
+                     [this, folder](const FileJobResult& result) {
+                         m_impl->scan(this, {});
+                         if (!result.created.isEmpty()) {
+                             emit converted(static_cast<int>(result.created.size()), folder);
+                         }
+                     });
 }
 
 bool BrowseContext::isSaving(const QVariant& edited) const {

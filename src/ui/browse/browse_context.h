@@ -205,6 +205,10 @@ public:
     // that of the start and keepCurrent is not set.
     Q_INVOKABLE void saveAs(const QString& source, int page, const QString& target, const QVariantMap& options,
                             const QVariant& edited = {});
+    // Writes a copy of each file into the folder, made if missing, by the rules batchRecipeFrom
+    // takes and the options of saveAs. The files are {source, name}, as BatchPlan gives them.
+    // Nothing is replaced, and the current image and the selection stay.
+    Q_INVOKABLE void convert(const QVariantList& files, const QString& folder, const QVariantMap& recipe, const QVariantMap& options);
     // Whether a save running or waiting holds this edited image, just as it is.
     Q_INVOKABLE bool isSaving(const QVariant& edited) const;
     // The user moves on from an edited image being saved: if that fails, editedImageNotSaved says
@@ -258,6 +262,8 @@ signals:
     // before operationFinished, which tells the same problem.
     void editedImageNotSaved(const QVariant& edited, const QString& source, const QString& problem, bool left);
     void keepCurrentChanged();
+    // So many copies from convert were written. Comes before operationFinished.
+    void converted(int count, const QString& folder);
 
 private:
     void showMetadataPreview();  // proposes from the kept rows and settings, and emits them

@@ -762,6 +762,7 @@ ApplicationWindow {
         }
         AppMenu {
             title: "&Tools"
+            AppMenuItem { action: fileActions.batchConvertAction }
             AppMenuItem { action: fileActions.stripAction }
             MenuSeparator {}
             AppMenuItem { action: settingsAction }

@@ -100,6 +100,11 @@ QML files or adding an import:
          programs stay, and its settings stay too (a reinstall remembers them).
 - [ ] W  Installing with the Open with task unticked: Image Viewer is not offered.
 
+## Batch Convert
+
+- [ ] Some twenty photos to a long edge of 2048 on Windows: the names, a folder typed with
+      backslashes, Cancel in the middle, and how the copies look on a site.
+
 ## Disks
 
 - [ ] A folder on a spinning disk or a USB stick: thumbnails come one file at a time, the image

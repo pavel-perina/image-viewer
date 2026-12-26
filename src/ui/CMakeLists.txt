@@ -26,6 +26,10 @@ qt_add_library(iv_ui STATIC
     window/display_output.cpp
     window/display_output.h
     viewer/edited_image.h
+    files/batch_convert.cpp
+    files/batch_convert.h
+    files/batch_plan.cpp
+    files/batch_plan.h
     files/file_clipboard.cpp
     files/file_clipboard.h
     files/file_job_runner.cpp
@@ -76,6 +80,8 @@ qt_add_library(iv_ui STATIC
     tools/annotate/shape_painter.h
     files/strip_builder.cpp
     files/strip_builder.h
+    viewer/frame_look.cpp
+    viewer/frame_look.h
     viewer/image_view.cpp
     viewer/image_view.h
     viewer/picture_edge.cpp
@@ -90,7 +96,7 @@ qt_add_library(iv_ui STATIC
     browse/thumbnail_store.h
 )
 
-set_source_files_properties(window/Screens.qml window/ViewSettings.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(window/Screens.qml window/ViewSettings.qml files/FrameSettings.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 qt_add_qml_module(iv_ui
     URI ImageViewer
@@ -120,7 +126,9 @@ qt_add_qml_module(iv_ui
         browse/FileListView.qml
         browse/FolderTree.qml
         browse/TransferDialog.qml
+        files/BatchConvertDialog.qml
         files/FrameDialog.qml
+        files/FrameSettings.qml
         viewer/ImageScrollBars.qml
         viewer/ImageSurface.qml
         window/JpegMenu.qml
@@ -143,6 +151,7 @@ qt_add_qml_module(iv_ui
         files/StripBuilderDialog.qml
         viewer/ResampledView.qml
         files/SaveOptionsDialog.qml
+        files/SaveOptionsPanel.qml
         browse/ThumbnailCell.qml
         window/Screens.qml
         tools/ToolPanel.qml

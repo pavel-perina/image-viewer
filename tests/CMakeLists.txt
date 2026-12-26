@@ -38,7 +38,10 @@ add_executable(iv_core_tests
     core/coverage_tests.cpp
     core/file_groups_tests.cpp
     core/fuzzy_match_tests.cpp
+    core/batch_edits_tests.cpp
     core/memory_limits_tests.cpp
+    core/output_names_tests.cpp
+    core/output_pixels_tests.cpp
     core/palette_tests.cpp
     core/font_families_tests.cpp
     core/strip_layout_tests.cpp
@@ -100,6 +103,7 @@ add_executable(iv_ui_tests
     ui/ui_gpx_tests.cpp
     ui/ui_window_tests.cpp
     ui/ui_background_save_tests.cpp
+    ui/ui_batch_convert_tests.cpp
     ui/ui_strip_tests.cpp
     ui/ui_color_tests.cpp
     ui/ui_preferences_tests.cpp

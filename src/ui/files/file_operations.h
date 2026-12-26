@@ -32,7 +32,7 @@ struct FileJobResult {
     QStringList problems;  // one "name: reason" per file that failed
     QStringList failed;    // full paths of the files that failed, where the job tells them
     QStringList leftBehind;  // after copying or moving, what restOfPhotos said before it
-    bool cancelled = false;  // a save stopped on request, which is not a problem to report
+    bool cancelled = false;  // a save or batch stopped on request, which is not a problem to report
 };
 
 // Which files are one photo, for this build: what it can read, with a RAW and its JPEG joined or not.
@@ -100,14 +100,14 @@ FileJobResult convertJpegFilesToJxl(const QStringList& paths, bool trashOriginal
 QString saveFormatFor(const QString& path);
 
 // Writes a page of an image to a file in the format its extension names, replacing one that is
-// there. The options come as the save dialog gives them: quality (1-100), chroma ("4:4:4",
+// there unless replace is off. The options come as the save dialog gives them: quality (1-100), chroma ("4:4:4",
 // "4:2:2" or "4:2:0"), progressive, lossless, effort (0-9, the format's own range), compression
-// for TIFF ("none", "lzw", "deflate") or the level for PNG (0-9), keepMetadata and
-// removeLocation. What is missing takes the writer's default. An edited page, if given, is
+// for TIFF ("none", "lzw", "deflate") or the level for PNG (0-9), keepMetadata,
+// removeLocation, toSrgb and eightBits. What is missing takes the writer's default. An edited page, if given, is
 // saved instead of the page of the source file. Stopped, it leaves no file, and one that was
 // there as it was.
 FileJobResult saveImageAs(const QString& source, int page, const QString& target, const QVariantMap& options,
-                          std::stop_token stop, std::shared_ptr<ImageSource> edited = nullptr);
+                          std::stop_token stop, std::shared_ptr<ImageSource> edited = nullptr, bool replace = true);
 
 // A name for a new file from the time it is made, such as 2026-12-24_125959, without extension.
 QString timeStampName(const QDateTime& now);

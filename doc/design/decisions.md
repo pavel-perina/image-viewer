@@ -15,6 +15,7 @@ not how they came to be, which is in git.
 | [editing.md](editing.md) | The edit list, and each tool: crop, resize, straighten, annotations, frame, strip. |
 | [adjust-colours.md](adjust-colours.md) | Adjust Colours: its stages and how they are computed. |
 | [saving.md](saving.md) | Writers, Save and Save As, the lossless JPEG tools. |
+| [batch-convert.md](batch-convert.md) | Copies of many pictures at once: names, collisions, the order of steps. Being built. |
 | [metadata.md](metadata.md) | Changing times and locations without encoding again. |
 | [packaging.md](packaging.md) | How a build is named, the AppImage and the Windows installer. |
 | [performance-notes.md](performance-notes.md) | Measurements. |

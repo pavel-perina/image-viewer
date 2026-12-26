@@ -74,6 +74,10 @@ void scaleExifResolution(std::span<std::uint8_t> tiff, double scale);
 // is left. The directory stays, with no entries. Whatever is malformed is left alone.
 void removeExifLocation(std::span<std::uint8_t> tiff);
 
+// Marks the pixels as sRGB in place where the EXIF says something of their colours, by its colour
+// space and by the index cameras set to "R03" for Adobe RGB. Whatever is malformed is left alone.
+void markExifSrgb(std::span<std::uint8_t> tiff);
+
 // Turns "2024:05:01 12:30:00" into "2024-05-01 12:30:00". Cameras write blanks or zeros for
 // an unset clock, and those and anything else malformed give an empty string.
 std::string normalizeExifDate(std::string_view date);

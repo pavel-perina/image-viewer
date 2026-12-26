@@ -36,6 +36,8 @@ add_library(iv_core STATIC
     color/local_tone.h
     color/white_balance.cpp
     color/color_edit.h
+    edit/batch_edits.cpp
+    edit/batch_edits.h
     edit/crop.cpp
     edit/crop.h
     formats/legacy/decompress.cpp
@@ -69,6 +71,8 @@ add_library(iv_core STATIC
     util/fuzzy_match.h
     util/memory_limits.cpp
     util/memory_limits.h
+    util/output_names.cpp
+    util/output_names.h
     model/geometry.cpp
     model/geometry.h
     formats/legacy/gif_source.cpp
@@ -111,6 +115,8 @@ add_library(iv_core STATIC
     edit/perspective.h
     color/pixel_probe.cpp
     color/pixel_probe.h
+    save/output_pixels.cpp
+    save/output_pixels.h
     save/save_image.cpp
     color/rgba.h
     edit/shapes.cpp

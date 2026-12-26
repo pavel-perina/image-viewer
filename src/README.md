@@ -43,12 +43,13 @@ reuse" in `doc/design/decisions.md`.
   `local_tone` (Clarity and Local tone: the picture's grid, the base of its tone and what a pixel
   takes from it), `haze` (the dark channel prior: the map of haze, the airlight, taking haze away), `shoulder` (light raised past white pressed under it), `white_balance` (temperature and tint, the locus, channel gains), `oklab.h`, `histogram`,
   `pixel_probe` (one pixel, and a patch's mean for Pick gray), `rgba.h`.
-* **`edit`:** `document` (the edit list, undo), `crop`, `perspective` (straighten),
+* **`edit`:** `document` (the edit list, undo), `batch_edits` (the same edits by one set of rules for
+  many pictures), `crop`, `perspective` (straighten),
   `image_ops` (resize, grayscale), `guided_filter` (the edge-keeping filter of Clarity and Local
   tone, as coefficients on a reduced plane; `FloatPlane`, `boxMean`, the log domain), `shapes` (annotation shapes: points, grips, hit-testing),
   `image_layer` (blending a drawn layer into the picture, pixelate), `coverage` (growing,
   moving and blurring what a shape covers, for its dark edge and shadow).
-* **`save`:** `image_writer` (every format), `save_image`, `jpeg_transform` (lossless JPEG),
+* **`save`:** `image_writer` (every format), `save_image`, `output_pixels` (to sRGB and to 8 bits), `jpeg_transform` (lossless JPEG),
   `jxl_transcode`, `file_io`.
 * **`background`:** `work_queue` (priorities, cancelling), `disk_gate`, `thumbnail`,
   `thumbnail_cache` (SQLite; also when each photo was taken).
@@ -58,7 +59,8 @@ reuse" in `doc/design/decisions.md`.
   hue), `color_choice` (what a colour chooser needs: a colour in Oklab's polar
   form, and what each slider passes through), `file_groups` (which files are one photo: a RAW, its
   JPEG and their sidecars, by name), `memory_limits` (how much memory one picture may take, by
-  how much the machine has).
+  how much the machine has), `output_names` (names of a batch's files from a pattern, and which of
+  them clash).
 
 ## kit
 
@@ -69,7 +71,7 @@ reuse" in `doc/design/decisions.md`.
   a window of its own), `AppMenu`, `AppMenuItem`, `BarButton`, `IconButton` (a tool bar
   button showing an icon), `AppScrollBar`, `AppScrollArea`, `Caret`, `MessageBox`, `Notice` (a short
   message over the content, framed in the colour of its kind, which goes by itself),
-  `NumberRow` (a label with a number to set), `DecimalSpinBox`, `ListFrame` (what a list
+  `NumberRow` (a label with a number to set), `NumberCombo` (a number to type or pick from a list), `DecimalSpinBox`, `ListFrame` (what a list
   stands on: base colour and a frame), `PaneHeader` (a pane's or section's caption, which may
   collapse it), `SelectionBackground`, `SliderGroove` (the track of ordinary and colour sliders, as long as
   the handle's path), `ColorTrack` (a track of colours on it), `SliderRow` (a value: name, number box, slider over
@@ -117,13 +119,15 @@ reuse" in `doc/design/decisions.md`.
   (what the file menus do), `AboutDialog`, `JpegMenu`, `PhotoPartMenu`, `Screens`, `ViewSettings`; `app_info`,
   `display_output` (the window's bits per channel, 10 when asked for, and whether the last
   pass dithers), `program_font`, `key_hold`.
-* **`files`:** `file_operations`, `file_job_runner`, `file_clipboard`, `strip_builder`,
+* **`files`:** `file_operations`, `file_job_runner`, `batch_convert` (the job of Batch Convert), `batch_plan` (the names it
+  would write, as a list, and their clashes), `file_clipboard`, `strip_builder`,
   `open_with` (system application chooser, with Windows Shell and Linux XDG portal implementations),
   `gpx_reader` (the recorded points of a GPX file, for geotagging),
   `track_view` (the shape of a GPS track with the photos placed on it, north up, no map),
   `metadata_jobs` (capture-time and location preview, matching photos to a track, the zones the
   time fields suggest, and file replacement); QML `MetadataDialog`,
-  `SaveOptionsDialog`, `ResizeDialog`, `FrameDialog`, `ThumbnailCacheDialogs`,
+  `SaveOptionsDialog`, `SaveOptionsPanel` (the options themselves, for it and Batch Convert),
+  `BatchConvertDialog`, `ResizeDialog`, `FrameDialog`, `FrameSettings` (the frame last set), `ThumbnailCacheDialogs`,
   `StripBuilderDialog`.
 * **`settings`:** `preferences` (typed, application-wide user choices and their persistence;
   remembered tool and dialog state stays local), `preference_bindings` (feeds the reusable
