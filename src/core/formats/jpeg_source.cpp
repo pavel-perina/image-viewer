@@ -15,6 +15,7 @@
 #include "core/color/color.h"
 #include "core/metadata/exif.h"
 #include "core/metadata/image_details.h"
+#include "core/model/whole_image_source.h"
 #include "core/edit/image_ops.h"
 #include "core/metadata/xmp.h"
 
@@ -27,9 +28,6 @@ constexpr int kTileSize = 2048;
 // decoded whole. Below that size the levels are made by halving in linear light, as for every
 // other format, and the scales serve only as a quick first look.
 constexpr std::array<int, 4> kScaleDenominators{1, 2, 4, 8};
-// Refuse to decode a level larger than this, rather than risk the OOM killer. The viewer
-// keeps showing a smaller level instead.
-constexpr std::uint64_t kMaxDecodedBytes = 8ull * 1024 * 1024 * 1024;
 
 struct ErrorManager {
     jpeg_error_mgr base;
@@ -235,8 +233,8 @@ private:
             return m_decoded;
         }
         const Size size = m_subimages[0].levels[static_cast<std::size_t>(levelIndex)].size;
-        const auto bytesNeeded = static_cast<std::uint64_t>(size.width) * size.height * bytesPerPixel(m_subimages[0].format);
-        if (bytesNeeded > kMaxDecodedBytes) {
+        if (!fitsInMemoryLimit(size, m_subimages[0].format)) {
+            // The viewer keeps showing a smaller level instead.
             return std::unexpected("image is too large to decode at this zoom level");
         }
 
@@ -295,8 +293,7 @@ Result<std::shared_ptr<ImageSource>> openJpegSource(std::vector<std::uint8_t> by
             // Below full size, libjpeg's scaling keeps each block's low frequencies: soft.
             info.levels.push_back({size, {kTileSize, kTileSize}, false, !info.levels.empty()});
         }
-        const Size full = info.levels.front().size;
-        if (static_cast<std::uint64_t>(full.width) * static_cast<std::uint64_t>(full.height) * bytesPerPixel(info.format) <= kMaxDecodedBytes) {
+        if (fitsInMemoryLimit(info.levels.front().size, info.format)) {
             break;  // decoded whole, and the rest made from that
         }
     }

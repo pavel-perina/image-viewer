@@ -27,6 +27,7 @@
 #include "core/metadata/exif.h"
 #include "core/metadata/exif_directories.h"
 #include "core/metadata/image_details.h"
+#include "core/model/whole_image_source.h"
 
 namespace iv {
 
@@ -38,7 +39,6 @@ constexpr int kStripTileSize = 2048;
 constexpr std::size_t kCachedStripRuns = 4;
 // Protects against files whose tags claim absurd sizes.
 constexpr tmsize_t kMaxSingleAlloc = 1024 * 1024 * 1024;
-constexpr std::uint64_t kMaxDecodedBytes = 8ull * 1024 * 1024 * 1024;
 
 struct ErrorCapture {
     std::string message;
@@ -822,13 +822,12 @@ private:
         const int endRow = static_cast<int>(std::min<std::uint64_t>(
             static_cast<std::uint64_t>(lastStrip + 1) * d.rowsPerStrip, d.height));
         const PixelFormat format = m_subimages[static_cast<std::size_t>(coord.subimage)].format;
-        const auto bytesNeeded = static_cast<std::uint64_t>(d.width) * static_cast<std::uint64_t>(endRow - firstRow) *
-                                 static_cast<std::uint64_t>(bytesPerPixel(format));
-        if (bytesNeeded > kMaxDecodedBytes) {
-            return std::unexpected(kTooLargeError);
+        const Size size{static_cast<int>(d.width), endRow - firstRow};
+        if (!fitsInMemoryLimit(size, format)) {
+            return std::unexpected(tooLargeError(size, format));
         }
 
-        ImageBuffer rows = ImageBuffer::create({static_cast<int>(d.width), endRow - firstRow}, format).withAlpha(d.alpha != Alpha::None);
+        ImageBuffer rows = ImageBuffer::create(size, format).withAlpha(d.alpha != Alpha::None);
         for (std::uint32_t strip = firstStrip; strip <= lastStrip; ++strip) {
             if (stop.stop_requested()) {
                 return std::unexpected("cancelled");

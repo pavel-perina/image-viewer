@@ -355,7 +355,7 @@ Result<std::shared_ptr<ImageSource>> openNetpbmSource(std::vector<std::uint8_t> 
     }
     const Size size{header->width, header->height};
     if (!fitsInMemoryLimit(size, header->format)) {
-        return std::unexpected(kTooLargeError);
+        return std::unexpected(tooLargeError(size, header->format));
     }
 
     SubimageInfo info;

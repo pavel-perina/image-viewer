@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "core/edit/image_ops.h"
+#include "core/util/memory_limits.h"
 
 namespace iv {
 
@@ -19,7 +20,6 @@ namespace {
 // further than the GPU needs also keeps zooming far out from skipping pixels.
 constexpr int kMaxCoarsestEdge = 1024;
 constexpr int kTileSize = 2048;
-constexpr std::uint64_t kMaxOverviewBytes = 2ull * 1024 * 1024 * 1024;
 
 struct Overviews {
     std::mutex mutex;
@@ -39,12 +39,13 @@ std::vector<Size> planOverviews(Size coarsest, PixelFormat format) {
         size = halvedSize(size);
         sizes.push_back(size);
     }
+    const std::uint64_t most = memoryLimits().overviews;
     std::uint64_t total = 0;
     std::size_t keepFrom = sizes.size();
     while (keepFrom > 0) {
         const Size candidate = sizes[keepFrom - 1];
         const auto bytes = static_cast<std::uint64_t>(candidate.width) * candidate.height * bytesPerPixel(format);
-        if (total + bytes > kMaxOverviewBytes) {
+        if (total + bytes > most) {
             break;
         }
         total += bytes;

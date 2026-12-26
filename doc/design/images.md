@@ -12,7 +12,7 @@ Formats, levels and tiles, colour management, resampling and transparency.
   entered mid-stream. Its reduced levels are halved like any flat image's, so they look the
   same as those of a PNG or the JPEG XL repacked from it. libjpeg's 1/2, 1/4 and 1/8 scaled
   decoding only gives the first rough preview, and the levels of a JPEG too big to decode whole
-  (over 8 GB as pixels). The full decode stays in memory while the image is open, about 100 MB
+  (over the memory limit below). The full decode stays in memory while the image is open, about 100 MB
   for 25 megapixels.
 * Pixel formats: `Bgrx8` for 8-bit colour, the layout Qt and the GPU take directly; `Gray8`,
   `Gray16` and `Gray32F` for one channel; `Rgba16` and `Rgba32F` for deeper colour. Always
@@ -114,11 +114,24 @@ Cameras store a finished JPEG in the RAW. That is shown, with nothing developed 
   read, not the 20 to 60 MB around it.
 * Editing starts from the preview. No RAW is ever written.
 
+## Memory limit
+
+* One picture may take half of the physical memory: 3/8 for its decoded pixels and 1/8 for the
+  overviews (`core/util/memory_limits.h`). With 8 GB that is 3 GB of pixels, about 800 megapixels
+  in 8-bit colour. The other half is for the next picture, which decodes while the last is still
+  held, for a second copy while editing, and for other programs. Two thirds left too little.
+* Physical memory rather than free memory, so that a file which opens today opens tomorrow. If the
+  system does not tell, the limits are 8 and 2 GiB.
+* A picture over the limit is refused by its header, with the memory it needs and the memory
+  there is. Opening it after a warning would only have the machine swap. A JPEG opens at reduced
+  sizes instead, and a tiled TIFF is read by parts, so the limit does not concern it.
+* The limit is for one picture: two in a comparison may take twice as much.
+
 ## Overviews
 
 * A flat image larger than 1024 pixels gets generated levels, down to 1024 on the long edge,
   because fit-to-window would otherwise need every tile. They are built once, by reading the whole
-  image, and kept in memory up to 2 GiB. Damaged tiles stay black.
+  image, and kept in memory up to their share of the memory limit. Damaged tiles stay black.
 * This is what a large flat file costs on first display: roughly a second per 100
   megapixels, single-threaded, because tiles are decoded under the source's one mutex.
   Pyramid files avoid it and open in milliseconds. Parallel decoding would speed it up, and

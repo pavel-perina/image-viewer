@@ -57,7 +57,8 @@ reuse" in `doc/design/decisions.md`.
   per typeface, without its styles), `palette` (the interface's colours, worked out from a
   hue), `color_choice` (what a colour chooser needs: a colour in Oklab's polar
   form, and what each slider passes through), `file_groups` (which files are one photo: a RAW, its
-  JPEG and their sidecars, by name).
+  JPEG and their sidecars, by name), `memory_limits` (how much memory one picture may take, by
+  how much the machine has).
 
 ## kit
 

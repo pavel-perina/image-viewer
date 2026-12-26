@@ -1,17 +1,19 @@
 #include "core/model/whole_image_source.h"
 
 #include <algorithm>
+#include <format>
 #include <mutex>
 #include <string>
 #include <utility>
 #include <vector>
+
+#include "core/util/memory_limits.h"
 
 namespace iv {
 
 namespace {
 
 constexpr int kTileSize = 2048;
-constexpr std::uint64_t kMaxDecodedBytes = 8ull * 1024 * 1024 * 1024;
 
 class WholeImageSource final : public ImageSource {
 public:
@@ -68,7 +70,19 @@ bool fitsInMemoryLimit(Size size, PixelFormat format) {
     if (size.width <= 0 || size.height <= 0) {
         return false;
     }
-    return static_cast<std::uint64_t>(size.width) * size.height * bytesPerPixel(format) <= kMaxDecodedBytes;
+    // Divided rather than multiplied, as the bytes of the largest sizes a header can claim overflow.
+    const auto pixels = static_cast<std::uint64_t>(size.width) * static_cast<std::uint64_t>(size.height);
+    return pixels <= memoryLimits().decoded / static_cast<std::uint64_t>(bytesPerPixel(format));
+}
+
+std::string tooLargeError(Size size, PixelFormat format) {
+    if (size.width <= 0 || size.height <= 0 || fitsInMemoryLimit(size, format)) {
+        return kTooLargeError;  // refused for another reason, which the numbers would not explain
+    }
+    constexpr double kGB = 1e9;
+    const double needed = static_cast<double>(size.width) * size.height * bytesPerPixel(format);
+    return std::format("{}: it needs {:.1f} GB of memory, and this computer can spare {:.1f} GB for one image", kTooLargeError,
+                       needed / kGB, static_cast<double>(memoryLimits().decoded) / kGB);
 }
 
 }  // namespace iv

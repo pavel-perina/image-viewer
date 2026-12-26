@@ -3,10 +3,6 @@
 Everything open, one line each, with where it is described. Order within a list is rough priority.
 Remove a line when it is done.
 
-## Next
-
-- [ ] A memory limit that depends on the machine's memory ([bug 1](known-bugs.md))
-
 ## To settle on real photos
 
 - [ ] What Tone reads a pixel's tone from, and its zones ([Adjust](design/adjust-colours.md))
@@ -14,7 +10,7 @@ Remove a line when it is done.
 
 ## Small
 
-- [ ] The other [known bugs](known-bugs.md): names not in UTF-8, errors without the reason, attributes lost
+- [ ] The [known bugs](known-bugs.md): names not in UTF-8, errors without the reason, attributes lost
       on saving, a test that fails under load
 - [ ] File chooser: selecting several files, `~` in a typed name, typing to jump to a name, Move To and
       dropping files on its folder tree

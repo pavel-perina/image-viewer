@@ -67,7 +67,7 @@ public:
                         image = image.scaled(bounds, Qt::KeepAspectRatio, Qt::SmoothTransformation);
                     }
                 } else {
-                    if (thumbnail.error() == kTooLargeError) {
+                    if (isTooLarge(thumbnail.error())) {
                         rememberTooLarge(id);  // before the Image hears of the error
                     }
                     // Qt prints it to the console as it is, where it tells nothing without the file.

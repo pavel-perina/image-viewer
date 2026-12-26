@@ -249,7 +249,7 @@ Result<std::shared_ptr<ImageSource>> openPngSource(std::vector<std::uint8_t> byt
                                     : depth < 16 ? PixelFormat::Bgrx8 : PixelFormat::Rgba16;
     info.alpha = hasAlpha;
     if (!fitsInMemoryLimit(size, info.format)) {
-        return std::unexpected(kTooLargeError);
+        return std::unexpected(tooLargeError(size, info.format));
     }
 
     png_charp iccName = nullptr;
