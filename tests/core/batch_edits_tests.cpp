@@ -6,6 +6,7 @@
 
 #include <cstring>
 #include <memory>
+#include <vector>
 
 #include "core/edit/batch_edits.h"
 #include "core/edit/document.h"
@@ -93,6 +94,24 @@ TEST(BatchEdits, APictureComesOutAsWhenEditedAlone) {
     document.apply(GrayEdit{});
     document.apply(FrameEdit{*recipe.frame});
     EXPECT_TRUE(samePixels(pixels, pixelsOf(*document.source())));
+}
+
+// Why: some sites sharpen by themselves and prints want more, so the choice has to reach the resize.
+// Input: a photo with a sharp edge halved with each setting. The truth: Document with the same setting,
+// and three different pictures.
+TEST(BatchEdits, TheSharpeningChosenIsUsed) {
+    std::vector<ImageBuffer> results;
+    for (const Sharpening sharpening : {Sharpening::None, Sharpening::Standard, Sharpening::High}) {
+        const auto source = turnedJpeg();
+        const auto converted = convertedPicture(source, 0, {.size = {.rule = Rule::LongEdge, .edge = 40}, .sharpening = sharpening});
+        ASSERT_TRUE(converted) << converted.error();
+        results.push_back(pixelsOf(**converted));
+        Document document(source, 0);
+        document.apply(ResizeEdit{{20, 40}, false, sharpening});
+        EXPECT_TRUE(samePixels(results.back(), pixelsOf(*document.source())));
+    }
+    EXPECT_FALSE(samePixels(results[0], results[1]));
+    EXPECT_FALSE(samePixels(results[1], results[2]));
 }
 
 // Why: with no rules on, a batch is still useful to change the format, and must turn the picture.

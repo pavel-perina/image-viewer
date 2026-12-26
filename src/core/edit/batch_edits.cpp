@@ -49,7 +49,7 @@ Result<std::shared_ptr<ImageSource>> convertedPicture(std::shared_ptr<ImageSourc
         return std::unexpected(fits.error());
     }
     if (const Size size = sizeUnder(recipe.size, document.size()); size != document.size()) {
-        document.apply(ResizeEdit{size});
+        document.apply(ResizeEdit{size, false, recipe.sharpening});
     }
     if (recipe.gray) {
         document.apply(GrayEdit{GrayMethod::Luma, profileRgbToXyz(info.iccProfile).value_or(rgbToXyz(kSrgbPrimaries))});

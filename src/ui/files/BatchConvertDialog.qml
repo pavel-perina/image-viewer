@@ -39,6 +39,7 @@ DialogWindow {
             width: settings.boxWidth, height: settings.boxHeight,
             percent: settings.percent,
             enlarge: !settings.keepSmall,
+            sharpening: settings.sharpening,
             gray: settings.gray,
             frame: settings.frame && FrameSettings.summary !== "" ? FrameSettings.look : undefined
         }
@@ -73,6 +74,7 @@ DialogWindow {
         property int boxHeight: 1080
         property int percent: 50
         property bool keepSmall: true
+        property int sharpening: 1  // none, standard, high
         property bool gray: false
         property bool frame: false
         property string extension: "jpg"
@@ -257,6 +259,18 @@ DialogWindow {
                             choices: [10, 20, 25, 33, 50, 66, 75, 150, 200]
                             value: settings.percent
                             onModified: (value) => settings.percent = value
+                        }
+                    }
+                    RowLayout {
+                        visible: settings.rule !== "keep"
+                        Label { text: "Sharpening" }
+                        ComboBox {
+                            objectName: "batchSharpening"
+                            Layout.fillWidth: true
+                            model: ["None", "Standard", "High"]
+                            currentIndex: settings.sharpening
+                            Accessible.name: "Sharpening"
+                            onActivated: (index) => settings.sharpening = index
                         }
                     }
                     CheckBox {

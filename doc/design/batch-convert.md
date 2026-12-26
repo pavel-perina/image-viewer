@@ -11,7 +11,7 @@ what was chosen last; named presets may come later.
 | --- | --- |
 | Folder | One field: a name is a subfolder beside the originals, `export` at first; a full path, or one from `~`, is any folder. Made if missing. |
 | Name | A pattern, see below. |
-| Resize | Off, long edge, short edge, fit in a box, or percent, each typed or picked from usual sizes. The ratio is kept, and **Don't enlarge** starts on. |
+| Resize | Off, long edge, short edge, fit in a box, or percent, each typed or picked from usual sizes. The ratio is kept, and **Don't enlarge** starts on. Sharpening as in Resize: none, standard or high. |
 | Grayscale | Off at first. |
 | Frame | Off at first; uses what [Frame](editing.md#frame-and-shadow) was last set to. |
 | Format | Those of [Save As](saving.md#save-as) with their options, metadata and GPS included. |

@@ -18,7 +18,7 @@ struct BatchFile {
 };
 
 // The rules as QML gives them: rule ("keep", "long", "short", "box" or "percent") with edge, width
-// and height, or percent; enlarge, gray, and frame as frameLookFrom takes it, if any.
+// and height, or percent; enlarge, sharpening (0 none, 1 standard, 2 high), gray, and frame as frameLookFrom takes it, if any.
 BatchRecipe batchRecipeFrom(const QVariantMap& map);
 
 // Writes a copy of each picture, or of its first page, into the folder, which is made if missing.

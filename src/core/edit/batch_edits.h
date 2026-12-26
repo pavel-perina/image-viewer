@@ -3,6 +3,7 @@
 #include <memory>
 #include <optional>
 
+#include "core/edit/image_ops.h"
 #include "core/model/canvas.h"
 #include "core/model/image_source.h"
 
@@ -32,6 +33,7 @@ Size sizeUnder(const BatchSize& rule, Size upright);
 
 struct BatchRecipe {
     BatchSize size;
+    Sharpening sharpening = Sharpening::Standard;  // where the size is reduced
     bool gray = false;
     std::optional<FrameLook> frame{};  // outside the size above
 };

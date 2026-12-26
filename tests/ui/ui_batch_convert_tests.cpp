@@ -63,6 +63,24 @@ TEST(BatchConvert, WritesACopyOfEachAndLeavesTheOriginals) {
     EXPECT_EQ(batch.progress, (QList<int>{0, 1, 2, 3}));
 }
 
+// Why: the rules come from QML by name, where a misspelt one would silently do nothing. Input: a map
+// as the dialog gives it, and an empty one. The truth: each field of the recipe.
+TEST(BatchConvert, TheRulesOfTheDialogAreUnderstood) {
+    const iv::BatchRecipe recipe = iv::batchRecipeFrom({{QStringLiteral("rule"), QStringLiteral("box")}, {QStringLiteral("width"), 1920},
+        {QStringLiteral("height"), 1080}, {QStringLiteral("enlarge"), true}, {QStringLiteral("sharpening"), 2}, {QStringLiteral("gray"), true},
+        {QStringLiteral("frame"), QVariantMap{{QStringLiteral("shadow"), 7}}}});
+    EXPECT_EQ(recipe.size.rule, iv::BatchSize::Rule::Box);
+    EXPECT_EQ(recipe.size.box, (iv::Size{1920, 1080}));
+    EXPECT_TRUE(recipe.size.enlarge && recipe.gray);
+    EXPECT_EQ(recipe.sharpening, iv::Sharpening::High);
+    ASSERT_TRUE(recipe.frame);
+    EXPECT_EQ(recipe.frame->shadow, 7);
+    const iv::BatchRecipe plain = iv::batchRecipeFrom({});
+    EXPECT_EQ(plain.size.rule, iv::BatchSize::Rule::Keep);
+    EXPECT_EQ(plain.sharpening, iv::Sharpening::Standard);
+    EXPECT_FALSE(plain.frame || plain.gray || plain.size.enlarge);
+}
+
 // Why: one bad file must not stop the rest, and nothing may be replaced, even a file that came
 // after the dialog had checked. Input: a file that is no picture, and one already in the folder.
 // The truth: both named in the problems, that file as it was, and the good one written.
