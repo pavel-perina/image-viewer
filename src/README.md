@@ -58,7 +58,8 @@ reuse" in `doc/design/decisions.md`.
   hue), `color_choice` (what a colour chooser needs: a colour in Oklab's polar
   form, and what each slider passes through), `file_groups` (which files are one photo: a RAW, its
   JPEG and their sidecars, by name), `memory_limits` (how much memory one picture may take, by
-  how much the machine has).
+  how much the machine has), `output_names` (names of a batch's files from a pattern, and which of
+  them clash).
 
 ## kit
 

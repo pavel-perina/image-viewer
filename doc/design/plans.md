@@ -29,7 +29,7 @@ here.
 
 ## Batch processing
 
-* [Batch Export](batch-export-draft.md) makes copies of the selection with one set of rules for
+* [Batch Convert](batch-convert.md) makes copies of the selection with one set of rules for
   size, optional frame, format, metadata and naming. Renaming originals is a separate file operation.
 * **Copy Adjustments and Paste Adjustments.** Copy takes the adjustments of the picture
   shown; Paste applies them to the selected thumbnails and saves each by a rule chosen once:

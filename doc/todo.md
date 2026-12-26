@@ -25,7 +25,7 @@ Remove a line when it is done.
 ## Larger, see [plans](design/plans.md)
 
 - [ ] [Previews of camera RAW files](design/images.md#previews-of-camera-raw-files) not tried yet, such as DNG of phones; offer NRW
-- [ ] [Batch Export](design/batch-export-draft.md) and batch rename
+- [ ] [Batch Convert](design/batch-convert.md): the job and the dialog; perhaps batch rename later
 - [ ] Copy Adjustments, Paste Adjustments to the selected pictures (plans.md, Batch processing)
 - [ ] Animation in GIF, WebP, AVIF and JPEG XL
 - [ ] Folders in the thumbnail grid

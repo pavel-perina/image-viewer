@@ -69,6 +69,8 @@ add_library(iv_core STATIC
     util/fuzzy_match.h
     util/memory_limits.cpp
     util/memory_limits.h
+    util/output_names.cpp
+    util/output_names.h
     model/geometry.cpp
     model/geometry.h
     formats/legacy/gif_source.cpp
