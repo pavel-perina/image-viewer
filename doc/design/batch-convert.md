@@ -1,7 +1,7 @@
 # Batch Convert
 
-Being built on the branch `batch-convert`: names and collisions are done
-(`core/util/output_names.h`), then come the job and the dialog.
+Being built on the branch `batch-convert`: names and collisions (`core/util/output_names.h`) and the
+job (`core/edit/batch_edits.h`, `ui/files/batch_convert.h`) are done, then comes the dialog.
 
 Select photos in the browser and choose **Batch Convert…** to write copies made with one set of
 rules: size, grayscale, frame, format and name. The originals are only read. The dialog starts with
@@ -15,9 +15,13 @@ what was chosen last; named presets may come later.
 | Grayscale | Off at first. |
 | Frame | Off at first; uses what [Frame](editing.md#frame-and-shadow) was last set to. |
 | Format | Those of [Save As](saving.md#save-as) with their options, metadata and GPS included. |
+| Convert to sRGB | On at first, unlike in Save As: the copies are mostly to share, and some sites and programs ignore profiles. |
 
 Exposure, temperature and other adjustments are not here, as one value does not suit a mixed set.
 Copying them between photos of one scene is [a thing of its own](plans.md#batch-processing).
+
+A frame's shadow set to a transparent background gets white in JPEG, which has no transparency.
+Elsewhere such pictures are put on mid gray, which nobody wants around a photo.
 
 ## Names
 
@@ -57,5 +61,5 @@ Copying them between photos of one scene is [a thing of its own](plans.md#batch-
 
 ## Left for later
 
-Named presets, conversion to sRGB, a frame in percent, a size that includes the frame, and renaming
+Named presets, a frame in percent, a size that includes the frame, and renaming
 files in place, which could use the same patterns.

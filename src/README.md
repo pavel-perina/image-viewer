@@ -43,7 +43,8 @@ reuse" in `doc/design/decisions.md`.
   `local_tone` (Clarity and Local tone: the picture's grid, the base of its tone and what a pixel
   takes from it), `haze` (the dark channel prior: the map of haze, the airlight, taking haze away), `shoulder` (light raised past white pressed under it), `white_balance` (temperature and tint, the locus, channel gains), `oklab.h`, `histogram`,
   `pixel_probe` (one pixel, and a patch's mean for Pick gray), `rgba.h`.
-* **`edit`:** `document` (the edit list, undo), `crop`, `perspective` (straighten),
+* **`edit`:** `document` (the edit list, undo), `batch_edits` (the same edits by one set of rules for
+  many pictures), `crop`, `perspective` (straighten),
   `image_ops` (resize, grayscale), `guided_filter` (the edge-keeping filter of Clarity and Local
   tone, as coefficients on a reduced plane; `FloatPlane`, `boxMean`, the log domain), `shapes` (annotation shapes: points, grips, hit-testing),
   `image_layer` (blending a drawn layer into the picture, pixelate), `coverage` (growing,
@@ -118,7 +119,7 @@ reuse" in `doc/design/decisions.md`.
   (what the file menus do), `AboutDialog`, `JpegMenu`, `PhotoPartMenu`, `Screens`, `ViewSettings`; `app_info`,
   `display_output` (the window's bits per channel, 10 when asked for, and whether the last
   pass dithers), `program_font`, `key_hold`.
-* **`files`:** `file_operations`, `file_job_runner`, `file_clipboard`, `strip_builder`,
+* **`files`:** `file_operations`, `file_job_runner`, `batch_convert` (the job of Batch Convert), `file_clipboard`, `strip_builder`,
   `open_with` (system application chooser, with Windows Shell and Linux XDG portal implementations),
   `gpx_reader` (the recorded points of a GPX file, for geotagging),
   `track_view` (the shape of a GPS track with the photos placed on it, north up, no map),

@@ -26,6 +26,8 @@ qt_add_library(iv_ui STATIC
     window/display_output.cpp
     window/display_output.h
     viewer/edited_image.h
+    files/batch_convert.cpp
+    files/batch_convert.h
     files/file_clipboard.cpp
     files/file_clipboard.h
     files/file_job_runner.cpp
