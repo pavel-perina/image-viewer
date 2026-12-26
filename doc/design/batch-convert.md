@@ -3,7 +3,7 @@
 Names and collisions are in `core/util/output_names.h` and `ui/files/batch_plan.h`, the job in
 `core/edit/batch_edits.h` and `ui/files/batch_convert.h`, the dialog in `BatchConvertDialog.qml`.
 
-Select photos in the browser and choose **Batch Convert…** to write copies made with one set of
+Select photos in the browser and choose **Batch Convert…** in the Tools menu to write copies made with one set of
 rules: size, grayscale, frame, format and name. The originals are only read. The dialog starts with
 what was chosen last; named presets may come later.
 
@@ -11,7 +11,7 @@ what was chosen last; named presets may come later.
 | --- | --- |
 | Folder | One field: a name is a subfolder beside the originals, `export` at first; a full path, or one from `~`, is any folder. Made if missing. |
 | Name | A pattern, see below. |
-| Resize | Off, long edge, short edge, fit in a box, or percent. The ratio is kept, and **Don't enlarge** starts on. |
+| Resize | Off, long edge, short edge, fit in a box, or percent, each typed or picked from usual sizes. The ratio is kept, and **Don't enlarge** starts on. |
 | Grayscale | Off at first. |
 | Frame | Off at first; uses what [Frame](editing.md#frame-and-shadow) was last set to. |
 | Format | Those of [Save As](saving.md#save-as) with their options, metadata and GPS included. |

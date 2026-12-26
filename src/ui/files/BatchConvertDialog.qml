@@ -104,7 +104,12 @@ DialogWindow {
         Layout.topMargin: Theme.panelSpacing
         font.weight: Font.DemiBold
     }
-    component SizeBox: SpinBox {
+    // Usual sizes of screens and sites, as nobody counts pixels one by one.
+    component EdgeBox: NumberCombo {
+        choices: [480, 600, 720, 800, 1024, 1080, 1280, 1440, 1600, 1920, 2048, 2160, 2560, 3072, 3840, 4096, 5120]
+        Accessible.name: "Pixels"
+    }
+    component CountBox: SpinBox {
         editable: true
         from: 1
         to: 100000
@@ -187,14 +192,14 @@ DialogWindow {
                     RowLayout {
                         visible: plan.usesCounter
                         Label { text: "Counter from" }
-                        SizeBox {
+                        CountBox {
                             objectName: "batchCounterStart"
                             from: 0
                             value: settings.counterStart
                             onValueModified: settings.counterStart = value
                         }
                         Label { text: "digits" }
-                        SizeBox {
+                        CountBox {
                             to: 9
                             value: settings.counterDigits
                             onValueModified: settings.counterDigits = value
@@ -205,6 +210,10 @@ DialogWindow {
                         text: "Add a number to names already taken"
                         checked: settings.numberTaken
                         onToggled: settings.numberTaken = checked
+                        hoverEnabled: true
+                        ToolTip.visible: hovered
+                        ToolTip.delay: 600
+                        ToolTip.text: "If photo.jpg is taken, by another photo or in the folder, the copy becomes photo (1).jpg, then photo (2).jpg"
                     }
 
                     Heading { text: "Picture" }
@@ -218,33 +227,36 @@ DialogWindow {
                             Accessible.name: "Size"
                             onActivated: (index) => settings.rule = dialog.rules[index]
                         }
-                        SizeBox {
+                        EdgeBox {
                             objectName: "batchLongEdge"
                             visible: settings.rule === "long"
                             value: settings.longEdge
-                            onValueModified: settings.longEdge = value
+                            onModified: (value) => settings.longEdge = value
                         }
-                        SizeBox {
+                        EdgeBox {
                             visible: settings.rule === "short"
                             value: settings.shortEdge
-                            onValueModified: settings.shortEdge = value
+                            onModified: (value) => settings.shortEdge = value
                         }
-                        SizeBox {
+                        EdgeBox {
                             visible: settings.rule === "box"
                             value: settings.boxWidth
-                            onValueModified: settings.boxWidth = value
+                            Accessible.name: "Width"
+                            onModified: (value) => settings.boxWidth = value
                         }
                         Label { text: "×"; visible: settings.rule === "box" }
-                        SizeBox {
+                        EdgeBox {
                             visible: settings.rule === "box"
                             value: settings.boxHeight
-                            onValueModified: settings.boxHeight = value
+                            Accessible.name: "Height"
+                            onModified: (value) => settings.boxHeight = value
                         }
-                        SizeBox {
+                        NumberCombo {
                             visible: settings.rule === "percent"
                             to: 1000
+                            choices: [10, 20, 25, 33, 50, 66, 75, 150, 200]
                             value: settings.percent
-                            onValueModified: settings.percent = value
+                            onModified: (value) => settings.percent = value
                         }
                     }
                     CheckBox {

@@ -275,8 +275,17 @@ TEST(BatchConvert, TheDialogWritesTheSelectedPhotos) {
     QMetaObject::invokeMethod(rule, "activated", Q_ARG(int, 1));
     QQuickItem* edge = findNamed(content, QStringLiteral("batchLongEdge"));
     EXPECT_TRUE(edge->isVisible());
-    edge->setProperty("value", 16);
-    QMetaObject::invokeMethod(edge, "valueModified");
+    // Typed and not entered: pressing Convert has to take it, exactly.
+    auto* window = qobject_cast<QQuickWindow*>(dialog);
+    window->requestActivate();
+    ASSERT_TRUE(waitUntil([&] { return window->isActive(); }));
+    QQuickItem* number = findNamed(content, QStringLiteral("batchLongEdgeField"));
+    ASSERT_NE(number, nullptr);
+    number->forceActiveFocus();
+    ASSERT_TRUE(waitUntil([&] { return number->hasActiveFocus(); }));
+    QTest::keyClick(window, Qt::Key_1);
+    QTest::keyClick(window, Qt::Key_6);
+    EXPECT_EQ(number->property("text").toString(), QStringLiteral("16")) << "not completed to 1600";
     const QString shown = f.context->currentName();
     QMetaObject::invokeMethod(button, "clicked");
     EXPECT_FALSE(dialog->property("visible").toBool());

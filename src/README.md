@@ -71,7 +71,7 @@ reuse" in `doc/design/decisions.md`.
   a window of its own), `AppMenu`, `AppMenuItem`, `BarButton`, `IconButton` (a tool bar
   button showing an icon), `AppScrollBar`, `AppScrollArea`, `Caret`, `MessageBox`, `Notice` (a short
   message over the content, framed in the colour of its kind, which goes by itself),
-  `NumberRow` (a label with a number to set), `DecimalSpinBox`, `ListFrame` (what a list
+  `NumberRow` (a label with a number to set), `NumberCombo` (a number to type or pick from a list), `DecimalSpinBox`, `ListFrame` (what a list
   stands on: base colour and a frame), `PaneHeader` (a pane's or section's caption, which may
   collapse it), `SelectionBackground`, `SliderGroove` (the track of ordinary and colour sliders, as long as
   the handle's path), `ColorTrack` (a track of colours on it), `SliderRow` (a value: name, number box, slider over

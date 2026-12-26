@@ -24,6 +24,7 @@ BarButton.qml
 IconButton.qml
 Caret.qml
 DecimalSpinBox.qml
+NumberCombo.qml
 NumberRow.qml
 ListFrame.qml
 MessageBox.qml
