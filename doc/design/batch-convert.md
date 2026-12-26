@@ -1,7 +1,7 @@
 # Batch Convert
 
-Being built on the branch `batch-convert`: names and collisions (`core/util/output_names.h`) and the
-job (`core/edit/batch_edits.h`, `ui/files/batch_convert.h`) are done, then comes the dialog.
+Names and collisions are in `core/util/output_names.h` and `ui/files/batch_plan.h`, the job in
+`core/edit/batch_edits.h` and `ui/files/batch_convert.h`, the dialog in `BatchConvertDialog.qml`.
 
 Select photos in the browser and choose **Batch Convert…** to write copies made with one set of
 rules: size, grayscale, frame, format and name. The originals are only read. The dialog starts with
@@ -9,7 +9,7 @@ what was chosen last; named presets may come later.
 
 | Choice | What it does |
 | --- | --- |
-| Folder | A subfolder beside the originals, `export` at first, or any folder. Made if missing. |
+| Folder | One field: a name is a subfolder beside the originals, `export` at first; a full path, or one from `~`, is any folder. Made if missing. |
 | Name | A pattern, see below. |
 | Resize | Off, long edge, short edge, fit in a box, or percent. The ratio is kept, and **Don't enlarge** starts on. |
 | Grayscale | Off at first. |

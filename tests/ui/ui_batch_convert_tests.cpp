@@ -4,6 +4,7 @@
 
 #include "core/model/image_source.h"
 #include "ui/files/batch_convert.h"
+#include "ui/files/batch_plan.h"
 #include "ui_test_support.h"
 
 namespace {
@@ -129,4 +130,162 @@ TEST(BatchConvert, ATransparentShadowIsPutOnWhiteInJpeg) {
     const QImage png(QDir(batch.out).filePath(QStringLiteral("b.png")));
     ASSERT_FALSE(png.isNull());
     EXPECT_LT(qAlpha(png.pixel(0, 0)), 30);
+}
+
+namespace {
+
+// a.jpg, b.png and c.jpg in a folder, and the plan for their copies.
+struct PlannedBatch {
+    QTemporaryDir dir;
+    QStringList paths;
+    iv::BatchPlan plan;
+
+    PlannedBatch() {
+        for (const char* name : {"a.jpg", "b.png", "c.jpg"}) {
+            paths << dir.filePath(QLatin1String(name));
+            writeJpeg(paths.last());
+        }
+        plan.setFolder(QStringLiteral("export"));
+    }
+    bool settled() {
+        return waitUntil([&] { return plan.ready() || plan.clashes() > 0 || !plan.problem().isEmpty(); });
+    }
+    void touch(const QString& name) const {
+        QFile file(QDir(plan.outputFolder()).filePath(name));
+        EXPECT_TRUE(QDir().mkpath(plan.outputFolder()) && file.open(QIODevice::WriteOnly));
+    }
+    QString at(int row, iv::BatchPlan::Role role) const { return plan.data(plan.index(row), role).toString(); }
+    QStringList names() const {
+        QStringList names;
+        for (int row = 0; row < plan.count(); ++row) {
+            names << at(row, iv::BatchPlan::NewNameRole);
+        }
+        return names;
+    }
+};
+
+}  // namespace
+
+// Why: the names must be seen before anything is written, and follow what is typed. Input: three
+// photos, a pattern with a counter, a new format, and an unknown part. The truth: names worked out by hand,
+// and no folder made by only looking.
+TEST(BatchPlan, NamesFollowThePatternAtOnce) {
+    PlannedBatch batch;
+    batch.plan.start(batch.paths);
+    ASSERT_TRUE(batch.settled());
+    EXPECT_TRUE(batch.plan.ready());
+    EXPECT_TRUE(batch.plan.newFolder());
+    EXPECT_EQ(batch.plan.outputFolder(), batch.dir.filePath(QStringLiteral("export")));
+    EXPECT_EQ(batch.names(), (QStringList{QStringLiteral("a.jpg"), QStringLiteral("b.jpg"), QStringLiteral("c.jpg")}));
+
+    batch.plan.setPattern(QStringLiteral("trip-{counter}"));
+    batch.plan.setCounterStart(9);
+    batch.plan.setCounterDigits(2);
+    batch.plan.setExtension(QStringLiteral("webp"));
+    EXPECT_EQ(batch.names(), (QStringList{QStringLiteral("trip-09.webp"), QStringLiteral("trip-10.webp"), QStringLiteral("trip-11.webp")}));
+    EXPECT_TRUE(batch.plan.ready());
+
+    batch.plan.setPattern(QStringLiteral("{nonsense}"));
+    EXPECT_FALSE(batch.plan.ready());
+    EXPECT_FALSE(batch.plan.problem().isEmpty());
+    EXPECT_TRUE(batch.plan.files().isEmpty());
+    EXPECT_FALSE(QFileInfo::exists(batch.plan.outputFolder()));
+}
+
+// Why: a clash found only while writing would lose a photo. Input: all named alike, then one name
+// in the folder in another case and with a letter beyond A to Z, then the originals' own folder. The truth:
+// not ready with the rows marked, and ready once numbers are allowed.
+TEST(BatchPlan, ClashesAreMarkedUntilSettled) {
+    PlannedBatch batch;
+    batch.plan.setPattern(QStringLiteral("same"));
+    batch.plan.start(batch.paths);
+    ASSERT_TRUE(batch.settled());
+    EXPECT_EQ(batch.plan.clashes(), 3);
+    EXPECT_FALSE(batch.plan.ready());
+
+    batch.plan.setPattern(QStringLiteral("Žluť {name}"));
+    batch.touch(QStringLiteral("žLUŤ A.jpg"));
+    batch.plan.start(batch.paths);
+    ASSERT_TRUE(waitUntil([&] { return batch.plan.clashes() == 1; }));
+    EXPECT_FALSE(batch.at(0, iv::BatchPlan::ProblemRole).isEmpty());
+    EXPECT_TRUE(batch.at(1, iv::BatchPlan::ProblemRole).isEmpty());
+    batch.plan.setNumberTaken(true);
+    EXPECT_TRUE(batch.plan.ready());
+    EXPECT_EQ(batch.names().first(), QStringLiteral("Žluť a (1).jpg"));
+
+    batch.plan.setNumberTaken(false);
+    batch.plan.setPattern(QStringLiteral("{name}"));
+    batch.plan.setFolder(QString());
+    ASSERT_TRUE(waitUntil([&] { return batch.plan.clashes() == 2; })) << "a.jpg and c.jpg would replace themselves";
+    EXPECT_EQ(batch.plan.outputFolder(), batch.dir.path());
+}
+
+// Why: a name by date must not pass off the file's date as when the photo was taken. Input: a photo
+// taken 2024-05-01 12:30:00 by its EXIF, and one without a date in a file of another time. The
+// truth: both dates in the names, and only the second marked.
+TEST(BatchPlan, NamesByDateSayWhenItIsTheFilesOwn) {
+    PlannedBatch batch;
+    JpegOptions options;
+    options.exif = iv::test::exampleExifBlock(true);
+    writeJpeg(batch.paths[0], options);
+    QFile file(batch.paths[1]);
+    ASSERT_TRUE(file.open(QIODevice::ReadWrite));
+    ASSERT_TRUE(file.setFileTime(QDateTime(QDate(2020, 2, 3), QTime(4, 5, 6)), QFileDevice::FileModificationTime));
+    file.close();
+    batch.plan.setPattern(QStringLiteral("{year}{month}{day}-{hour}{minute}{second}"));
+    batch.plan.start(batch.paths.first(2));
+    ASSERT_TRUE(batch.settled());
+    EXPECT_EQ(batch.names(), (QStringList{QStringLiteral("20240501-123000.jpg"), QStringLiteral("20200203-040506.jpg")}));
+    EXPECT_FALSE(batch.plan.data(batch.plan.index(0), iv::BatchPlan::FileTimeRole).toBool());
+    EXPECT_TRUE(batch.plan.data(batch.plan.index(1), iv::BatchPlan::FileTimeRole).toBool());
+}
+
+// Why: the whole way, from the menu to the files. Input: the window with three photos selected,
+// first a clash and then none, long edge 16 and gray. The truth: Convert is off for the clash; then
+// the files are there at that size, and the photo shown and the selection are as before.
+TEST(BatchConvert, TheDialogWritesTheSelectedPhotos) {
+    MainFixture f(3);
+    ASSERT_TRUE(f.context);
+    f.context->selectAll();
+    QMetaObject::invokeMethod(f.find(QStringLiteral("batchConvertAction")), "trigger");
+    QObject* dialog = f.find(QStringLiteral("batchConvertDialog"));
+    ASSERT_NE(dialog, nullptr);
+    ASSERT_TRUE(waitUntil([&] { return dialog->property("visible").toBool(); }));
+    auto* plan = dialog->findChild<iv::BatchPlan*>();
+    auto* content = dialog->property("contentItem").value<QQuickItem*>();
+    auto* button = findNamed(content, QStringLiteral("batchConvertButton"));
+    ASSERT_TRUE(plan && button);
+    ASSERT_TRUE(waitUntil([&] { return plan->ready(); }));
+    EXPECT_TRUE(button->isEnabled());
+    EXPECT_TRUE(findNamed(content, QStringLiteral("srgbCheck"))->property("checked").toBool()) << "copies are to share";
+
+    const auto type = [&](const QString& text) {
+        QQuickItem* field = findNamed(content, QStringLiteral("batchPattern"));
+        field->setProperty("text", text);
+        QMetaObject::invokeMethod(field, "textEdited");
+    };
+    type(QStringLiteral("same"));
+    EXPECT_EQ(plan->clashes(), 3);
+    EXPECT_FALSE(button->isEnabled());
+    type(QStringLiteral("x-{name}"));
+    ASSERT_TRUE(waitUntil([&] { return button->isEnabled(); }));
+
+    QQuickItem* rule = findNamed(content, QStringLiteral("batchRule"));
+    rule->setProperty("currentIndex", 1);
+    QMetaObject::invokeMethod(rule, "activated", Q_ARG(int, 1));
+    QQuickItem* edge = findNamed(content, QStringLiteral("batchLongEdge"));
+    EXPECT_TRUE(edge->isVisible());
+    edge->setProperty("value", 16);
+    QMetaObject::invokeMethod(edge, "valueModified");
+    const QString shown = f.context->currentName();
+    QMetaObject::invokeMethod(button, "clicked");
+    EXPECT_FALSE(dialog->property("visible").toBool());
+
+    const QDir out(f.dir.filePath(QStringLiteral("export")));
+    ASSERT_TRUE(waitUntil([&] { return !f.context->busy() && out.exists(QStringLiteral("x-c.jpg")); }));
+    const QSize size = QImage(out.filePath(QStringLiteral("x-a.jpg"))).size();
+    EXPECT_EQ(std::max(size.width(), size.height()), 16);
+    EXPECT_EQ(f.context->currentName(), shown);
+    EXPECT_EQ(f.context->selectedCount(), 3);
+    EXPECT_TRUE(f.warnings.isEmpty()) << f.warnings.join(u'\n').toStdString();
 }

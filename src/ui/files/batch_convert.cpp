@@ -6,7 +6,27 @@
 #include <memory>
 #include <utility>
 
+#include "ui/viewer/frame_look.h"
+
 namespace iv {
+
+BatchRecipe batchRecipeFrom(const QVariantMap& map) {
+    const auto number = [&](const char* name) { return map.value(QLatin1String(name)).toInt(); };
+    const QString rule = map.value(QStringLiteral("rule")).toString();
+    BatchRecipe recipe;
+    recipe.size.rule = rule == QLatin1String("long") ? BatchSize::Rule::LongEdge : rule == QLatin1String("short") ? BatchSize::Rule::ShortEdge
+                       : rule == QLatin1String("box") ? BatchSize::Rule::Box : rule == QLatin1String("percent") ? BatchSize::Rule::Percent
+                                                                                                            : BatchSize::Rule::Keep;
+    recipe.size.edge = number("edge");
+    recipe.size.box = {number("width"), number("height")};
+    recipe.size.percent = map.value(QStringLiteral("percent")).toDouble();
+    recipe.size.enlarge = map.value(QStringLiteral("enlarge")).toBool();
+    recipe.gray = map.value(QStringLiteral("gray")).toBool();
+    if (const QVariantMap frame = map.value(QStringLiteral("frame")).toMap(); !frame.isEmpty()) {
+        recipe.frame = frameLookFrom(frame);
+    }
+    return recipe;
+}
 
 FileJobResult convertFiles(const QList<BatchFile>& files, const QString& folder, const BatchRecipe& recipe, const QVariantMap& options,
                            std::stop_token stop, const JobProgress& progress) {

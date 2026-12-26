@@ -119,13 +119,15 @@ reuse" in `doc/design/decisions.md`.
   (what the file menus do), `AboutDialog`, `JpegMenu`, `PhotoPartMenu`, `Screens`, `ViewSettings`; `app_info`,
   `display_output` (the window's bits per channel, 10 when asked for, and whether the last
   pass dithers), `program_font`, `key_hold`.
-* **`files`:** `file_operations`, `file_job_runner`, `batch_convert` (the job of Batch Convert), `file_clipboard`, `strip_builder`,
+* **`files`:** `file_operations`, `file_job_runner`, `batch_convert` (the job of Batch Convert), `batch_plan` (the names it
+  would write, as a list, and their clashes), `file_clipboard`, `strip_builder`,
   `open_with` (system application chooser, with Windows Shell and Linux XDG portal implementations),
   `gpx_reader` (the recorded points of a GPX file, for geotagging),
   `track_view` (the shape of a GPS track with the photos placed on it, north up, no map),
   `metadata_jobs` (capture-time and location preview, matching photos to a track, the zones the
   time fields suggest, and file replacement); QML `MetadataDialog`,
-  `SaveOptionsDialog`, `ResizeDialog`, `FrameDialog`, `ThumbnailCacheDialogs`,
+  `SaveOptionsDialog`, `SaveOptionsPanel` (the options themselves, for it and Batch Convert),
+  `BatchConvertDialog`, `ResizeDialog`, `FrameDialog`, `FrameSettings` (the frame last set), `ThumbnailCacheDialogs`,
   `StripBuilderDialog`.
 * **`settings`:** `preferences` (typed, application-wide user choices and their persistence;
   remembered tool and dialog state stays local), `preference_bindings` (feeds the reusable

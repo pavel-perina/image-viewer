@@ -17,6 +17,10 @@ struct BatchFile {
     QString name;    // in the folder written to, with the extension of the format
 };
 
+// The rules as QML gives them: rule ("keep", "long", "short", "box" or "percent") with edge, width
+// and height, or percent; enlarge, gray, and frame as frameLookFrom takes it, if any.
+BatchRecipe batchRecipeFrom(const QVariantMap& map);
+
 // Writes a copy of each picture, or of its first page, into the folder, which is made if missing.
 // The options are those of saveImageAs. One at a time, to bound memory. Nothing is ever replaced: a
 // file that has come to be there meanwhile is a problem of that picture, and the rest go on.

@@ -632,6 +632,7 @@ ApplicationWindow {
             }
             AppMenuItem { action: fileActions.saveAction }
             AppMenuItem { action: fileActions.saveAsAction }
+            AppMenuItem { action: fileActions.batchConvertAction }
             MenuSeparator {}
             AppMenuItem { action: fileActions.renameAction }
             AppMenuItem { action: fileActions.trashAction }

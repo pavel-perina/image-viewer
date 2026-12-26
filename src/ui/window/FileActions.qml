@@ -77,6 +77,7 @@ Item {
     readonly property alias trimEdgesAction: trimEdgesAction
     readonly property alias saveAction: saveAction
     readonly property alias saveAsAction: saveAsAction
+    readonly property alias batchConvertAction: batchConvertAction
     readonly property alias changeTimeZoneAction: changeTimeZoneAction
     readonly property alias fixTimeDriftAction: fixTimeDriftAction
     readonly property alias setFileTimeAction: setFileTimeAction
@@ -577,6 +578,24 @@ Item {
         onTriggered: root.saveAs()
     }
 
+    // The files are read as they are on disk, so unsaved edits are asked about first.
+    Action {
+        id: batchConvertAction
+        objectName: "batchConvertAction"
+        text: "&Batch Convert..."
+        property string keywords: "export resize rename format many social"
+        enabled: root.idle && root.hasTargets
+        onTriggered: {
+            const paths = root.targetPaths
+            root.guard(() => batchConvertDialog.start(paths))
+        }
+    }
+
+    BatchConvertDialog {
+        id: batchConvertDialog
+        context: root.context
+    }
+
     AppMenu {
         id: fileMenu
         objectName: "imageContextMenu"
@@ -594,6 +613,7 @@ Item {
         MenuSeparator {}
         AppMenuItem { action: saveAction }
         AppMenuItem { action: saveAsAction }
+        AppMenuItem { action: batchConvertAction }
         AppMenuItem {
             objectName: "openWithContextItem"
             action: openWithAction
@@ -860,6 +880,9 @@ Item {
                 text += "\n\nand " + (problems.length - limit) + " more"
             problemDialog.text = text
             problemDialog.open()
+        }
+        function onConverted(count, folder) {
+            root.noticed((count === 1 ? "1 copy" : count + " copies") + " written to " + root.context.nativePath(folder))
         }
         function onFilesLeftBehind(paths) {
             if (root.partChosen)
