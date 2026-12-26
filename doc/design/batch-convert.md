@@ -11,7 +11,7 @@ what was chosen last; named presets may come later.
 | --- | --- |
 | Folder | One field: a name is a subfolder beside the originals, `export` at first; a full path, or one from `~`, is any folder. Made if missing. |
 | Name | A pattern, see below. |
-| Resize | Off, long edge, short edge, fit in a box, or percent, each typed or picked from usual sizes. The ratio is kept, and **Don't enlarge** starts on. Sharpening as in Resize: none, standard or high. |
+| Resize | Off, long edge, short edge, fit in a box, or percent, each typed or picked from usual sizes. The ratio is kept, and **Don't enlarge** starts on. Sharpening as in Resize: none, standard or high. **Round to an exact ratio** starts on, see below. |
 | Grayscale | Off at first. |
 | Frame | Off at first; uses what [Frame](editing.md#frame-and-shadow) was last set to. |
 | Format | Those of [Save As](saving.md#save-as) with their options, metadata and GPS included. |
@@ -51,6 +51,14 @@ Elsewhere such pictures are put on mid gray, which nobody wants around a photo.
 3. Turned gray, then framed at the final size, so a border of 10 pixels stays 10. The size chosen is
    that of the picture inside the frame.
 4. Written once, by the rules of Save As for depth, transparency, profile and metadata.
+
+## Exact ratios
+
+Some cameras are a few pixels off their ratio: 5776 × 4336 is 0.09 % off 4:3, and gives 1440 × 1081.
+A picture within 0.15 % of 4:3, 3:2, 5:4, 16:9 or 1:1, either way up, is resized to exactly that ratio.
+A few rows or columns at the edges are cut off for it rather than the picture stretched. Wide screen
+ratios are not in the list: no camera has them, and a crop made for one is right to the pixel already.
+A picture not resized keeps all its pixels.
 
 ## The job
 

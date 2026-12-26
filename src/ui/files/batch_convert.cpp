@@ -21,6 +21,7 @@ BatchRecipe batchRecipeFrom(const QVariantMap& map) {
     recipe.size.edge = number("edge");
     recipe.size.box = {number("width"), number("height")};
     recipe.size.percent = map.value(QStringLiteral("percent")).toDouble();
+    recipe.size.exactRatio = map.value(QStringLiteral("exactRatio")).toBool();
     recipe.size.enlarge = map.value(QStringLiteral("enlarge")).toBool();
     recipe.sharpening = static_cast<Sharpening>(std::clamp(map.value(QStringLiteral("sharpening"), 1).toInt(), 0, 2));
     recipe.gray = map.value(QStringLiteral("gray")).toBool();

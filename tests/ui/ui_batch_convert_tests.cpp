@@ -67,11 +67,11 @@ TEST(BatchConvert, WritesACopyOfEachAndLeavesTheOriginals) {
 // as the dialog gives it, and an empty one. The truth: each field of the recipe.
 TEST(BatchConvert, TheRulesOfTheDialogAreUnderstood) {
     const iv::BatchRecipe recipe = iv::batchRecipeFrom({{QStringLiteral("rule"), QStringLiteral("box")}, {QStringLiteral("width"), 1920},
-        {QStringLiteral("height"), 1080}, {QStringLiteral("enlarge"), true}, {QStringLiteral("sharpening"), 2}, {QStringLiteral("gray"), true},
+        {QStringLiteral("height"), 1080}, {QStringLiteral("enlarge"), true}, {QStringLiteral("exactRatio"), true}, {QStringLiteral("sharpening"), 2}, {QStringLiteral("gray"), true},
         {QStringLiteral("frame"), QVariantMap{{QStringLiteral("shadow"), 7}}}});
     EXPECT_EQ(recipe.size.rule, iv::BatchSize::Rule::Box);
     EXPECT_EQ(recipe.size.box, (iv::Size{1920, 1080}));
-    EXPECT_TRUE(recipe.size.enlarge && recipe.gray);
+    EXPECT_TRUE(recipe.size.enlarge && recipe.size.exactRatio && recipe.gray);
     EXPECT_EQ(recipe.sharpening, iv::Sharpening::High);
     ASSERT_TRUE(recipe.frame);
     EXPECT_EQ(recipe.frame->shadow, 7);

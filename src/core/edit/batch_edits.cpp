@@ -9,12 +9,36 @@
 
 namespace iv {
 
+namespace {
+
+// Wide enough for the cameras known, 0.09 and 0.12 % off, and far from a crop made on purpose.
+constexpr double kRatioTolerance = 0.0015;
+
+// Width to height of the usual ratio a picture nearly has, or 0.
+double usualRatio(Size size) {
+    const double ratio = static_cast<double>(size.width) / size.height;
+    for (const double usual : {1.0, 5.0 / 4, 4.0 / 3, 3.0 / 2, 16.0 / 9}) {
+        for (const double wanted : {usual, 1 / usual}) {
+            if (std::abs(ratio / wanted - 1) <= kRatioTolerance) {
+                return wanted;
+            }
+        }
+    }
+    return 0;
+}
+
+}  // namespace
+
 Size sizeUnder(const BatchSize& rule, Size upright) {
     if (upright.width < 1 || upright.height < 1) {
         return upright;
     }
-    const double width = upright.width;
-    const double height = upright.height;
+    double width = upright.width;
+    double height = upright.height;
+    if (const double ratio = rule.exactRatio ? usualRatio(upright) : 0; ratio > 0) {
+        width = std::min(width, height * ratio);
+        height = std::min(height, width / ratio);
+    }
     double scale = 1;
     switch (rule.rule) {
     case BatchSize::Rule::Keep: return upright;
@@ -49,7 +73,8 @@ Result<std::shared_ptr<ImageSource>> convertedPicture(std::shared_ptr<ImageSourc
         return std::unexpected(fits.error());
     }
     if (const Size size = sizeUnder(recipe.size, document.size()); size != document.size()) {
-        document.apply(ResizeEdit{size, false, recipe.sharpening});
+        const bool crop = recipe.size.exactRatio && usualRatio(document.size()) > 0;
+        document.apply(ResizeEdit{size, crop, recipe.sharpening});
     }
     if (recipe.gray) {
         document.apply(GrayEdit{GrayMethod::Luma, profileRgbToXyz(info.iccProfile).value_or(rgbToXyz(kSrgbPrimaries))});

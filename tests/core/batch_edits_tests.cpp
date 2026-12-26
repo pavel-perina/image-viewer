@@ -96,6 +96,46 @@ TEST(BatchEdits, APictureComesOutAsWhenEditedAlone) {
     EXPECT_TRUE(samePixels(pixels, pixelsOf(*document.source())));
 }
 
+// Why: cameras a few pixels off 4:3 give 1440 x 1081, where 1440 x 1080 is meant. Input: the sizes of two
+// such cameras, upright too, and pictures of other ratios: a crop for a wide screen and one 0.5 % off.
+// The truth: worked out by hand; without the option, and for the others, the size is as before.
+TEST(BatchEdits, ARatioNearlyUsualIsMadeExact) {
+    const Size camera{5776, 4336};
+    BatchSize rule{.rule = Rule::LongEdge, .edge = 1440};
+    EXPECT_EQ(sizeUnder(rule, camera), (Size{1440, 1081}));
+    rule.exactRatio = true;
+    EXPECT_EQ(sizeUnder(rule, camera), (Size{1440, 1080}));
+    EXPECT_EQ(sizeUnder(rule, {4336, 5776}), (Size{1080, 1440}));
+    EXPECT_EQ(sizeUnder(rule, {4592, 3448}), (Size{1440, 1080}));
+    EXPECT_EQ(sizeUnder({.rule = Rule::ShortEdge, .edge = 1080, .exactRatio = true}, camera), (Size{1440, 1080}));
+    EXPECT_EQ(sizeUnder({.rule = Rule::Box, .box = {1440, 1080}, .exactRatio = true}, camera), (Size{1440, 1080}));
+    EXPECT_EQ(sizeUnder({.rule = Rule::Percent, .percent = 50, .exactRatio = true}, camera), (Size{2888, 2166}));
+    EXPECT_EQ(sizeUnder({.rule = Rule::Keep, .exactRatio = true}, camera), camera);
+
+    rule.edge = 3440;
+    EXPECT_EQ(sizeUnder(rule, {5776, 2418}), (Size{3440, 1440}));
+    rule.edge = 2000;
+    EXPECT_EQ(sizeUnder(rule, {4020, 3000}), (Size{2000, 1493})) << "0.5 % off is meant so";
+}
+
+// Why: the strip is to be cut off evenly and the picture not stretched. Input: a gray picture of 1200 x 901
+// with a black row at the top and bottom, to a long edge of 1200. The truth: 1200 x 900, and
+// the same as Document filling that size.
+TEST(BatchEdits, AnExactRatioCropsRatherThanStretches) {
+    JpegOptions options;
+    options.width = 1200;
+    options.height = 901;
+    options.pixel = [](int x, int y) { return y == 0 || y == 900 ? Rgb{0, 0, 0} : x < 600 ? Rgb{200, 200, 200} : Rgb{90, 90, 90}; };
+    const std::shared_ptr<ImageSource> source = openJpegSource(encodeJpeg(options)).value();
+    const auto converted = convertedPicture(source, 0, {.size = {.rule = Rule::LongEdge, .edge = 1200, .exactRatio = true}});
+    ASSERT_TRUE(converted) << converted.error();
+    const ImageBuffer pixels = pixelsOf(**converted);
+    EXPECT_EQ(pixels.size(), (Size{1200, 900}));
+    Document filled(source, 0);
+    filled.apply(ResizeEdit{{1200, 900}, true});
+    EXPECT_TRUE(samePixels(pixels, pixelsOf(*filled.source())));
+}
+
 // Why: some sites sharpen by themselves and prints want more, so the choice has to reach the resize.
 // Input: a photo with a sharp edge halved with each setting. The truth: Document with the same setting,
 // and three different pictures.

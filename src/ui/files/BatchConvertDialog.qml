@@ -38,6 +38,7 @@ DialogWindow {
             edge: settings.rule === "short" ? settings.shortEdge : settings.longEdge,
             width: settings.boxWidth, height: settings.boxHeight,
             percent: settings.percent,
+            exactRatio: settings.exactRatio,
             enlarge: !settings.keepSmall,
             sharpening: settings.sharpening,
             gray: settings.gray,
@@ -74,6 +75,7 @@ DialogWindow {
         property int boxHeight: 1080
         property int percent: 50
         property bool keepSmall: true
+        property bool exactRatio: true
         property int sharpening: 1  // none, standard, high
         property bool gray: false
         property bool frame: false
@@ -278,6 +280,17 @@ DialogWindow {
                         text: "Don't enlarge"
                         checked: settings.keepSmall
                         onToggled: settings.keepSmall = checked
+                    }
+                    CheckBox {
+                        objectName: "batchExactRatio"
+                        visible: settings.rule !== "keep"
+                        text: "Round to an exact ratio"
+                        checked: settings.exactRatio
+                        onToggled: settings.exactRatio = checked
+                        hoverEnabled: true
+                        ToolTip.visible: hovered
+                        ToolTip.delay: 600
+                        ToolTip.text: "Some cameras are a few pixels off 4:3 or 3:2 and give 1440 × 1081. A thin strip at the edges is cut off for 1440 × 1080. Other pictures keep their ratio."
                     }
                     CheckBox {
                         objectName: "batchGray"

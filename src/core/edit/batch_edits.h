@@ -24,10 +24,13 @@ struct BatchSize {
     int edge = 0;
     Size box{};
     double percent = 100;
+    // A picture within 0.15 % of 4:3, 3:2, 5:4, 16:9 or 1:1, either way up, takes exactly that ratio by
+    // losing a few rows or columns at the edges, as the sensors of some cameras are a little off.
+    bool exactRatio = false;
     bool enlarge = false;  // otherwise a picture smaller than asked for keeps its size
 };
 
-// The size of a picture under the rule, with its ratio kept and at least one pixel each way. A rule
+// The size of a picture under the rule, with its ratio kept but for exactRatio and at least one pixel each way. A rule
 // without a size to go by, such as an edge of 0, keeps the picture's.
 Size sizeUnder(const BatchSize& rule, Size upright);
 
