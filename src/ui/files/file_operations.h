@@ -102,8 +102,8 @@ QString saveFormatFor(const QString& path);
 // Writes a page of an image to a file in the format its extension names, replacing one that is
 // there. The options come as the save dialog gives them: quality (1-100), chroma ("4:4:4",
 // "4:2:2" or "4:2:0"), progressive, lossless, effort (0-9, the format's own range), compression
-// for TIFF ("none", "lzw", "deflate") or the level for PNG (0-9), keepMetadata and
-// removeLocation. What is missing takes the writer's default. An edited page, if given, is
+// for TIFF ("none", "lzw", "deflate") or the level for PNG (0-9), keepMetadata,
+// removeLocation, toSrgb and eightBits. What is missing takes the writer's default. An edited page, if given, is
 // saved instead of the page of the source file. Stopped, it leaves no file, and one that was
 // there as it was.
 FileJobResult saveImageAs(const QString& source, int page, const QString& target, const QVariantMap& options,

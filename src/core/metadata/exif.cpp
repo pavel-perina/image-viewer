@@ -613,6 +613,39 @@ public:
         });
     }
 
+    void markSrgb() {
+        if (!valid()) {
+            return;
+        }
+        std::size_t exifIfd = 0;
+        forEachEntry(read32(4), [&](std::size_t entry) {
+            if (read16(entry) == ExifIfd) {
+                exifIfd = integer(entry).value_or(0);
+            }
+        });
+        if (exifIfd == 0) {
+            return;
+        }
+        std::size_t interopIfd = 0;
+        forEachEntry(exifIfd, [&](std::size_t entry) {
+            if (read16(entry) == ColorSpaceTag) {
+                setInteger(entry, 1);
+            } else if (read16(entry) == InteropIfd) {
+                interopIfd = integer(entry).value_or(0);
+            }
+        });
+        if (interopIfd == 0) {
+            return;
+        }
+        forEachEntry(interopIfd, [&](std::size_t entry) {
+            // Four characters with the zero at the end, so they stand in the entry itself.
+            constexpr std::array<std::uint8_t, 4> kSrgbIndex{'R', '9', '8', 0};
+            if (read16(entry) == InteropIndex && read16(entry + 2) == 2 && read32(entry + 4) == kSrgbIndex.size()) {
+                std::ranges::copy(kSrgbIndex, m_data.begin() + static_cast<std::ptrdiff_t>(entry + 8));
+            }
+        });
+    }
+
     // Empties the GPS directory, zeroing its entries and the values they point to, so that
     // the position is not left behind in the bytes either.
     void removeLocation() {
@@ -771,6 +804,8 @@ std::optional<PixelDensity> exifResolution(std::span<const std::uint8_t> tiff) {
     // The patcher only reads here.
     return ExifPatcher({const_cast<std::uint8_t*>(tiff.data()), tiff.size()}).resolution();
 }
+
+void markExifSrgb(std::span<std::uint8_t> tiff) { ExifPatcher(tiff).markSrgb(); }
 
 void scaleExifResolution(std::span<std::uint8_t> tiff, double scale) { ExifPatcher(tiff).scaleResolution(scale); }
 

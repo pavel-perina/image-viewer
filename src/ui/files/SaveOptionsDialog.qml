@@ -47,10 +47,13 @@ AppDialog {
         property int jxlEffort: 7
         property bool keepMetadata: true
         property bool removeLocation: false
+        property bool toSrgb: false
+        property bool eightBits: false
     }
 
     function options() {
-        const common = {keepMetadata: metadataCheck.checked, removeLocation: locationCheck.checked}
+        const common = {keepMetadata: metadataCheck.checked, removeLocation: locationCheck.checked,
+                        toSrgb: srgbCheck.checked, eightBits: eightBitsCheck.visible && eightBitsCheck.enabled && eightBitsCheck.checked}
         switch (format) {
         case "jpeg": return Object.assign(common, {quality: quality.value, chroma: chroma.currentText, progressive: progressiveCheck.checked})
         case "png": return Object.assign(common, {compressionLevel: pngLevel.value})
@@ -62,7 +65,8 @@ AppDialog {
         return common
     }
 
-    // The options last chosen for a format, for saving without asking.
+    // The options last chosen for a format, for saving without asking. Not the conversions to sRGB
+    // and 8 bits, which take from the picture what cannot be brought back.
     function storedOptions(format) {
         const common = {keepMetadata: settings.keepMetadata, removeLocation: settings.removeLocation}
         switch (format) {
@@ -79,6 +83,9 @@ AppDialog {
     function remember() {
         settings.keepMetadata = metadataCheck.checked
         settings.removeLocation = locationCheck.checked
+        settings.toSrgb = srgbCheck.checked
+        if (eightBitsCheck.visible && eightBitsCheck.enabled)
+            settings.eightBits = eightBitsCheck.checked
         switch (format) {
         case "jpeg":
             settings.jpegQuality = quality.value
@@ -114,6 +121,8 @@ AppDialog {
         const chromas = ["4:4:4", "4:2:2", "4:2:0"]
         metadataCheck.checked = settings.keepMetadata
         locationCheck.checked = settings.removeLocation
+        srgbCheck.checked = settings.toSrgb
+        eightBitsCheck.checked = settings.eightBits
         losslessCheck.checked = format === "webp" ? settings.webpLossless : settings.jxlLossless
         progressiveCheck.checked = settings.jpegProgressive
         pngLevel.value = settings.pngLevel
@@ -272,6 +281,27 @@ AppDialog {
 
         ColumnLayout {
             spacing: 0
+            CheckBox {
+                id: srgbCheck
+                objectName: "srgbCheck"
+                text: "Convert to sRGB"
+                hoverEnabled: true
+                ToolTip.visible: hovered
+                ToolTip.delay: 600
+                ToolTip.text: "For sites and programs that ignore colour profiles. Colours sRGB cannot show are lost."
+            }
+            CheckBox {
+                id: eightBitsCheck
+                objectName: "eightBitsCheck"
+                // The other formats, and lossy JPEG XL, choose the depth themselves.
+                visible: dialog.format === "png" || dialog.format === "tiff" || dialog.format === "jxl"
+                enabled: dialog.format !== "jxl" || losslessCheck.checked
+                text: "8 bits per channel"
+                hoverEnabled: true
+                ToolTip.visible: hovered
+                ToolTip.delay: 600
+                ToolTip.text: "Makes files of 16-bit pictures smaller. Editing them further may show steps."
+            }
             CheckBox {
                 id: metadataCheck
                 objectName: "keepMetadataCheck"

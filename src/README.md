@@ -48,7 +48,7 @@ reuse" in `doc/design/decisions.md`.
   tone, as coefficients on a reduced plane; `FloatPlane`, `boxMean`, the log domain), `shapes` (annotation shapes: points, grips, hit-testing),
   `image_layer` (blending a drawn layer into the picture, pixelate), `coverage` (growing,
   moving and blurring what a shape covers, for its dark edge and shadow).
-* **`save`:** `image_writer` (every format), `save_image`, `jpeg_transform` (lossless JPEG),
+* **`save`:** `image_writer` (every format), `save_image`, `output_pixels` (to sRGB and to 8 bits), `jpeg_transform` (lossless JPEG),
   `jxl_transcode`, `file_io`.
 * **`background`:** `work_queue` (priorities, cancelling), `disk_gate`, `thumbnail`,
   `thumbnail_cache` (SQLite; also when each photo was taken).

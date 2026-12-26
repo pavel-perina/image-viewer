@@ -15,6 +15,13 @@ Writing pictures, and the JPEG tools that do not encode again.
   16-bit in PNG and AVIF, taking 0 to 1 as the range. Alpha is written where the format holds it
   (see "Transparency" in [images.md](images.md)); without alpha the fourth channel is never
   written.
+* **8 bits per channel** in the dialog reduces PNG, TIFF and lossless JPEG XL, with noise of one step
+  so that a smooth sky shows no bands. The noise depends on the place alone, so the same picture
+  gives the same file, and values that 8 bits hold exactly stay exact.
+* **Convert to sRGB** converts the colours at the depth they have, before any reduction, writes no
+  profile and marks the EXIF as sRGB, or an Adobe RGB camera's mark would have the file converted
+  again. It is off here, as a save keeps the picture's colours: what sRGB cannot show is lost for
+  good. Neither is ever done by a save that shows no dialog.
 * Images whose pixels are all gray, at any depth, are written as grayscale where the format has
   it (JPEG, PNG, TIFF, JPEG XL). An RGB profile then becomes a gray one made with lcms from its
   green curve and D50 white. For a matrix profile with one curve for all three channels, which

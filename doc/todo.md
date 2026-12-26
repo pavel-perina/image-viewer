@@ -15,6 +15,8 @@ Remove a line when it is done.
 - [ ] File chooser: selecting several files, `~` in a typed name, typing to jump to a name, Move To and
       dropping files on its folder tree
 - [ ] Halve levels of 16-bit colour, and straighten it, [in linear light](design/images.md#linear-light-when-and-when-not)
+- [ ] Show 16-bit pictures with a wide-gamut profile exactly: Little CMS converts them by a coarse table, up to
+      20 steps of 255 off for strong dark colours; saving already goes through floats (`output_pixels.cpp`)
 - [ ] Annotations: ask before shapes not applied are thrown away
 - [ ] Adjust: keep the chosen colour table for the next image
 - [ ] Make the file chooser's `OpenWith` only when it is first needed

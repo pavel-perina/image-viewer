@@ -115,6 +115,8 @@ add_library(iv_core STATIC
     color/pixel_probe.h
     save/save_image.cpp
     color/rgba.h
+    save/output_pixels.cpp
+    save/output_pixels.h
     edit/shapes.cpp
     edit/shapes.h
     save/save_image.h

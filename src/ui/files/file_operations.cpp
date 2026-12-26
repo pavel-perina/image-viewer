@@ -644,7 +644,9 @@ FileJobResult saveImageAs(const QString& source, int page, const QString& target
         return result;
     }
     const SaveOptions saveOptions{.keepMetadata = boolFrom(options, "keepMetadata", true),
-                                  .removeLocation = boolFrom(options, "removeLocation", false)};
+                                  .removeLocation = boolFrom(options, "removeLocation", false),
+                                  .toSrgb = boolFrom(options, "toSrgb", false),
+                                  .eightBits = boolFrom(options, "eightBits", false)};
     const auto saved = saveSubimage(**opened, page, QFileInfo(target).filesystemFilePath(), *writeOptions, saveOptions, true, stop);
     if (!saved) {
         result.cancelled = stop.stop_requested();
