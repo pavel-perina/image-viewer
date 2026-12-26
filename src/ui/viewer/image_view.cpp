@@ -49,6 +49,7 @@
 #include "core/model/image_source.h"
 #include "core/edit/perspective.h"
 #include "ui/viewer/color_lut.h"
+#include "ui/viewer/frame_look.h"
 #include "core/color/pixel_probe.h"
 #include "core/color/white_balance.h"
 #include "core/model/shared_image.h"
@@ -1875,25 +1876,6 @@ QString ImageView::resizeProblem(int width, int height) const {
     }
     return {};
 }
-
-namespace {
-
-FrameLook frameLookFrom(const QVariantMap& map) {
-    FrameLook look;
-    const QVariantList frames = map.value(QStringLiteral("frames")).toList();
-    for (qsizetype i = 0; i < std::min<qsizetype>(frames.size(), 3); ++i) {
-        const QVariantMap frame = frames[i].toMap();
-        const QColor colour = frame.value(QStringLiteral("colour")).value<QColor>().toRgb();
-        look.frames[static_cast<std::size_t>(i)] = {
-            std::max(0, frame.value(QStringLiteral("width")).toInt()),
-            {static_cast<std::uint8_t>(colour.red()), static_cast<std::uint8_t>(colour.green()), static_cast<std::uint8_t>(colour.blue()), 255}};
-    }
-    look.shadow = std::max(0, map.value(QStringLiteral("shadow")).toInt());
-    look.transparent = map.value(QStringLiteral("transparent")).toBool();
-    return look;
-}
-
-}  // namespace
 
 QSize ImageView::framedSize(const QVariantMap& look) const {
     if (m_impl->status != Status::Ready) {

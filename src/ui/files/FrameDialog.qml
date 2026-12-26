@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 
-import QtCore
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -14,37 +13,16 @@ AppDialog {
 
     required property ImageView view
 
-    // What the view takes, from the choices below.
-    readonly property var look: ({
-        frames: [{ width: settings.outerWidth, colour: settings.outerColour },
-                 { width: settings.middleWidth, colour: settings.middleColour },
-                 { width: settings.innerWidth, colour: settings.innerColour }],
-        shadow: settings.shadow,
-        transparent: settings.transparent
-    })
-    readonly property size framed: visible ? view.framedSize(look) : Qt.size(0, 0)
-    readonly property string problem: visible ? view.frameProblem(look) : ""
+    readonly property size framed: visible ? view.framedSize(FrameSettings.look) : Qt.size(0, 0)
+    readonly property string problem: visible ? view.frameProblem(FrameSettings.look) : ""
 
     title: "Frame"
     width: Math.min(420, parent.width - 32)
     standardButtons: Dialog.Ok | Dialog.Cancel
 
-    Settings {
-        id: settings
-        category: "Frame"
-        property int outerWidth: 1
-        property color outerColour: "#404040"
-        property int middleWidth: 12
-        property color middleColour: "#ffffff"
-        property int innerWidth: 1
-        property color innerColour: "#a0a0a0"
-        property int shadow: 0
-        property bool transparent: false
-    }
-
     onAccepted: {
         if (problem === "")
-            view.frameImage(look)
+            view.frameImage(FrameSettings.look)
     }
 
     component FrameRow: RowLayout {
@@ -84,38 +62,38 @@ AppDialog {
         }
         FrameRow {
             label: "Outer"; name: "frameOuter"
-            value: settings.outerWidth; colour: settings.outerColour
-            onWidthSet: (value) => settings.outerWidth = value
-            onColourSet: (colour) => settings.outerColour = colour
+            value: FrameSettings.outerWidth; colour: FrameSettings.outerColour
+            onWidthSet: (value) => FrameSettings.outerWidth = value
+            onColourSet: (colour) => FrameSettings.outerColour = colour
         }
         FrameRow {
             label: "Middle"; name: "frameMiddle"
-            value: settings.middleWidth; colour: settings.middleColour
-            onWidthSet: (value) => settings.middleWidth = value
-            onColourSet: (colour) => settings.middleColour = colour
+            value: FrameSettings.middleWidth; colour: FrameSettings.middleColour
+            onWidthSet: (value) => FrameSettings.middleWidth = value
+            onColourSet: (colour) => FrameSettings.middleColour = colour
         }
         FrameRow {
             label: "Inner"; name: "frameInner"
-            value: settings.innerWidth; colour: settings.innerColour
-            onWidthSet: (value) => settings.innerWidth = value
-            onColourSet: (colour) => settings.innerColour = colour
+            value: FrameSettings.innerWidth; colour: FrameSettings.innerColour
+            onWidthSet: (value) => FrameSettings.innerWidth = value
+            onColourSet: (colour) => FrameSettings.innerColour = colour
         }
         NumberRow {
             label: "Shadow"
             boxName: "frameShadow"
             to: 100
-            value: settings.shadow
-            onModified: (value) => settings.shadow = value
+            value: FrameSettings.shadow
+            onModified: (value) => FrameSettings.shadow = value
         }
         RowLayout {
             Layout.fillWidth: true
-            enabled: settings.shadow > 0
+            enabled: FrameSettings.shadow > 0
             Label { text: "Background"; Layout.fillWidth: true }
             ComboBox {
                 objectName: "frameBackground"
                 model: ["White", "Transparent"]
-                currentIndex: settings.transparent ? 1 : 0
-                onActivated: (index) => settings.transparent = index === 1
+                currentIndex: FrameSettings.transparent ? 1 : 0
+                onActivated: (index) => FrameSettings.transparent = index === 1
             }
         }
         Label {

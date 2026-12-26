@@ -80,6 +80,8 @@ qt_add_library(iv_ui STATIC
     files/strip_builder.h
     viewer/image_view.cpp
     viewer/image_view.h
+    viewer/frame_look.cpp
+    viewer/frame_look.h
     viewer/picture_edge.cpp
     viewer/picture_edge.h
     viewer/tile_store.cpp
@@ -92,7 +94,7 @@ qt_add_library(iv_ui STATIC
     browse/thumbnail_store.h
 )
 
-set_source_files_properties(window/Screens.qml window/ViewSettings.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(window/Screens.qml window/ViewSettings.qml files/FrameSettings.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 qt_add_qml_module(iv_ui
     URI ImageViewer
@@ -126,6 +128,7 @@ qt_add_qml_module(iv_ui
         viewer/ImageScrollBars.qml
         viewer/ImageSurface.qml
         window/JpegMenu.qml
+        files/FrameSettings.qml
         window/PhotoPartMenu.qml
         files/MetadataDialog.qml
         viewer/InfoPanel.qml
@@ -148,6 +151,7 @@ qt_add_qml_module(iv_ui
         browse/ThumbnailCell.qml
         window/Screens.qml
         tools/ToolPanel.qml
+        files/SaveOptionsPanel.qml
         tools/ToolSection.qml
         window/ViewSettings.qml
         window/ViewerPage.qml

@@ -112,6 +112,8 @@ strip_builder.cpp
 # Viewing
 image_view.h
 image_view.cpp
+frame_look.h
+frame_look.cpp
 tile_store.h
 tile_store.cpp
 edited_image.h
