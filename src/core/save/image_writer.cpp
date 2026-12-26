@@ -725,15 +725,54 @@ Result<std::vector<std::uint8_t>> encodeAvif(const ImageBuffer& image, const Wri
 // libjxl
 
 #ifdef IV_HAVE_JXL
+// libjxl has no call to cancel, but it hands its work, in batches of pieces, to a runner of ours
+// and gives up with an error when a batch fails. So once stop is requested this skips the pieces
+// left and fails the batch, and otherwise passes the work on to libjxl's own threads.
+struct StoppableRunner {
+    void* threads = nullptr;
+    std::stop_token stop;
+};
+
+struct StoppableBatch {
+    void* work = nullptr;
+    JxlParallelRunInit init = nullptr;
+    JxlParallelRunFunction piece = nullptr;
+    const std::stop_token* stop = nullptr;
+};
+
+JxlParallelRetCode runUnlessStopped(void* runner, void* work, JxlParallelRunInit init, JxlParallelRunFunction piece,
+                                    std::uint32_t begin, std::uint32_t end) {
+    const auto& own = *static_cast<const StoppableRunner*>(runner);
+    if (own.stop.stop_requested()) {
+        return JXL_PARALLEL_RET_RUNNER_ERROR;
+    }
+    StoppableBatch batch{work, init, piece, &own.stop};
+    const auto result = JxlThreadParallelRunner(
+        own.threads, &batch,
+        [](void* opaque, std::size_t threads) {
+            const auto& b = *static_cast<const StoppableBatch*>(opaque);
+            return b.init(b.work, threads);
+        },
+        [](void* opaque, std::uint32_t value, std::size_t thread) {
+            const auto& b = *static_cast<const StoppableBatch*>(opaque);
+            if (!b.stop->stop_requested()) {
+                b.piece(b.work, value, thread);
+            }
+        },
+        begin, end);
+    // Asked again after the pieces: some may have been skipped, and their results must not be used.
+    return own.stop.stop_requested() ? JXL_PARALLEL_RET_RUNNER_ERROR : result;
+}
+
 Result<std::vector<std::uint8_t>> encodeJxl(const ImageBuffer& image, const WriteMetadata& metadata,
-                                            const JxlWriteOptions& options) {
+                                            const JxlWriteOptions& options, const std::stop_token& stop) {
     const GrayChoice gray = grayChoiceFor(metadata);
     const Packed pixels = pack(image, Depth::Float, gray.allowed);
     const std::vector<std::uint8_t>& icc = pixels.colours == 1 ? gray.profile : metadata.iccProfile;
+    const auto threads = JxlThreadParallelRunnerMake(nullptr, std::clamp(std::thread::hardware_concurrency(), 1u, 8u));
+    StoppableRunner runner{threads.get(), stop};  // before the encoder, which uses it to its end
     const auto encoder = JxlEncoderMake(nullptr);
-    const auto runner = JxlThreadParallelRunnerMake(nullptr, std::clamp(std::thread::hardware_concurrency(), 1u, 8u));
-    if (!encoder || !runner ||
-        JxlEncoderSetParallelRunner(encoder.get(), JxlThreadParallelRunner, runner.get()) != JXL_ENC_SUCCESS) {
+    if (!encoder || !threads || JxlEncoderSetParallelRunner(encoder.get(), runUnlessStopped, &runner) != JXL_ENC_SUCCESS) {
         return std::unexpected("cannot start the JPEG XL encoder");
     }
 
@@ -829,7 +868,7 @@ struct Overloaded : Ts... {
 }  // namespace
 
 Result<std::vector<std::uint8_t>> encodeImage(const ImageBuffer& image, const WriteMetadata& metadata,
-                                              const WriteOptions& options) {
+                                              const WriteOptions& options, const std::stop_token& stop) {
     if (image.isNull() || image.width() <= 0 || image.height() <= 0) {
         return std::unexpected("there is no image to write");
     }
@@ -837,7 +876,7 @@ Result<std::vector<std::uint8_t>> encodeImage(const ImageBuffer& image, const Wr
         return std::unexpected("this build cannot write ." + std::string(extensionFor(options)) + " files");
     }
     try {
-        return std::visit(
+        auto bytes = std::visit(
             Overloaded{
                 // JPEG holds no alpha.
                 [&](const JpegWriteOptions& o) { return encodeJpeg(flattened(image), metadata, o); },
@@ -850,22 +889,26 @@ Result<std::vector<std::uint8_t>> encodeImage(const ImageBuffer& image, const Wr
                 [&](const AvifWriteOptions& o) { return encodeAvif(image, metadata, o); },
 #endif
 #ifdef IV_HAVE_JXL
-                [&](const JxlWriteOptions& o) { return encodeJxl(image, metadata, o); },
+                [&](const JxlWriteOptions& o) { return encodeJxl(image, metadata, o, stop); },
 #endif
                 [](const auto&) -> Result<std::vector<std::uint8_t>> { return std::unexpected("not built"); },
             },
             options);
+        if (stop.stop_requested()) {
+            return std::unexpected("cancelled");  // whatever a stopped encoder says of it
+        }
+        return bytes;
     } catch (const std::bad_alloc&) {
         return std::unexpected("not enough memory to write the image");
     }
 }
 
 Result<void> writeImage(const std::filesystem::path& path, const ImageBuffer& image, const WriteMetadata& metadata,
-                        const WriteOptions& options, bool replace) {
+                        const WriteOptions& options, bool replace, const std::stop_token& stop) {
     if (!replace && std::filesystem::exists(path)) {
         return std::unexpected(path.filename().string() + " already exists");
     }
-    const auto bytes = encodeImage(image, metadata, options);
+    const auto bytes = encodeImage(image, metadata, options, stop);
     if (!bytes) {
         return std::unexpected(bytes.error());
     }

@@ -90,6 +90,14 @@ Writing pictures, and the JPEG tools that do not encode again.
   moving to another image or folder asks to save or discard, or stays put. If tabs are
   added, other tabs can be used freely, since each keeps its own unsaved document.
 
+## Stopping a save
+
+* Cancel leaves no new file, and one to be replaced stays as it was. The writers build the file in
+  memory, so nothing is on disk before the end.
+* JPEG XL can take minutes and has no call to cancel, but does its work through a runner given by
+  the program, which refuses more once stopped. On 12 megapixels it ended within about 0.3
+  seconds. The other formats run to their end and the result is thrown away.
+
 ## Closing the window during a file job
 
 * Closing while a file job runs (copy, move, metadata, Save As and the rest) asks first:

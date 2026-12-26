@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <optional>
 #include <span>
+#include <stop_token>
 #include <string_view>
 #include <variant>
 #include <vector>
@@ -74,13 +75,15 @@ struct WriteMetadata {
 // written by PNG, TIFF, WebP, AVIF and JPEG XL, with the colours as they are: lossless ones
 // keep them under full transparency too. JPEG gets the picture on mid gray. Without alpha the
 // fourth channel is never written.
+// Once stop is requested the error is "cancelled". JPEG XL, the slowest, stops on the way; the
+// others run to their end first.
 Result<std::vector<std::uint8_t>> encodeImage(const ImageBuffer& image, const WriteMetadata& metadata,
-                                              const WriteOptions& options);
+                                              const WriteOptions& options, const std::stop_token& stop = {});
 
 // Encodes and writes the file through a temporary one, replacing an existing file only with
-// replace set.
+// replace set. Nothing is written once stop is requested.
 Result<void> writeImage(const std::filesystem::path& path, const ImageBuffer& image, const WriteMetadata& metadata,
-                        const WriteOptions& options, bool replace);
+                        const WriteOptions& options, bool replace, const std::stop_token& stop = {});
 
 // Whether the format these options choose keeps alpha when written.
 bool holdsAlpha(const WriteOptions& options);

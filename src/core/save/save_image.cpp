@@ -60,7 +60,7 @@ Result<void> saveSubimage(ImageSource& source, int subimage, const std::filesyst
         if (stop.stop_requested()) {
             return std::unexpected("cancelled");
         }
-        return writeImage(path, applyOrientation(*pixels, info.orientation), metadata, options, replace);
+        return writeImage(path, applyOrientation(*pixels, info.orientation), metadata, options, replace, stop);
     } catch (const std::bad_alloc&) {
         return std::unexpected("not enough memory to save the image");
     }

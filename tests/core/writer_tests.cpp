@@ -6,6 +6,10 @@
 #include <filesystem>
 #include <functional>
 #include <string>
+#include <thread>
+#include <stop_token>
+#include <fstream>
+#include <chrono>
 
 #include <gtest/gtest.h>
 #include <lcms2.h>
@@ -1295,4 +1299,47 @@ TEST(WriterFormats, FollowTheExtension) {
 }
 
 }  // namespace
+
+// Why: Cancel during a save must leave no file, and JPEG XL can take minutes, so it stops on the
+// way. Input: a picture of noise, which is slow to encode, in every format, stopped before the
+// start, and as JPEG XL stopped from another thread soon after it. The truth: the error says so,
+// and the file that was there is unchanged.
+TEST_F(Writer, AStoppedWriteLeavesTheFileAsItWas) {
+    ImageBuffer image = ImageBuffer::create({900, 700}, PixelFormat::Bgrx8);
+    std::uint32_t random = 1;
+    for (int y = 0; y < image.height(); ++y) {
+        auto* row = reinterpret_cast<std::uint8_t*>(image.row(y));
+        for (int x = 0; x < image.width() * 4; ++x) {
+            random = random * 1664525U + 1013904223U;
+            row[x] = static_cast<std::uint8_t>(random >> 24);
+        }
+    }
+    const auto path = m_folder / "old";
+    std::ofstream(path) << "old";
+    const auto expectStopped = [&](const WriteOptions& options, const std::stop_token& stop) {
+        const auto written = writeImage(path, image, {}, options, true, stop);
+        ASSERT_FALSE(written);
+        EXPECT_EQ(written.error(), "cancelled") << extensionFor(options);
+        EXPECT_EQ(std::filesystem::file_size(path), 3U) << extensionFor(options);
+    };
+    std::stop_source before;
+    before.request_stop();
+    for (const WriteOptions& options : {WriteOptions{JpegWriteOptions{}}, WriteOptions{PngWriteOptions{}}, WriteOptions{TiffWriteOptions{}},
+                                        WriteOptions{WebpWriteOptions{}}, WriteOptions{AvifWriteOptions{}}, WriteOptions{JxlWriteOptions{}}}) {
+        if (canWrite(options)) {
+            expectStopped(options, before.get_token());
+        }
+    }
+    JxlWriteOptions slow;
+    slow.effort = 9;
+    if (canWrite(slow)) {
+        std::stop_source during;
+        std::jthread later([&] {
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            during.request_stop();
+        });
+        expectStopped(slow, during.get_token());
+    }
+}
+
 }  // namespace iv
