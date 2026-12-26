@@ -647,7 +647,10 @@ FileJobResult saveImageAs(const QString& source, int page, const QString& target
                                   .removeLocation = boolFrom(options, "removeLocation", false)};
     const auto saved = saveSubimage(**opened, page, QFileInfo(target).filesystemFilePath(), *writeOptions, saveOptions, true, stop);
     if (!saved) {
-        result.problems << QObject::tr("%1: %2").arg(name, QString::fromStdString(saved.error()));
+        result.cancelled = stop.stop_requested();
+        if (!result.cancelled) {
+            result.problems << QObject::tr("%1: %2").arg(name, QString::fromStdString(saved.error()));
+        }
         return result;
     }
     result.created << QFileInfo(target).absoluteFilePath();

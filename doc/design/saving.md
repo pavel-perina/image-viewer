@@ -89,6 +89,16 @@ Writing pictures, and the JPEG tools that do not encode again.
 * It must not be possible to leave an unsaved image in the current tab without deciding:
   moving to another image or folder asks to save or discard, or stays put. If tabs are
   added, other tabs can be used freely, since each keeps its own unsaved document.
+* An image being saved just as it is needs no question: the save holds the edited picture itself,
+  so the user moves on and it ends in the background. If it then fails or is stopped, only the
+  program still holds the edits, and it asks to save them elsewhere or discard them. That question
+  has no way out without an answer, and the window does not close over it.
+* With edits made since that save began it does ask, and Save waits for the save running. A save
+  is the only job that waits; the others cannot be started during one.
+* When a save ends, it marks as saved only the picture it wrote. An image edited since is neither
+  loaded again nor left for the new file, and nor is one the user has moved to meanwhile.
+* A save chosen on leaving that fails or is called off forgets the leaving, or a later save would
+  move on by itself.
 
 ## Stopping a save
 

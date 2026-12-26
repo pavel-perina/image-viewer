@@ -354,8 +354,8 @@ int BrowseContext::Impl::applyScan(BrowseContext* owner, const QList<FileEntry>&
     return kept.best < 0 ? -1 : files.find(entries[kept.best].name);
 }
 
-void BrowseContext::Impl::startJob(BrowseContext* owner, const QString& name, int total, FileJobRunner::Work work, Done done) {
-    jobs.start(name, total, std::move(work), [owner, this, done = std::move(done)](const FileJobResult& result) {
+void BrowseContext::Impl::startJob(BrowseContext* owner, const QString& name, int total, FileJobRunner::Work work, Done done, bool wait) {
+    auto finished = [owner, this, done = std::move(done)](const FileJobResult& result) {
         if (done) {
             done(result);
         } else {
@@ -372,7 +372,12 @@ void BrowseContext::Impl::startJob(BrowseContext* owner, const QString& name, in
         if (!result.created.isEmpty() && !result.leftBehind.isEmpty()) {
             emit owner->filesLeftBehind(result.leftBehind);
         }
-    });
+    };
+    if (wait) {
+        jobs.startOrWait(name, total, std::move(work), std::move(finished));
+    } else {
+        jobs.start(name, total, std::move(work), std::move(finished));
+    }
 }
 
 

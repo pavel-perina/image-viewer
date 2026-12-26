@@ -68,9 +68,17 @@ ApplicationWindow {
         }
     }
 
-    // Leaving an edited image asks first: save, discard or stay.
+    // Leaving an edited image asks first: save, discard or stay. Not if it is being saved.
     function leaveImage(proceed) {
         if (!window.edited) {
+            proceed()
+            return
+        }
+        const image = viewerPage.view.editedImage()
+        if (context.isSaving(image)) {
+            // Nothing to ask: the save running holds every edit, and goes on without the view.
+            context.leaveWhileSaving(image)
+            viewerPage.view.discardEdits()
             proceed()
             return
         }
@@ -92,6 +100,11 @@ ApplicationWindow {
                 runningJobDialog.open()
             return
         }
+        if (fileActions.holdsUnsaved) {
+            close.accepted = false
+            fileActions.askAboutUnsaved()
+            return
+        }
         if (window.closingConfirmed)
             return
         if (window.edited) {
@@ -111,6 +124,7 @@ ApplicationWindow {
         id: context
         showHiddenFolders: Preferences.showHiddenFolders
         joinRawAndJpeg: Preferences.joinRawAndJpeg
+        keepCurrent: window.edited
         onEmptied: window.viewing = false
     }
 
@@ -145,6 +159,11 @@ ApplicationWindow {
                 window.pendingLeave = null
                 proceed()
             }
+        }
+        // Not left later either, by another save, unless one of the picture as it is now is on its way.
+        function onEditedImageNotSaved(edited, source, problem, left) {
+            if (!context.isSaving(viewerPage.view.editedImage()))
+                window.pendingLeave = null
         }
     }
 

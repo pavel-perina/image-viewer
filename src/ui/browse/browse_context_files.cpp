@@ -542,17 +542,30 @@ void BrowseContext::saveAs(const QString& source, int page, const QString& targe
         return;
     }
     auto image = edited.value<std::shared_ptr<ImageSource>>();
+    if (image) {
+        m_impl->saving.push_back({image});
+    }
+    // Asked again when the job ends, as the user may have moved on by then.
+    const auto current = [this] { return std::pair(m_impl->directory, m_impl->currentName); };
     m_impl->startJob(this, tr("Saving"), 1,
                      [source, page, target, options, image](std::stop_token stop, const JobProgress&) {
                          return saveImageAs(source, page, target, options, stop, image);
                      },
-                     [this, edited](const FileJobResult& result) {
-                         if (edited.isValid() && !result.created.isEmpty()) {
+                     [this, edited, image, source, current, before = current()](const FileJobResult& result) {
+                         bool left = false;
+                         if (const auto found = std::ranges::find(m_impl->saving, image, &Impl::Saving::image); image && found != m_impl->saving.end()) {
+                             left = found->left;
+                             m_impl->saving.erase(found);
+                         }
+                         if (image && !result.created.isEmpty()) {
                              emit editedImageSaved(edited);
+                         } else if (image) {
+                             emit editedImageNotSaved(edited, source, result.problems.join(u'\n'), left);
                          }
                          QStringList toSelect;
+                         const bool stay = m_impl->keepCurrent || current() != before;
                          for (const QString& path : result.created) {
-                             if (QFileInfo(path).dir() == QDir(m_impl->directory)) {
+                             if (!stay && QFileInfo(path).dir() == QDir(m_impl->directory)) {
                                  toSelect << QFileInfo(path).fileName();
                              }
                          }
@@ -561,7 +574,31 @@ void BrowseContext::saveAs(const QString& source, int page, const QString& targe
                          if (!result.created.isEmpty()) {
                              emit filesEdited(result.created);
                          }
-                     });
+                     },
+                     true);
+}
+
+bool BrowseContext::isSaving(const QVariant& edited) const {
+    const auto image = edited.value<std::shared_ptr<ImageSource>>();
+    return image && std::ranges::contains(m_impl->saving, image, &Impl::Saving::image);
+}
+
+void BrowseContext::leaveWhileSaving(const QVariant& edited) {
+    const auto image = edited.value<std::shared_ptr<ImageSource>>();
+    for (Impl::Saving& saving : m_impl->saving) {
+        if (image && saving.image == image) {
+            saving.left = true;
+        }
+    }
+}
+
+bool BrowseContext::keepCurrent() const { return m_impl->keepCurrent; }
+
+void BrowseContext::setKeepCurrent(bool keep) {
+    if (keep != m_impl->keepCurrent) {
+        m_impl->keepCurrent = keep;
+        emit keepCurrentChanged();
+    }
 }
 
 void BrowseContext::cancelJob() { m_impl->jobs.cancel(); }

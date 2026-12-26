@@ -244,16 +244,54 @@ Item {
         }, () => saveCancelled())
     }
 
+    // Edited images the user had moved on from when saving them failed, as {edited, source, text}.
+    // Only these hold the edits now, so each is asked about until it is saved or given up.
+    property var unsavedImages: []
+    readonly property bool holdsUnsaved: unsavedImages.length > 0
+    // The first of them is on its way through the Save As dialogs.
+    property bool savingUnsaved: false
+    // The problem of the job just ending is told by the question about the image instead.
+    property bool problemTold: false
+
+    // Not over the dialogs of another save, as the same ones would be needed; it comes after them.
+    function askAboutUnsaved() {
+        if (!holdsUnsaved || savingUnsaved || saveDialog.opened || saveOptionsDialog.opened || notSavedDialog.opened)
+            return
+        notSavedDialog.text = unsavedImages[0].text
+        notSavedDialog.open()
+    }
+
+    function unsavedDone() {
+        savingUnsaved = false
+        unsavedImages = unsavedImages.slice(1)
+        askAboutUnsaved()
+    }
+
+    function saveUnsaved() {
+        const image = unsavedImages[0]
+        savingUnsaved = true
+        startSaveAs(image.source, 0, image.edited)
+    }
+
+    // However a save was called off: one of a held image is asked about again.
+    onSaveCancelled: {
+        savingUnsaved = false
+        Qt.callLater(askAboutUnsaved)
+    }
+
     // Asks for the new file in the file chooser, then for the format's options.
     function saveAs() {
-        const path = targetPaths[0]
+        startSaveAs(targetPaths[0], page, editView ? editView.editedImage() : undefined)
+    }
+
+    function startSaveAs(path, page, edited) {
         const slash = path.lastIndexOf("/")
         const name = path.substring(slash + 1)
         const dot = name.lastIndexOf(".")
         const base = dot > 0 ? name.substring(0, dot) : name
         saveDialog.source = path
         saveDialog.page = page
-        saveDialog.edited = editView ? editView.editedImage() : undefined
+        saveDialog.edited = edited
         saveDialog.start(path.substring(0, slash) || "/", context.saveFormat(path) ? name : base + ".png")
     }
 
@@ -660,6 +698,14 @@ Item {
     SaveOptionsDialog {
         id: saveOptionsDialog
         context: root.context
+        onAccepted: {
+            if (root.savingUnsaved) {
+                root.context.leaveWhileSaving(root.unsavedImages[0].edited)  // if this fails too
+                root.unsavedDone()
+            } else {
+                Qt.callLater(root.askAboutUnsaved)
+            }
+        }
         onRejected: {
             edited = undefined
             root.saveCancelled()
@@ -765,8 +811,26 @@ Item {
         standardButtons: Dialog.Ok
     }
 
+    // An answer is needed, so Escape and a click outside do nothing.
+    MessageBox {
+        id: notSavedDialog
+        objectName: "notSavedDialog"
+        kind: "warning"
+        title: "Edited Image Not Saved"
+        closePolicy: Popup.NoAutoClose
+        standardButtons: Dialog.Save | Dialog.Discard
+        focusedButton: Dialog.Save
+        onAboutToShow: standardButton(Dialog.Save).text = "Save As..."
+        onAccepted: root.saveUnsaved()
+        onDiscarded: {
+            close()
+            root.unsavedDone()
+        }
+    }
+
     MessageBox {
         id: problemDialog
+        objectName: "problemDialog"
         kind: "error"
         title: "Some Operations Failed"
         standardButtons: Dialog.Ok
@@ -774,8 +838,21 @@ Item {
 
     Connections {
         target: root.context
+        function onEditedImageNotSaved(edited, source, problem, left) {
+            if (!left)
+                return
+            root.problemTold = true
+            const reason = problem !== "" ? "could not be saved.\n\n" + problem : "was not saved, as saving was stopped."
+            root.unsavedImages = root.unsavedImages.concat([{
+                edited: edited, source: source,
+                text: "The edited " + root.folderName(source) + " " + reason + "\n\nSave it elsewhere, or discard the edits?"
+            }])
+            root.askAboutUnsaved()
+        }
         function onOperationFinished(problems) {
-            if (problems.length === 0)
+            const told = root.problemTold
+            root.problemTold = false
+            if (problems.length === 0 || told)
                 return
             const limit = 10
             let text = problems.slice(0, limit).join("\n")

@@ -27,9 +27,10 @@ Item {
     property bool shadow: false
     property bool scrollBarsVisible: true
 
-    // Called with files that changed on disk.
+    // Called with files that changed on disk. A picture edited since is kept, as when a save of it
+    // ends that was started before the last edits.
     function reloadIfAmong(paths) {
-        if (imageView.source !== "" && paths.indexOf(imageView.source) >= 0)
+        if (!imageView.modified && imageView.source !== "" && paths.indexOf(imageView.source) >= 0)
             imageView.reload()
     }
 

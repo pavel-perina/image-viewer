@@ -43,6 +43,8 @@ class BrowseContext : public QObject {
     Q_PROPERTY(bool showHiddenFolders READ showHiddenFolders WRITE setShowHiddenFolders NOTIFY showHiddenFoldersChanged)
     // Whether a RAW and its JPEG are one entry of the list, or one each.
     Q_PROPERTY(bool joinRawAndJpeg READ joinRawAndJpeg WRITE setJoinRawAndJpeg NOTIFY joinRawAndJpegChanged)
+    // The current image has edits not saved, so a save that ends must not move on from it.
+    Q_PROPERTY(bool keepCurrent READ keepCurrent WRITE setKeepCurrent NOTIFY keepCurrentChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY jobChanged)
     Q_PROPERTY(QString jobName READ jobName NOTIFY jobChanged)
     Q_PROPERTY(int jobDone READ jobDone NOTIFY jobChanged)
@@ -94,7 +96,9 @@ public:
     void setSortDescending(bool descending);
     bool joinRawAndJpeg() const;
     void setJoinRawAndJpeg(bool join);
-    bool busy() const;  // while a file job runs; another cannot start until it ends
+    bool keepCurrent() const;
+    void setKeepCurrent(bool keep);
+    bool busy() const;  // while a file job runs; another cannot start until it ends, but a save waits
     QString jobName() const;
     int jobDone() const;
     int jobTotal() const;
@@ -197,8 +201,15 @@ public:
     // Writes a page of an image to a file in the format of its extension; the options are
     // those saveImageAs takes. The new file becomes the current one.
     // The page of the source file, or the edited image from ImageView::editedImage if valid.
+    // It waits for a job running. It becomes the current one only if the current one is still
+    // that of the start and keepCurrent is not set.
     Q_INVOKABLE void saveAs(const QString& source, int page, const QString& target, const QVariantMap& options,
                             const QVariant& edited = {});
+    // Whether a save running or waiting holds this edited image, just as it is.
+    Q_INVOKABLE bool isSaving(const QVariant& edited) const;
+    // The user moves on from an edited image being saved: if that fails, editedImageNotSaved says
+    // that nothing else holds it.
+    Q_INVOKABLE void leaveWhileSaving(const QVariant& edited);
     bool canConvertToJxl() const;
     static QStringList imageExtensions();
     Q_INVOKABLE void cancelJob();  // stops before the next file
@@ -243,6 +254,10 @@ signals:
     void metadataTrackChanged(const QString& summary, const QString& problems);
     // An edited image from saveAs was written.
     void editedImageSaved(const QVariant& edited);
+    // It was not, because of the problem, or because the save was stopped if there is none. Comes
+    // before operationFinished, which tells the same problem.
+    void editedImageNotSaved(const QVariant& edited, const QString& source, const QString& problem, bool left);
+    void keepCurrentChanged();
 
 private:
     void showMetadataPreview();  // proposes from the kept rows and settings, and emits them

@@ -11,10 +11,12 @@
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <utility>
 #include <vector>
 
 #include "core/background/work_queue.h"
+#include "core/model/image_source.h"
 #include "ui/browse/browse_context.h"
 #include "ui/files/file_job_runner.h"
 #include "ui/files/metadata_jobs.h"
@@ -60,6 +62,13 @@ struct BrowseContext::Impl {
     std::vector<TrackPoint> trackPoints;  // of every GPX file added, for AddLocation
     QStringList trackFiles;
     QStringList trackProblems;
+    // Edited pictures whose saves run or wait, oldest first.
+    struct Saving {
+        std::shared_ptr<ImageSource> image;
+        bool left = false;  // the user moved on, so only the save still holds the edits
+    };
+    std::vector<Saving> saving;
+    bool keepCurrent = false;
     FileJobRunner jobs;  // goes on when moving to another directory; last, so it stops first
 
     std::size_t rowCount() const { return files.selected().size(); }
@@ -88,8 +97,9 @@ struct BrowseContext::Impl {
     int applyScan(BrowseContext* owner, const QList<FileEntry>& entries, const QStringList& toSelect);
 
     // Starts a job unless one is running. done runs on the main thread when it ends, and by
-    // default the directory is scanned and files new in it are selected.
-    void startJob(BrowseContext* owner, const QString& name, int total, FileJobRunner::Work work, Done done = {});
+    // default the directory is scanned and files new in it are selected. With wait set the job
+    // waits for one running instead.
+    void startJob(BrowseContext* owner, const QString& name, int total, FileJobRunner::Work work, Done done = {}, bool wait = false);
 };
 
 }  // namespace iv

@@ -32,6 +32,7 @@ struct FileJobResult {
     QStringList problems;  // one "name: reason" per file that failed
     QStringList failed;    // full paths of the files that failed, where the job tells them
     QStringList leftBehind;  // after copying or moving, what restOfPhotos said before it
+    bool cancelled = false;  // a save stopped on request, which is not a problem to report
 };
 
 // Which files are one photo, for this build: what it can read, with a RAW and its JPEG joined or not.
@@ -103,7 +104,8 @@ QString saveFormatFor(const QString& path);
 // "4:2:2" or "4:2:0"), progressive, lossless, effort (0-9, the format's own range), compression
 // for TIFF ("none", "lzw", "deflate") or the level for PNG (0-9), keepMetadata and
 // removeLocation. What is missing takes the writer's default. An edited page, if given, is
-// saved instead of the page of the source file.
+// saved instead of the page of the source file. Stopped, it leaves no file, and one that was
+// there as it was.
 FileJobResult saveImageAs(const QString& source, int page, const QString& target, const QVariantMap& options,
                           std::stop_token stop, std::shared_ptr<ImageSource> edited = nullptr);
 
