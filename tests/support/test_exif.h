@@ -11,7 +11,7 @@ namespace iv::test {
 // taken 2024-05-01 12:30:00.
 std::vector<std::uint8_t> exampleExifBlock(bool littleEndian);
 
-// The numbers of a Panasonic's look, as its maker note holds them.
+// The numbers of a Panasonic's look and white balance, as its maker note holds them.
 struct PanasonicLook {
     std::uint16_t filmMode = 0;
     std::uint16_t photoStyle = 0;
@@ -19,6 +19,8 @@ struct PanasonicLook {
     std::string_view custom = {};  // the name of a style of the user's own
     std::string_view lut = {};
     std::uint8_t lutOpacity = 0;
+    std::uint16_t whiteBalance = 0;
+    std::uint16_t kelvin = 0;
 };
 
 // A little-endian APP1 payload without LensModel, whose Panasonic maker note names the lens and look.

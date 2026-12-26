@@ -32,6 +32,10 @@ struct ExifData {
     std::optional<int> iso;
     std::optional<int> meteringMode;  // as stored: 1 average, 3 spot, 5 pattern and so on
     std::optional<int> whiteBalance;  // as stored: 0 auto, 1 manual
+    // The same by the camera's own name, which says more: "Auto (warm)", and the temperature in kelvin
+    // it settled on. Of a Panasonic only.
+    std::string whiteBalanceMode;
+    std::optional<int> colorTemperature;
     std::optional<int> lightSource;   // as stored: 1 daylight, 10 cloudy, 11 shade and so on
     bool adobeRgb = false;  // a camera set to Adobe RGB, which says so here instead of a profile
     // Where it was taken, in degrees with south and west negative, if both are known.

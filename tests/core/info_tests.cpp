@@ -515,6 +515,25 @@ TEST(Details, NamesTheLightSourceAndFallsBackToTheWhiteBalanceMode) {
     EXPECT_EQ(valueOf(describeImage(info), "White balance"), "");
 }
 
+// Why: EXIF says only auto or manual, while a Panasonic's maker note tells its cool and warm auto apart and
+// gives the temperature. Input: made-up notes with the numbers of three shots of one scene on a G9 II, one in each
+// auto mode, a number not known, and a temperature that cannot be. The truth: the names in the camera's menu;
+// for the unknown ones, what EXIF has.
+TEST(Details, NamesTheWhiteBalanceOfAPanasonic) {
+    const auto balance = [](std::uint16_t mode, std::uint16_t kelvin) {
+        SubimageInfo info;
+        info.exif = parseExif(test::panasonicExifBlock("LUMIX", {.whiteBalance = mode, .kelvin = kelvin}));
+        info.exif.whiteBalance = 0;
+        return valueOf(describeImage(info), "White balance");
+    };
+    EXPECT_EQ(balance(19, 2400), "Auto (cool), 2400 K");
+    EXPECT_EQ(balance(1, 2600), "Auto, 2600 K");
+    EXPECT_EQ(balance(20, 3100), "Auto (warm), 3100 K");
+    EXPECT_EQ(balance(2, 0), "Daylight");
+    EXPECT_EQ(balance(99, 5000), "Auto, 5000 K");
+    EXPECT_EQ(balance(99, 0xFFFF), "Auto");
+}
+
 // Software describes the generating application or firmware, so it belongs to Image.
 TEST(Details, ShowsSoftwareUnderImageOnlyWhenPresent) {
     SubimageInfo info;

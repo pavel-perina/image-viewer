@@ -67,6 +67,9 @@ change nothing useful. The first press of a double click does this too, for that
   The named source is more useful than repeating Manual beside a preset. Software appears
   under Image, since it can name camera firmware or an editor. Both come from EXIF/TIFF;
   absent software and white-balance information leave no empty rows (2026-11-28).
+* White balance is the camera's own name for it where a Panasonic's maker note gives one, with the
+  temperature it settled on: "Auto (warm), 3100 K". EXIF itself knows only auto and manual. AWBc and
+  AWBw are 19 and 20 there; 20 was found with three shots of one scene on a G9 II.
 * Film simulation is the look a Fujifilm camera gave its JPEG, under the camera's own name for it, read
   from the maker note. It only says what the file holds: the program has no such looks to apply, and
   a RAW keeps its colours whatever it says. The standard one, Provia, and a number not known give

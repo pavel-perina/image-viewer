@@ -207,6 +207,27 @@ std::string photoStyleName(std::uint32_t style, std::uint32_t filmMode, std::uin
 // and the look. The note is a directory after a signature, with offsets from the start of the TIFF
 // structure, so a program that moved the note without mending them leaves them pointing at other
 // data: what is not plain text is not taken for a name.
+// The white balance as Panasonic numbers it. 19 and 20 are AWBc and AWBw in the camera's menu, 20
+// found on a G9 II.
+std::string_view panasonicWhiteBalance(std::uint32_t mode) {
+    switch (mode) {
+    case 1: return "Auto";
+    case 2: return "Daylight";
+    case 3: return "Cloudy";
+    case 4: return "Incandescent";
+    case 5: return "Manual";
+    case 8: return "Flash";
+    case 11: return "Manual 2";
+    case 12: return "Shade";
+    case 13: return "Kelvin";
+    case 14: return "Manual 3";
+    case 15: return "Manual 4";
+    case 19: return "Auto (cool)";
+    case 20: return "Auto (warm)";
+    default: return {};
+    }
+}
+
 void readPanasonicNote(const TiffReader& reader, std::size_t makerNoteEntry, ExifData& exif) {
     static constexpr std::string_view kSignature{"Panasonic\0\0\0", 12};
     const auto note = reader.value(makerNoteEntry);
@@ -228,6 +249,12 @@ void readPanasonicNote(const TiffReader& reader, std::size_t makerNoteEntry, Exi
     };
     reader.forEachEntry(reader.read32(makerNoteEntry + 8) + kSignature.size(), [&](std::size_t entry) {
         switch (reader.read16(entry)) {
+        case 0x0003: exif.whiteBalanceMode = panasonicWhiteBalance(reader.integer(entry).value_or(0)); break;
+        case 0x0044:
+            if (const auto kelvin = reader.integer(entry); kelvin && *kelvin >= 1000 && *kelvin <= 40000) {
+                exif.colorTemperature = static_cast<int>(*kelvin);
+            }
+            break;
         case 0x0042: filmMode = reader.integer(entry).value_or(0); break;
         case 0x0089: style = reader.integer(entry).value_or(0); break;
         case 0x00AC: filter = reader.integer(entry).value_or(0); break;

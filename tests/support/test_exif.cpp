@@ -175,7 +175,9 @@ std::vector<std::uint8_t> panasonicExifBlock(std::string_view lens, PanasonicLoo
     const std::size_t noteAt = note.size();
     const std::string_view signature{"Panasonic\0\0\0", 12};
     note.insert(note.end(), signature.begin(), signature.end());
-    w.directory(note, {{0x0042, 3, 1, w.u16(look.filmMode)},
+    w.directory(note, {{0x0003, 3, 1, w.u16(look.whiteBalance)},
+                       {0x0042, 3, 1, w.u16(look.filmMode)},
+                       {0x0044, 3, 1, w.u16(look.kelvin)},
                        {0x0051, 2, static_cast<std::uint32_t>(name.size()), name},
                        {0x0089, 3, 1, w.u16(look.photoStyle)},
                        {0x00AC, 3, 1, w.u16(look.filter)},

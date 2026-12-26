@@ -207,9 +207,15 @@ std::vector<DetailRow> describeImage(const SubimageInfo& subimage) {
     if (exif.meteringMode) {
         add(camera, "Metering", meteringText(*exif.meteringMode));
     }
-    const char* balance = exif.lightSource ? lightSourceText(*exif.lightSource) : "";
-    if (!*balance && exif.whiteBalance) {
+    std::string balance = exif.whiteBalanceMode;
+    if (balance.empty() && exif.lightSource) {
+        balance = lightSourceText(*exif.lightSource);
+    }
+    if (balance.empty() && exif.whiteBalance) {
         balance = whiteBalanceText(*exif.whiteBalance);
+    }
+    if (exif.colorTemperature) {
+        balance += std::format("{}{} K", balance.empty() ? "" : ", ", *exif.colorTemperature);
     }
     add(camera, "White balance", balance);
     add(camera, "Film simulation", exif.filmSimulation);
