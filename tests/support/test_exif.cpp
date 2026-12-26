@@ -183,7 +183,8 @@ std::vector<std::uint8_t> panasonicExifBlock(std::string_view lens, PanasonicLoo
                        {0x00AC, 3, 1, w.u16(look.filter)},
                        {0x00D5, 7, 64, padded(look.custom, 64)},
                        {0x00F1, 2, 256, padded(look.lut, 256)},
-                       {0x00F3, 1, 1, {look.lutOpacity}}});
+                       {0x00F3, 1, 1, {look.lutOpacity}},
+                       {0x8000, 7, 4, padded(look.version, 4)}});
     note.erase(note.begin(), note.begin() + static_cast<std::ptrdiff_t>(noteAt));
     w.directory(tiff, {{0x927C, 7, static_cast<std::uint32_t>(note.size()), note}});
     std::vector<std::uint8_t> block{'E', 'x', 'i', 'f', 0, 0};

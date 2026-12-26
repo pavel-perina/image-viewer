@@ -237,6 +237,8 @@ void readPanasonicNote(const TiffReader& reader, std::size_t makerNoteEntry, Exi
     std::uint32_t style = 0;
     std::uint32_t filmMode = 0;
     std::uint32_t filter = 0;
+    std::uint32_t balance = 0;
+    std::string version;
     std::string custom;
     std::array<std::string, 2> luts;
     std::array<std::uint32_t, 2> opacities{100, 100};
@@ -249,7 +251,10 @@ void readPanasonicNote(const TiffReader& reader, std::size_t makerNoteEntry, Exi
     };
     reader.forEachEntry(reader.read32(makerNoteEntry + 8) + kSignature.size(), [&](std::size_t entry) {
         switch (reader.read16(entry)) {
-        case 0x0003: exif.whiteBalanceMode = panasonicWhiteBalance(reader.integer(entry).value_or(0)); break;
+        case 0x0003:
+            balance = reader.integer(entry).value_or(0);
+            exif.whiteBalanceMode = panasonicWhiteBalance(balance);
+            break;
         case 0x0044:
             if (const auto kelvin = reader.integer(entry); kelvin && *kelvin >= 1000 && *kelvin <= 40000) {
                 exif.colorTemperature = static_cast<int>(*kelvin);
@@ -268,9 +273,18 @@ void readPanasonicNote(const TiffReader& reader, std::size_t makerNoteEntry, Exi
         case 0x00F3: opacities[0] = reader.integer(entry).value_or(100); break;
         case 0x00F4: luts[1] = plainText(entry); break;
         case 0x00F5: opacities[1] = reader.integer(entry).value_or(100); break;
+        case 0x8000: version = plainText(entry); break;
         default: break;
         }
     });
+    // Cameras up to about 2013 keep one temperature here whatever the light, 2500 K in full sun. It follows the
+    // light from version 0145 of the note on, a GX7; a G6 has 0144. The version is four digits.
+    constexpr std::string_view kFirstMeasured = "0145";
+    constexpr std::uint32_t kKelvinSet = 13;
+    const bool measured = version.size() == kFirstMeasured.size() && version >= kFirstMeasured;
+    if (!measured && balance != kKelvinSet) {
+        exif.colorTemperature.reset();
+    }
     // One of the user's own comes first, by the name it has in the camera, then the look it is made
     // from and the colour tables put on it. V-Log with a table is what the camera's menu calls REAL
     // TIME LUT, and the picture no longer looks like V-Log.

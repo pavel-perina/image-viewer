@@ -7,6 +7,9 @@ Remove a line when it is done.
 
 - [ ] What Tone reads a pixel's tone from, and its zones ([Adjust](design/adjust-colours.md))
 - [ ] Colour by hue, for tungsten light and shadows on snow ([plans](design/plans.md#adjust-colours))
+- [ ] White balance of a Fujifilm in the info panel: white and ambience priority, the other modes, kelvin set by
+      hand, and the shift. An X100V stores red +20, blue -40, probably +1 and -2 in its menu: check with test
+      shots first ([viewing](design/viewing.md))
 
 ## Small
 

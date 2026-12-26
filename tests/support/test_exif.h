@@ -21,6 +21,7 @@ struct PanasonicLook {
     std::uint8_t lutOpacity = 0;
     std::uint16_t whiteBalance = 0;
     std::uint16_t kelvin = 0;
+    std::string_view version = "0162";  // of the maker note, four digits
 };
 
 // A little-endian APP1 payload without LensModel, whose Panasonic maker note names the lens and look.
