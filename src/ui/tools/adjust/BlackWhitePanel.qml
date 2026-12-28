@@ -37,17 +37,21 @@ ToolPanel {
     property real haze: 0
     property real clarity: 0
     property real areaContrast: 0
+    // -100 to 100: areas darker than the middle, and lighter, each made darker or lighter as a whole.
+    property real darkAreas: 0
+    property real lightAreas: 0
 
     // Sections switched off keep their values but are left out; the picture is gray either way.
     property bool mixOn: true
     property bool detailOn: true
 
     readonly property bool mixInUse: !view.grayImage && (filter !== 0 || haze !== 0)
-    readonly property bool detailInUse: clarity !== 0 || areaContrast !== 0
+    readonly property bool detailInUse: clarity !== 0 || areaContrast !== 0 || darkAreas !== 0 || lightAreas !== 0
     readonly property var settings: Object.assign({}, toneSection.settings, {
         grayMix: mixOn ? mix : GrayMixer.filterStops(0),
         haze: mixOn && !view.grayImage ? haze / 100 : 0,
         clarity: detailOn ? clarity / 100 : 0, areaContrast: detailOn ? areaContrast / 100 : 0,
+        darkAreas: detailOn ? darkAreas / 100 : 0, lightAreas: detailOn ? lightAreas / 100 : 0,
         cube: false
     })
     readonly property bool changes: !view.grayImage || (toneSection.on && toneSection.inUse) || (detailOn && detailInUse)
@@ -76,6 +80,8 @@ ToolPanel {
     function resetDetail() {
         clarity = 0
         areaContrast = 0
+        darkAreas = 0
+        lightAreas = 0
     }
 
     function setColour(index, stops) {
@@ -297,6 +303,26 @@ ToolPanel {
             from: -100
             to: 100
             onModified: (value) => panel.areaContrast = value
+            onDoneEditing: panel.doneEditing()
+        }
+        // A dark street lightened as a whole, its texture kept and the sky over it as it was.
+        SliderRow {
+            objectName: "bwDarkAreas"
+            label: "Dark areas"
+            value: panel.darkAreas
+            from: -100
+            to: 100
+            onModified: (value) => panel.darkAreas = value
+            onDoneEditing: panel.doneEditing()
+        }
+        // A pale sky darkened so that its clouds show, the street under it as it was.
+        SliderRow {
+            objectName: "bwLightAreas"
+            label: "Light areas"
+            value: panel.lightAreas
+            from: -100
+            to: 100
+            onModified: (value) => panel.lightAreas = value
             onDoneEditing: panel.doneEditing()
         }
     }

@@ -5,6 +5,7 @@
 #include <numbers>
 #include <vector>
 
+#include "core/color/oklab.h"
 #include "core/model/bands.h"
 
 namespace iv {
@@ -72,6 +73,39 @@ const Sampled& clarityWeight() {
 const Sampled& areaWeight() {
     static const Sampled table = bell(kAreaWidthStops);
     return table;
+}
+
+// Dark areas acts fully in black surroundings and ends where they are this light, as shown; Light areas begins at
+// the other and acts fully in white ones, so the two overlap in dark grays and nothing shows where one ends.
+constexpr double kDarkAreasEnd = 0.56;
+constexpr double kLightAreasStart = 0.15;
+// How far they go at 1, as powers of e: 4.3 and 2.5 stops.
+constexpr double kDarkAreasMost = 3.0;
+constexpr double kLightAreasMost = 1.7;
+// How much of a pixel's distance from its surroundings Dark areas adds as it lightens: an area lifted evenly keeps
+// its texture in stops, but looks flat.
+constexpr double kDarkAreasTexture = 0.65;
+
+// The gain of a tone that Dark areas and Light areas move by its surroundings, both linear. In dark tones it is
+// an exposure, and it bends towards white, which is not reached, as it is ln(tone / (1 - tone)) that moves: black
+// and white hold still and tones keep their order.
+double areasGain(const LocalTone& edit, double tone, double surroundings) {
+    if (tone >= 1) {
+        return 1;
+    }
+    const double around = srgbEncode(std::clamp(surroundings, 0.0, 1.0));
+    const double dark = edit.darkAreas * std::max(0.0, 1 - around / kDarkAreasEnd);
+    const double light = edit.lightAreas * std::max(0.0, (around - kLightAreasStart) / (1 - kLightAreasStart));
+    double move = kDarkAreasMost * dark + kLightAreasMost * light;
+    if (dark > 0) {
+        const auto place = [](double linear) {
+            const double y = std::clamp(linear, 1e-5, 1 - 1e-5);
+            return std::log(y / (1 - y));
+        };
+        move += kDarkAreasTexture * dark * (place(tone) - place(surroundings));
+    }
+    const double e = std::exp(move);
+    return e / (1 + std::max(tone, 0.0) * (e - 1));
 }
 
 }  // namespace
@@ -192,12 +226,27 @@ GuidedMap areaBaseOf(const PictureGrid& grid, const ToneBase& base) {
     return area;
 }
 
+GuidedMap surroundBaseOf(const PictureGrid& grid) {
+    GuidedMap surround;
+    surround.width = grid.width;
+    surround.height = grid.height;
+    const FloatPlane& plane = grid.logLuminance;
+    if (plane.values.empty()) {
+        return surround;
+    }
+    const int radius = std::max(1, static_cast<int>(std::lround(std::max(plane.width, plane.height) * kSurroundRadius)));
+    const double edge = kSurroundEdgeStops / kStopsPerUnit;
+    const double fit = kSurroundFitStops / kStopsPerUnit;
+    surround.coefficients = fittedCoefficients(plane, radius, static_cast<float>(edge * edge), static_cast<float>(fit * fit));
+    return surround;
+}
+
 double clarityDetailStops(float logLuminance, float base) {
     const double detail = (logLuminance - base) * kStopsPerUnit;
     return detail * detail * detail / (detail * detail + kClarityNoiseStops * kClarityNoiseStops);
 }
 
-LocalToneGain localToneGain(const LocalTone& tone, float logLuminance, float base, float area, double norm) {
+LocalToneGain localToneGain(const LocalTone& tone, float logLuminance, float base, float area, float surround, double norm) {
     const Sampled& stops = stopsOfLogDomain();
     // Stops from the pixel to the base; through the same table both ways, so a pixel that is its
     // own base gets exactly 0.
@@ -223,6 +272,9 @@ LocalToneGain localToneGain(const LocalTone& tone, float logLuminance, float bas
             change += areas;
         }
         gain.contrast = std::exp2(static_cast<float>(std::clamp(change, -kClarityMostStops, kClarityMostStops)));
+    }
+    if (tone.movesAreas()) {
+        gain.contrast *= areasGain(tone, norm, norm * std::exp2(stops(surround) - stops(logLuminance)));
     }
     return gain;
 }

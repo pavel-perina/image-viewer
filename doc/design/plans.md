@@ -145,9 +145,6 @@ For the Detail tab, if it turns out to be missing on photos:
 * **Local contrast by zone:** detail raised in the shadows, midtones or lights alone, so that shadows
   get texture back while a sky stays smooth. Clarity as it is, its gain weighted by the base's tone in
   the zones of Tone: a small change in the core and a slider or two.
-* **Soft contrast below zero:** the contrast of the base lowered while the detail against it is
-  kept, so that light and shade come closer and the texture stays: a flat, HDR-like look, mostly for
-  black and white. The same base, Contrast read from it with the other sign.
 * **Saturation by tone:** dark colours look less saturated than they are, so lifted shadows can look
   dull though their RGB ratios are kept. A gain on chroma weighted by the tone, apart from Vibrance
   and Saturation, which act on all tones alike.

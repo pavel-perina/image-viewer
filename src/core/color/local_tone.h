@@ -21,8 +21,13 @@ struct LocalTone {
     // -1 to 1: Area contrast, the difference of whole areas, a hill from the fog behind it, against
     // a much wider surrounding: raised at 1 by twice of it, taken away at -1. Texture stays.
     double area = 0;
+    // -1 to 1: dark areas, and light ones, made darker below 0 and lighter above it, each as a whole, by how light a
+    // pixel's surroundings are. Dark areas gain texture as they are lightened.
+    double darkAreas = 0;
+    double lightAreas = 0;
 
-    bool isIdentity() const { return clarity == 0 && local == 0 && area == 0; }
+    bool movesAreas() const { return darkAreas != 0 || lightAreas != 0; }
+    bool isIdentity() const { return clarity == 0 && local == 0 && area == 0 && !movesAreas(); }
     bool operator==(const LocalTone&) const = default;
 };
 
@@ -39,6 +44,12 @@ inline constexpr double kToneBaseEdgeStops = 0.7;
 inline constexpr double kAreaRadius = 1.0 / 6;
 inline constexpr double kAreaEdgeStops = 2;
 inline constexpr double kAreaFitStops = 0.3;
+// What Dark areas and Light areas take for a pixel's surroundings: wider than Clarity's base, and only what
+// differs by more than about 2.5 stops counts as an edge; windows that fit badly hardly count, as
+// for Area contrast (adjust-colours.md has what was measured).
+inline constexpr double kSurroundRadius = 1.0 / 9;
+inline constexpr double kSurroundEdgeStops = 2.5;
+inline constexpr double kSurroundFitStops = 0.3;
 // The base is computed on a grid of at most this long an edge, and read back between its places
 // for the pixel's own luminance, so its edges stay where the picture has them.
 inline constexpr int kToneBaseGrid = 1536;
@@ -79,18 +90,20 @@ ToneBase toneBaseOf(const PictureGrid& grid);
 // Its wide surroundings, for Area contrast: read through the base, not the pixel, so that texture is
 // in neither.
 GuidedMap areaBaseOf(const PictureGrid& grid, const ToneBase& base);
+// How light the surroundings of a pixel are, for Dark areas and Light areas, read through the pixel as the base is.
+GuidedMap surroundBaseOf(const PictureGrid& grid);
 
 // What a pixel takes from Local tone and Clarity. logLuminance is the pixel's luminance before the
-// edit in the log domain, base the base there, area the wide one, and norm the pixel's tone after white balance and
-// exposure, as Tone reads it.
+// edit in the log domain, base the base there, area the wide one, surround the
+// surroundings of Dark areas and Light areas, and norm the pixel's tone after white balance and exposure, as Tone reads it.
 struct LocalToneGain {
     // The norm the zones are read by is the pixel's times this: the base's tone, to the power
     // local, so exposure and white balance count as they do for the pixel.
     double normScale = 1;
-    // Multiplies the pixel's linear light: Clarity and Area contrast.
+    // Multiplies the pixel's linear light: Clarity, Area contrast, Dark areas and Light areas.
     double contrast = 1;
 };
-LocalToneGain localToneGain(const LocalTone& tone, float logLuminance, float base, float area, double norm);
+LocalToneGain localToneGain(const LocalTone& tone, float logLuminance, float base, float area, float surround, double norm);
 
 // The detail of a pixel in stops: its log against the base, as the domain is a stop wide by
 // ln 2 / ln(1 + k) above the floor, with what is smaller than noise shrunk towards 0.

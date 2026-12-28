@@ -341,6 +341,7 @@ struct ImageView::Impl {
         ImageBuffer pixels;
         ToneBase base;
         GuidedMap area;
+        GuidedMap surround;
         std::shared_ptr<const HazeMap> haze;
     };
     std::shared_ptr<const ToneBaseSource> toneBaseSource;
@@ -438,7 +439,8 @@ struct ImageView::Impl {
         result.chroma = value("saturation", 1);
         result.vibrance = std::clamp(value("vibrance", 0), -1.0, 1.0);
         result.local = {std::clamp(value("clarity", 0), -1.0, 1.0), std::clamp(value("local", 0), 0.0, 1.0),
-                        std::clamp(value("areaContrast", 0), -1.0, 1.0)};
+                        std::clamp(value("areaContrast", 0), -1.0, 1.0), std::clamp(value("darkAreas", 0), -1.0, 1.0),
+                        std::clamp(value("lightAreas", 0), -1.0, 1.0)};
         result.haze = {std::clamp(value("haze", 0), -1.0, 1.0), std::clamp(value("hazeLimit", 2), kHazeLimitLeast, kHazeLimitMost),
                        std::clamp(value("hazeSky", 0.5), 0.0, 1.0)};
         result.protectSkin = settings.value(QStringLiteral("protectSkin"), true).toBool();
@@ -525,6 +527,7 @@ struct ImageView::Impl {
                         const PictureGrid grid = pictureGridOf(fresh->pixels, space);
                         fresh->base = toneBaseOf(grid);
                         fresh->area = areaBaseOf(grid, fresh->base);
+                        fresh->surround = surroundBaseOf(grid);
                         fresh->haze = std::make_shared<const HazeMap>(hazeMapOf(grid, fresh->base));
                         made = std::move(fresh);
                     }
@@ -532,14 +535,17 @@ struct ImageView::Impl {
                 if (made && !stop.stop_requested()) {
                     ToneBase mixed;
                     GuidedMap mixedArea;
+                    GuidedMap mixedSurround;
                     if (mix) {
                         const PictureGrid grid = pictureGridOf(made->pixels, space, mix);
                         mixed = toneBaseOf(grid);
                         mixedArea = areaBaseOf(grid, mixed);
+                        mixedSurround = surroundBaseOf(grid);
                     }
                     const GuidedCoefficients& tone = made->base.coefficients;
                     const std::array maps{&tone, &made->haze->darkness.coefficients, mix ? &mixed.coefficients : &tone,
-                                          mix ? &mixedArea.coefficients : &made->area.coefficients};
+                                          mix ? &mixedArea.coefficients : &made->area.coefficients,
+                                          mix ? &mixedSurround.coefficients : &made->surround.coefficients};
                     // One map below another; alpha stays 1, as an upload may premultiply by it.
                     const int h = tone.a.height;
                     image = QImage(tone.a.width, static_cast<int>(maps.size()) * h, QImage::Format_RGBA32FPx4);
@@ -1721,7 +1727,7 @@ QImage ImageView::colorPreviewToneBase() const {
         return m_impl->toneBaseImage;
     }
     // A texture there must be; this one is never read.
-    QImage none(1, 4, QImage::Format_RGBA32FPx4);
+    QImage none(1, 5, QImage::Format_RGBA32FPx4);
     none.fill(Qt::black);
     return none;
 }
@@ -1780,6 +1786,10 @@ QMatrix4x4 ImageView::colorPreviewMixToSrgb() const { return toMatrix4x4(toLinea
 double ImageView::colorPreviewClarity() const { return m_impl->colorPreview ? m_impl->colorPreview->local.clarity : 0; }
 
 double ImageView::colorPreviewAreaContrast() const { return m_impl->colorPreview ? m_impl->colorPreview->local.area : 0; }
+
+double ImageView::colorPreviewDarkAreas() const { return m_impl->colorPreview ? m_impl->colorPreview->local.darkAreas : 0; }
+
+double ImageView::colorPreviewLightAreas() const { return m_impl->colorPreview ? m_impl->colorPreview->local.lightAreas : 0; }
 
 double ImageView::colorPreviewLocal() const { return m_impl->colorPreview ? m_impl->colorPreview->local.local : 0; }
 

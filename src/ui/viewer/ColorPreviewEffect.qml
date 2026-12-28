@@ -62,6 +62,8 @@ ShaderEffect {
     property real useBase: view.colorPreviewUsesBase ? 1 : 0
     property real clarity: view.colorPreviewClarity
     property real areaContrast: view.colorPreviewAreaContrast
+    property real darkAreas: view.colorPreviewDarkAreas
+    property real lightAreas: view.colorPreviewLightAreas
     property real localAmount: view.colorPreviewLocal
     property vector4d baseMap: view.colorPreviewBaseMap
     property var toneBase: baseTexture

@@ -1151,6 +1151,17 @@ TEST(ColorPreview, TheShaderShowsWhatApplyingGivesWithClarityLocalAndHaze) {
     view->previewColors({{areas, -0.8}});
     EXPECT_TRUE(waitUntil([&] { return view->colorPreviewUsesBase() && !view->colorPreviewBaseMixed(); }));
     comparePreviewWithApply(view, window, {{areas, -0.8}}, 300, 200, image.pixel, 4);
+    // Dark areas and Light areas read a map of their own: of the picture's colours, and of the mixed gray with
+    // exposure and Clarity beside them.
+    const QString dark = QStringLiteral("darkAreas");
+    const QString light = QStringLiteral("lightAreas");
+    compare({{dark, 1.0}});
+    compare({{light, -1.0}});
+    compare({{dark, -0.6}, {light, 0.8}});
+    const QVariantMap softened{{mix, strong}, {dark, 0.7}, {light, -0.7}, {QStringLiteral("clarity"), 0.4}, {QStringLiteral("exposure"), 0.5}};
+    view->previewColors(softened);
+    EXPECT_TRUE(waitUntil([&] { return view->colorPreviewUsesBase() && view->colorPreviewBaseMixed() && view->colorPreviewBaseMixLow().x() == 1.0F; }));
+    comparePreviewWithApply(view, window, softened, 300, 200, image.pixel, 4);
 
     // Zoomed out with sharp resampling the shader sees the level's texels, so the base is placed
     // by them: the dark square's edges must fall where applying puts them, else Clarity would

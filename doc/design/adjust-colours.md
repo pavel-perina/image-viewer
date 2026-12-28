@@ -203,6 +203,22 @@ saturation or colour tables, and colours to gray would be one section too many i
   | blur | 1.75 × | 1.75 × | 1.54 EV |
 
   The edit can hold it for colour pictures too; only this panel shows it so far.
+* **Dark areas** and **Light areas,** -100 to 100, make areas darker than the middle, and lighter ones, darker
+  or lighter as a whole: a street lifted under its sky, or a pale sky darkened until its clouds show. One
+  curve for the whole picture cannot do it, as Shadows and Highlights show: a gray is to move differently in the
+  sky and on a white car in the shade.
+  M is how light the surroundings are, as shown, from a base of its own: over 1/9 of the long edge, edges
+  from 2.5 stops, its windows averaged by how well they fit, so that roofs hardly glow. In linear light,
+  ln(Y / (1 - Y)) moves: in dark tones that is an exposure, and it bends towards white. Black and white hold
+  still, nothing is cut off and tones keep their order. Dark areas moves it by 3 in black surroundings, 4.3
+  stops, and fades out at M = 0.56; Light areas by 1.7 in white ones, 2.5 stops, and fades out at 0.15, so that a
+  sky darkened takes a little from the street too. Ending both at 0.56 left the street untouched, which looked
+  cut out.
+* **Dark areas adds texture as it lightens,** 0.65 of the pixel's distance from its surroundings on the same scale.
+  Lifted evenly, an area brightens faster than it gains contrast and looks flat. Darkening adds none.
+* **Tried and left out:** polynomials of the pixel and its surroundings, which need many numbers that say nothing about
+  why; a plain exposure, which cuts off whites; and M in linear light or in stops, which put the middle of what is
+  seen in the wrong place.
 * **On Picture:** a press takes the mean colour of a spot of 9 points and dragging it up or down moves
   that hue, a stop for 100 points, by the two sliders it lies between. It is a mode with a button, as
   Pick Gray is, because a drag otherwise moves the picture. A gray spot says that no filter moves it.

@@ -46,6 +46,8 @@ layout(std140, binding = 0) uniform buf {
     vec4 baseMixHigh;
     float useMix;        // 1 to turn colours to gray first
     float useBaseMix;    // 1 when the base was made from a mix
+    float darkAreas;     // -1 to 1, as LocalTone
+    float lightAreas;
 };
 layout(binding = 1) uniform sampler2D source;
 layout(binding = 2) uniform sampler2D lut;
@@ -221,8 +223,9 @@ const int kBaseMap = 0;
 const int kHazeMap = 1;
 const int kMixedBaseMap = 2;
 const int kAreaMap = 3;  // the wide surroundings of the base that detail is measured by
+const int kSurroundMap = 4;  // how light the surroundings are, for Dark areas and Light areas
 vec2 mapAt(vec2 uv, int map) {
-    const ivec2 size = ivec2(textureSize(toneBase, 0).x, textureSize(toneBase, 0).y / 4);
+    const ivec2 size = ivec2(textureSize(toneBase, 0).x, textureSize(toneBase, 0).y / 5);
     const vec2 f = clamp(uv * vec2(size) - 0.5, vec2(0.0), vec2(size - 1));
     const ivec2 i0 = min(ivec2(f), max(size - 2, ivec2(0)));
     const ivec2 i1 = min(i0 + 1, size - 1);
@@ -254,6 +257,26 @@ float localContrast(float logY, float base, float area, float baseStops, float s
         areas *= 1.0 - exp2(min(max(baseStops, stops - 0.5), 0.0));  // room under white; kAreaTextureStops
     }
     return clamp(clarity * weight * detail + areas, -2.0, 2.0);  // kClarityMostStops
+}
+
+// As areasGain in core/local_tone.cpp, which names the numbers.
+float areasPlace(float linear) {
+    const float y = clamp(linear, 1e-5, 1.0 - 1e-5);
+    return log(y / (1.0 - y));
+}
+float areasGain(float tone, float surroundings) {
+    if (tone >= 1.0) {
+        return 1.0;
+    }
+    const float around = encode(vec3(clamp(surroundings, 0.0, 1.0))).r;
+    const float dark = darkAreas * max(0.0, 1.0 - around / 0.56);
+    const float light = lightAreas * max(0.0, (around - 0.15) / 0.85);
+    float move = 3.0 * dark + 1.7 * light;
+    if (dark > 0.0) {
+        move += 0.65 * dark * (areasPlace(tone) - areasPlace(surroundings));
+    }
+    const float e = exp(move);
+    return e / (1.0 + max(tone, 0.0) * (e - 1.0));
 }
 
 // As mixedGray in core/gray_mix.cpp, in two steps: the place of a colour, then its gains.
@@ -391,6 +414,10 @@ void main() {
                 const vec2 areaMap = areaContrast != 0.0 ? mapAt(place, kAreaMap) : vec2(1.0, 0.0);
                 linear *= exp2(localContrast(logY, base, areaMap.x * base + areaMap.y, log2(max(norm, 1e-9)) + ratio,
                                              log2(max(norm, 1e-9))));
+            }
+            if (darkAreas != 0.0 || lightAreas != 0.0) {
+                const vec2 surroundMap = mapAt(place, kSurroundMap);
+                linear *= areasGain(norm, norm * exp2(stopsOfLogDomain(surroundMap.x * logY + surroundMap.y) - stopsOfLogDomain(logY)));
             }
         } else if (useZones > 0.5) {
             linear *= toneGain(n + 2, norm);
