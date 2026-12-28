@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <array>
-#include <fstream>
 #include <limits>
 #include <map>
 
@@ -17,6 +16,7 @@
 #endif
 #include "core/metadata/exif_directories.h"
 #include "core/metadata/xmp.h"
+#include "core/save/file_io.h"
 
 namespace iv {
 
@@ -626,16 +626,15 @@ Result<bool> readLocated(View image, int page) {
 }
 
 Result<std::optional<Bytes>> readJpegHead(const std::filesystem::path& path) {
-    std::ifstream file(path, std::ios::binary);
-    if (!file) {
+    InputFile file(path);
+    if (!file.isOpen()) {
         return std::unexpected("cannot open " + path.filename().string());
     }
     Bytes head;
     for (std::size_t want = 64 * 1024;; want *= 2) {
         const std::size_t had = head.size();
         head.resize(want);
-        file.read(reinterpret_cast<char*>(head.data() + had), static_cast<std::streamsize>(want - had));
-        head.resize(had + static_cast<std::size_t>(file.gcount()));
+        head.resize(had + file.read(std::span(head).subspan(had)));
         const auto length = jpegMetadataLength(head);
         if (!length) {
             return std::nullopt;

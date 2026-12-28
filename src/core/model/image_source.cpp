@@ -4,7 +4,6 @@
 #include <array>
 #include <cctype>
 #include <cstring>
-#include <fstream>
 #include <new>
 #include <string>
 #include <string_view>
@@ -47,11 +46,11 @@ Result<std::shared_ptr<ImageSource>> openImageSource(const std::filesystem::path
     // Only the header: a TIFF can be far larger than memory. 18 bytes is TGA's, the longest.
     std::array<std::uint8_t, 18> header{};
     {
-        std::ifstream file(path, std::ios::binary);
-        if (!file) {
+        InputFile file(path);
+        if (!file.isOpen()) {
             return std::unexpected("cannot open file");
         }
-        file.read(reinterpret_cast<char*>(header.data()), static_cast<std::streamsize>(header.size()));
+        file.read(header);
     }
 
     Result<std::shared_ptr<ImageSource>> source = std::unexpected(

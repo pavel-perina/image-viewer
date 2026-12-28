@@ -148,6 +148,12 @@ Writing pictures, and the JPEG tools that do not encode again.
 * Files are replaced through a temporary file and a rename, keeping permissions. The
   modification time changes, so thumbnails are made again. The view showing an edited file
   loads it again.
+* A file may be read while it is replaced, as for its thumbnail. Windows forbids that unless the
+  reader allows it, which standard streams do not, so pictures are opened as an `InputFile`
+  (`src/core/save/file_io.h`), with `FILE_SHARE_DELETE`, and replaced by a rename with POSIX semantics,
+  as the usual one refuses a file that is open at all. Where the disk does not know that rename,
+  or another program, such as a virus scanner, holds the file, the usual one is tried for up to
+  a second.
 * The files change in place, so the first use asks, with an option not to ask again. The menu
   turns asking back on.
 * They are disabled on an image with edits in effect, even saved ones, as they would change the

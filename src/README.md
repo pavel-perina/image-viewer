@@ -50,7 +50,7 @@ reuse" in `doc/design/decisions.md`.
   `image_layer` (blending a drawn layer into the picture, pixelate), `coverage` (growing,
   moving and blurring what a shape covers, for its dark edge and shadow).
 * **`save`:** `image_writer` (every format), `save_image`, `output_pixels` (to sRGB and to 8 bits), `jpeg_transform` (lossless JPEG),
-  `jxl_transcode`, `file_io`.
+  `jxl_transcode`, `file_io` (reading files so that they can be replaced meanwhile, replacing them safely).
 * **`background`:** `work_queue` (priorities, cancelling), `disk_gate`, `thumbnail`,
   `thumbnail_cache` (SQLite; also when each photo was taken).
 * **`util`:** small helpers the kit may use. `fuzzy_match` (finding names by a few typed

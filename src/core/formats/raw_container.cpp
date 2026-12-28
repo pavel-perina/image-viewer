@@ -34,7 +34,7 @@ void put(Bytes& bytes, std::uint32_t value, unsigned width, bool little) {
 
 }  // namespace
 
-RawFile::RawFile(const std::filesystem::path& path) : m_stream(path, std::ios::binary) {
+RawFile::RawFile(const std::filesystem::path& path) : m_file(path) {
     std::error_code error;
     const auto size = std::filesystem::file_size(path, error);
     m_size = error ? 0 : size;
@@ -45,10 +45,7 @@ Bytes RawFile::read(std::uint64_t at, std::uint64_t length) {
         return {};
     }
     Bytes bytes(static_cast<std::size_t>(length));
-    m_stream.clear();
-    m_stream.seekg(static_cast<std::streamoff>(at));
-    m_stream.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(length));
-    return m_stream.gcount() == static_cast<std::streamsize>(length) ? bytes : Bytes();
+    return m_file.seek(at) && m_file.read(bytes) == bytes.size() ? bytes : Bytes();
 }
 
 std::uint32_t readNumber(const Bytes& bytes, std::size_t at, unsigned width, bool little) {

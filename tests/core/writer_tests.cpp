@@ -660,6 +660,50 @@ TEST_F(Writer, KeepsTheFirstOriginalBesideAFileReplacedInPlace) {
     EXPECT_FALSE(fs::exists(m_folder / "missing.jpg_original"));
 }
 
+// Why: on Windows a save failed when the picture's thumbnail was being read. Input: a file open for
+// reading and partly read, replaced and then deleted. Truth: both succeed, the new bytes are there,
+// and the open file goes on giving the old ones.
+TEST_F(Writer, ReplacesAFileThatIsBeingRead) {
+    const auto path = m_folder / "photo.jpg";
+    ASSERT_TRUE(writeFileSafely(path, std::vector<std::uint8_t>{1, 2, 3}, false));
+    InputFile reading(path);
+    ASSERT_TRUE(reading.isOpen());
+    std::vector<std::uint8_t> bytes(1);
+    ASSERT_EQ(reading.read(bytes), 1u);
+
+    const auto written = writeFileSafely(path, std::vector<std::uint8_t>{4, 5}, true);
+    ASSERT_TRUE(written) << written.error();
+    EXPECT_EQ(readFile(path), (std::vector<std::uint8_t>{4, 5}));
+    EXPECT_TRUE(fs::remove(path));
+
+    bytes.resize(5);
+    EXPECT_EQ(reading.read(bytes), 2u) << "what is left, and no more";
+    EXPECT_EQ(bytes[0], 2);
+    EXPECT_EQ(bytes[1], 3);
+    ASSERT_TRUE(reading.seek(0));
+    EXPECT_EQ(reading.read(bytes), 3u);
+    EXPECT_EQ(bytes[0], 1);
+}
+
+#ifdef _WIN32
+// Why: a virus scanner or another viewer may hold a file for a moment without letting it be
+// replaced, which failed the save. Input: a file held so by a stream, let go after a while on
+// another thread. Truth: the save succeeds and the new bytes are there.
+TEST_F(Writer, WaitsForAFileAnotherProgramHoldsForAMoment) {
+    const auto path = m_folder / "photo.jpg";
+    ASSERT_TRUE(writeFileSafely(path, std::vector<std::uint8_t>{1}, false));
+    std::ifstream held(path, std::ios::binary);
+    ASSERT_TRUE(held.is_open());
+    std::jthread release([&] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(150));
+        held.close();
+    });
+    const auto written = writeFileSafely(path, std::vector<std::uint8_t>{2}, true);
+    ASSERT_TRUE(written) << written.error();
+    EXPECT_EQ(readFile(path), (std::vector<std::uint8_t>{2}));
+}
+#endif
+
 // Saving over a symbolic link changes the file it leads to, in its own folder, and keeps the link;
 // the original kept beside the link is the old file, not a second way to the new one. A link to
 // nothing is refused and left alone. Inputs: a link to a file in another folder, and one to a

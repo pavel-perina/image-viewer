@@ -1,9 +1,13 @@
 #include "core/save/file_io.h"
 
+#include <algorithm>
+#include <chrono>
+#include <cstring>
 #include <format>
 #include <fstream>
 #include <new>
 #include <random>
+#include <thread>
 
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -47,7 +51,118 @@ bool flushToDisk(const fs::path& path) {
     return done;
 }
 
+#ifdef _WIN32
+// Renames over a file even while it is open, if whoever has it open allows deletion, as Linux
+// does: the old file lives on, nameless, until it is closed. The usual rename refuses that. False
+// if it could not, as on FAT and many network shares, which do not know this way.
+bool renameOverOpenFile(const fs::path& from, const fs::path& to) {
+    const HANDLE file = CreateFileW(from.c_str(), DELETE | SYNCHRONIZE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                    nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) {
+        return false;
+    }
+    std::error_code ec;
+    const std::wstring name = fs::absolute(to, ec).wstring();
+    const std::size_t nameBytes = name.size() * sizeof(wchar_t);
+    // The name follows the structure, which has room for its first character, here for the NUL.
+    const std::size_t size = sizeof(FILE_RENAME_INFO) + nameBytes;
+    std::vector<std::uint64_t> buffer(size / sizeof(std::uint64_t) + 1);  // aligned for the structure
+    auto* info = reinterpret_cast<FILE_RENAME_INFO*>(buffer.data());
+    info->Flags = FILE_RENAME_FLAG_REPLACE_IF_EXISTS | FILE_RENAME_FLAG_POSIX_SEMANTICS;
+    info->FileNameLength = static_cast<DWORD>(nameBytes);
+    std::memcpy(info->FileName, name.data(), nameBytes);
+    const bool done = !ec && SetFileInformationByHandle(file, FileRenameInfoEx, info, static_cast<DWORD>(size));
+    CloseHandle(file);
+    return done;
+}
+#endif
+
+// Gives the new file the old one's name. On Windows a virus scanner, an indexer or another viewer
+// may have the old one open for a moment without letting it be replaced, so it is tried again for
+// a while rather than failing the save.
+void replaceFile(const fs::path& from, const fs::path& to, std::error_code& ec) {
+#ifdef _WIN32
+    const auto rename = [&] {
+        ec.clear();
+        if (!renameOverOpenFile(from, to)) {
+            fs::rename(from, to, ec);
+        }
+    };
+    rename();
+    constexpr int kRetries = 20;
+    constexpr std::chrono::milliseconds kRetryDelay{50};
+    for (int i = 0; i < kRetries && (ec.value() == ERROR_ACCESS_DENIED || ec.value() == ERROR_SHARING_VIOLATION); ++i) {
+        std::this_thread::sleep_for(kRetryDelay);
+        rename();
+    }
+#else
+    fs::rename(from, to, ec);
+#endif
+}
+
 }  // namespace
+
+#ifdef _WIN32
+bool InputFile::open(const fs::path& path) {
+    close();
+    const HANDLE file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                    nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    m_handle = file == INVALID_HANDLE_VALUE ? nullptr : file;
+    return isOpen();
+}
+
+void InputFile::close() {
+    if (m_handle) {
+        CloseHandle(m_handle);
+        m_handle = nullptr;
+    }
+}
+
+bool InputFile::isOpen() const { return m_handle != nullptr; }
+
+std::size_t InputFile::read(std::span<std::uint8_t> to) {
+    std::size_t done = 0;
+    while (done < to.size()) {
+        const auto chunk = static_cast<DWORD>(std::min<std::size_t>(to.size() - done, 1u << 30));
+        DWORD got = 0;
+        if (!ReadFile(m_handle, to.data() + done, chunk, &got, nullptr) || got == 0) {
+            break;
+        }
+        done += got;
+    }
+    return done;
+}
+
+bool InputFile::seek(std::uint64_t at) {
+    LARGE_INTEGER distance{};
+    distance.QuadPart = static_cast<LONGLONG>(at);
+    return SetFilePointerEx(m_handle, distance, nullptr, FILE_BEGIN) != 0;
+}
+#else
+bool InputFile::open(const fs::path& path) {
+    close();
+    m_stream.open(path, std::ios::binary);
+    return isOpen();
+}
+
+void InputFile::close() {
+    m_stream.close();
+    m_stream.clear();
+}
+
+bool InputFile::isOpen() const { return m_stream.is_open(); }
+
+std::size_t InputFile::read(std::span<std::uint8_t> to) {
+    m_stream.read(reinterpret_cast<char*>(to.data()), static_cast<std::streamsize>(to.size()));
+    return static_cast<std::size_t>(m_stream.gcount());
+}
+
+bool InputFile::seek(std::uint64_t at) {
+    m_stream.clear();
+    m_stream.seekg(static_cast<std::streamoff>(at));
+    return static_cast<bool>(m_stream);
+}
+#endif
 
 Result<std::vector<std::uint8_t>> readFile(const fs::path& path) {
     std::error_code ec;
@@ -55,14 +170,13 @@ Result<std::vector<std::uint8_t>> readFile(const fs::path& path) {
     if (ec) {
         return std::unexpected(ec.message());
     }
-    std::ifstream file(path, std::ios::binary);
-    if (!file) {
+    InputFile file(path);
+    if (!file.isOpen()) {
         return std::unexpected("cannot open file");
     }
     try {
         std::vector<std::uint8_t> bytes(size);
-        file.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(size));
-        if (static_cast<std::uintmax_t>(file.gcount()) != size) {
+        if (file.read(bytes) != size) {
             return std::unexpected("cannot read file");
         }
         return bytes;
@@ -144,7 +258,7 @@ Result<void> writeFileSafely(const fs::path& path, std::span<const std::uint8_t>
         }
         fs::permissions(temporary, status.permissions(), ec);
     }
-    fs::rename(temporary, target, ec);
+    replaceFile(temporary, target, ec);
     if (ec) {
         return fail("cannot replace the file: " + ec.message());
     }

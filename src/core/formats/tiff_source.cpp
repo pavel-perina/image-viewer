@@ -28,6 +28,7 @@
 #include "core/metadata/exif_directories.h"
 #include "core/metadata/image_details.h"
 #include "core/model/whole_image_source.h"
+#include "core/save/file_io.h"
 
 namespace iv {
 
@@ -55,14 +56,9 @@ int ignoreWarning(TIFF*, void*, const char*, const char*, va_list) { return 1; }
 
 #ifdef _WIN32
 // The file as libtiff reads it on Windows. libtiff's own opening there does not share deletion,
-// so while a TIFF is shown nothing could rename, trash or delete it, this program included.
-// Opened here with FILE_SHARE_DELETE, it behaves as on Linux: the name may change or go, and
-// reading goes on from the open file.
-struct Win32File {
-    HANDLE handle = INVALID_HANDLE_VALUE;
-};
-
-Win32File& fileOf(thandle_t data) { return *static_cast<Win32File*>(data); }
+// so while a TIFF is shown nothing could rename, trash or delete it, this program included. An
+// InputFile does.
+InputFile& fileOf(thandle_t data) { return *static_cast<InputFile*>(data); }
 
 tmsize_t win32Read(thandle_t data, void* buffer, tmsize_t size) {
     auto* out = static_cast<std::uint8_t*>(buffer);
@@ -70,7 +66,7 @@ tmsize_t win32Read(thandle_t data, void* buffer, tmsize_t size) {
     while (done < size) {
         const DWORD chunk = static_cast<DWORD>(std::min<tmsize_t>(size - done, 1 << 30));
         DWORD read = 0;
-        if (!ReadFile(fileOf(data).handle, out + done, chunk, &read, nullptr)) {
+        if (!ReadFile(fileOf(data).handle(), out + done, chunk, &read, nullptr)) {
             return -1;
         }
         if (read == 0) {
@@ -93,24 +89,20 @@ toff_t win32Seek(thandle_t data, toff_t offset, int whence) {
     LARGE_INTEGER distance{};
     distance.QuadPart = static_cast<LONGLONG>(offset);
     LARGE_INTEGER position{};
-    if (!SetFilePointerEx(fileOf(data).handle, distance, &position, method)) {
+    if (!SetFilePointerEx(fileOf(data).handle(), distance, &position, method)) {
         return static_cast<toff_t>(-1);
     }
     return static_cast<toff_t>(position.QuadPart);
 }
 
 int win32Close(thandle_t data) {
-    Win32File& file = fileOf(data);
-    if (file.handle != INVALID_HANDLE_VALUE) {
-        CloseHandle(file.handle);
-        file.handle = INVALID_HANDLE_VALUE;
-    }
+    fileOf(data).close();
     return 0;
 }
 
 toff_t win32Size(thandle_t data) {
     LARGE_INTEGER size{};
-    return GetFileSizeEx(fileOf(data).handle, &size) ? static_cast<toff_t>(size.QuadPart) : 0;
+    return GetFileSizeEx(fileOf(data).handle(), &size) ? static_cast<toff_t>(size.QuadPart) : 0;
 }
 
 // Returning 0 tells libtiff to read with win32Read instead.
@@ -119,7 +111,7 @@ int win32Map(thandle_t data, void** base, toff_t* size) {
     if (length == 0 || length > std::numeric_limits<SIZE_T>::max()) {
         return 0;
     }
-    const HANDLE mapping = CreateFileMappingW(fileOf(data).handle, nullptr, PAGE_READONLY, 0, 0, nullptr);
+    const HANDLE mapping = CreateFileMappingW(fileOf(data).handle(), nullptr, PAGE_READONLY, 0, 0, nullptr);
     if (!mapping) {
         return 0;
     }
@@ -147,9 +139,7 @@ public:
         // "O" loads tile offsets on demand. A gigapixel level has huge offset arrays, which
         // would otherwise be read on every switch between levels.
 #ifdef _WIN32
-        m_file.handle = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-                                    nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-        if (m_file.handle == INVALID_HANDLE_VALUE) {
+        if (!m_file.open(path)) {
             m_errors.message = "cannot open file";
         } else {
             // libtiff keeps no mapping ("m"): the Recycle Bin refuses a mapped file even when
@@ -186,7 +176,7 @@ public:
 private:
     ErrorCapture m_errors;  // libtiff keeps a pointer to this
 #ifdef _WIN32
-    Win32File m_file;  // and to this
+    InputFile m_file;  // and to this
 #endif
     TIFF* m_tiff = nullptr;
 };

@@ -3,7 +3,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
 #include <optional>
 #include <string>
 #include <utility>
@@ -11,6 +10,7 @@
 
 #include "core/metadata/exif.h"
 #include "core/model/geometry.h"
+#include "core/save/file_io.h"
 
 // What the readers of the camera RAW formats share, for raw_preview alone.
 namespace iv::raw {
@@ -22,14 +22,14 @@ class RawFile {
 public:
     explicit RawFile(const std::filesystem::path& path);
 
-    bool isOpen() const { return m_stream.is_open(); }
+    bool isOpen() const { return m_file.isOpen(); }
     std::uint64_t size() const { return m_size; }
 
     // The bytes, or nothing if not all are there.
     Bytes read(std::uint64_t at, std::uint64_t length);
 
 private:
-    std::ifstream m_stream;
+    InputFile m_file;
     std::uint64_t m_size = 0;
 };
 
