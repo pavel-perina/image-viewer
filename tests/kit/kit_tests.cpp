@@ -10,6 +10,7 @@
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
+#include <QQuickStyle>
 #include <QQuickWindow>
 #include <QTest>
 #include <QThread>
@@ -138,6 +139,9 @@ TEST(Kit, ANoticeGoesByItselfUnlessTheMouseIsOverIt) {
 
 int main(int argc, char** argv) {
     QGuiApplication app(argc, argv);
+    // The kit's controls draw parts of their own, which the native styles, the default on Windows,
+    // do not take. Fusion is what the program's style falls back to.
+    QQuickStyle::setStyle(QStringLiteral("Fusion"));
     testing::InitGoogleTest(&argc, argv);
     return RUN_ALL_TESTS();
 }

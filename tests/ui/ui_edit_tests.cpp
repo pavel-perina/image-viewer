@@ -2797,6 +2797,7 @@ TEST(ColorTableList, ListsTheTablesOfAFolderAndItsSubfoldersByName) {
     writeCube(dir.filePath(QStringLiteral("Film/stock 10.cube")));
     writeCube(dir.filePath(QStringLiteral("Film/stock 9.cube")));
     writeCube(dir.filePath(QStringLiteral(".hidden/secret.cube")));
+    hideOnWindows(dir.filePath(QStringLiteral(".hidden")));
     touchFile(dir.filePath(QStringLiteral("notes.txt")));
     iv::ColorTableList tables;
     tables.setFolder(dir.path());

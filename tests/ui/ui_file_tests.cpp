@@ -732,7 +732,11 @@ TEST(Photos, ANoticeTellsWhatAPasteLeftBehind) {
     QCoreApplication::processEvents();
     EXPECT_FALSE(notice->isVisible());
 
-    ASSERT_TRUE(QFile::remove(pasted));
+    // Its thumbnail is made first: Windows removes no file being read, and one gone before it is
+    // read is warned of.
+    ASSERT_TRUE(waitUntil([&] { return f.context->fileCount() == 2; }));
+    finishLoadingImages(f.window);
+    ASSERT_TRUE(waitUntil([&] { return QFile::remove(pasted); }));
     clipboard.copyFiles({jpeg});
     QMetaObject::invokeMethod(actions, "paste");
     EXPECT_TRUE(waitUntil([&] { return notice->isVisible(); }));

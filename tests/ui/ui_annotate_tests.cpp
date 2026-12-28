@@ -335,6 +335,10 @@ TEST(Annotate, TextTakesATypefaceAndBold) {
     ASSERT_EQ(f.overlay->selected(), 0);
     f.overlay->setText(QStringLiteral("HHHH"));
     const QString other = families.front() != f.overlay->fontFamily() ? families.front() : families.back();
+    if (other == f.overlay->fontFamily()) {
+        // Offscreen on Windows only the program's own font is there: come to it from another name.
+        f.overlay->setFontFamily(QStringLiteral("Not installed"));
+    }
     f.overlay->setFontFamily(other);
     EXPECT_EQ(f.overlay->shapes()[0].style.fontFamily, other.toStdString());
 

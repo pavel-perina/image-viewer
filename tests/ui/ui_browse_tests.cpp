@@ -758,6 +758,7 @@ TEST(BrowseContext, TheSummaryCountsFilesThatAreNotShown) {
     for (const char* name : {"a.jpg", "a.rw2", "a.xmp", "clip1.mp4", "clip2.MOV", "notes.txt", ".hidden"}) {
         iv::test::writeFile(QFileInfo(dir.filePath(QString::fromLatin1(name))).filesystemFilePath(), std::vector<std::uint8_t>(1000, 0));
     }
+    hideOnWindows(dir.filePath(QStringLiteral(".hidden")));
     BrowseContext context;
     context.openPath(dir.path());
     const auto says = [&](const QString& text) { return waitUntil([&] { return context.summary().contains(text); }); };
