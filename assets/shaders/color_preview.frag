@@ -243,13 +243,17 @@ vec3 dehazed(vec3 c, float darkness) {
     }
     return max((c - airlight.rgb) / t + airlight.rgb, 0.0) * haze.w;
 }
-float localContrast(float logY, float base, float area, float baseStops) {
+float localContrast(float logY, float base, float area, float baseStops, float stops) {
     const float d = (logY - base) * kStopsPerUnit;
     const float detail = d * d * d / (d * d + 0.0004);  // kClarityNoiseStops squared
     const float m = baseStops + 2.5;                     // kClarityMiddleStops
     const float weight = exp(-m * m / 8.0);              // kClarityWidthStops 2
-    const float areas = (areaContrast > 0.0 ? 1.5 : 1.0) * areaContrast * (base - area) * kStopsPerUnit;  // kAreaMost
-    return clamp(weight * (clarity * detail + areas), -2.0, 2.0);  // kClarityMostStops
+    float areas = (areaContrast > 0.0 ? 2.0 : 1.0) * areaContrast  // kAreaMost
+                        * exp(-m * m / 24.5) * (base - area) * kStopsPerUnit;  // kAreaWidthStops 3.5
+    if (areas > 0.0) {
+        areas *= 1.0 - exp2(min(max(baseStops, stops - 0.5), 0.0));  // room under white; kAreaTextureStops
+    }
+    return clamp(clarity * weight * detail + areas, -2.0, 2.0);  // kClarityMostStops
 }
 
 // As mixedGray in core/gray_mix.cpp, in two steps: the place of a colour, then its gains.
@@ -385,7 +389,8 @@ void main() {
             }
             if (clarity != 0.0 || areaContrast != 0.0) {
                 const vec2 areaMap = areaContrast != 0.0 ? mapAt(place, kAreaMap) : vec2(1.0, 0.0);
-                linear *= exp2(localContrast(logY, base, areaMap.x * base + areaMap.y, log2(max(norm, 1e-9)) + ratio));
+                linear *= exp2(localContrast(logY, base, areaMap.x * base + areaMap.y, log2(max(norm, 1e-9)) + ratio,
+                                             log2(max(norm, 1e-9))));
             }
         } else if (useZones > 0.5) {
             linear *= toneGain(n + 2, norm);

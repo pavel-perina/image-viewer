@@ -125,6 +125,39 @@ GuidedCoefficients guidedCoefficients(const FloatPlane& guide, const FloatPlane&
     return c;
 }
 
+GuidedCoefficients fittedCoefficients(const FloatPlane& plane, int radius, float eps, float fit) {
+    const int w = plane.width;
+    const int h = plane.height;
+    const std::size_t n = plane.values.size();
+    FloatPlane scratch(w, h);
+    FloatPlane weights(w, h);  // the mean at first
+    boxMeanInto(plane, radius, scratch, weights);
+    GuidedCoefficients c{FloatPlane(w, h), FloatPlane(w, h)};
+    for (std::size_t i = 0; i < n; ++i) {
+        c.a.values[i] = plane.values[i] * plane.values[i];
+    }
+    boxMeanInto(c.a, radius, scratch, c.a);
+    for (std::size_t i = 0; i < n; ++i) {
+        const float mean = weights.values[i];
+        const float variance = std::max(c.a.values[i] - mean * mean, 0.0F);
+        const float a = variance / (variance + eps);
+        const float error = (1 - a) * (1 - a) * variance;
+        const float weight = fit * fit / ((error + fit) * (error + fit));
+        c.a.values[i] = a * weight;
+        c.b.values[i] = (1 - a) * mean * weight;
+        weights.values[i] = weight;
+    }
+    boxMeanInto(c.a, radius, scratch, c.a);
+    boxMeanInto(c.b, radius, scratch, c.b);
+    boxMeanInto(weights, radius, scratch, weights);
+    for (std::size_t i = 0; i < n; ++i) {
+        const float weight = std::max(weights.values[i], 1e-9F);
+        c.a.values[i] /= weight;
+        c.b.values[i] /= weight;
+    }
+    return c;
+}
+
 float guidedBase(const GuidedCoefficients& coefficients, double x, double y, float guide) {
     const FloatPlane& a = coefficients.a;
     const int w = a.width;

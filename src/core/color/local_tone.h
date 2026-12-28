@@ -19,7 +19,7 @@ struct LocalTone {
     // global curve, the same for every pixel of a tone.
     double local = 0;
     // -1 to 1: Area contrast, the difference of whole areas, a hill from the fog behind it, against
-    // a much wider surrounding: raised at 1 by one and a half of it, taken away at -1. Texture stays.
+    // a much wider surrounding: raised at 1 by twice of it, taken away at -1. Texture stays.
     double area = 0;
 
     bool isIdentity() const { return clarity == 0 && local == 0 && area == 0; }
@@ -32,10 +32,13 @@ struct LocalTone {
 inline constexpr float kToneBaseFloor = 100;
 inline constexpr double kToneBaseRadius = 1.0 / 40;
 inline constexpr double kToneBaseEdgeStops = 0.7;
-// What Area contrast compares the base with: the base again, over 1/6 of the long edge. Edges are kept
-// from 0.35 stops, so that a strong one does not glow (adjust-colours.md has what was measured).
+// What Area contrast compares the base with: the base again, over 1/6 of the long edge. Only
+// what differs by more than about 2 stops counts as an edge, as areas of a photo are a stop or two
+// apart; windows that fit worse than 0.3 stops hardly count, so that edges do not glow
+// (adjust-colours.md has what was measured).
 inline constexpr double kAreaRadius = 1.0 / 6;
-inline constexpr double kAreaEdgeStops = 0.35;
+inline constexpr double kAreaEdgeStops = 2;
+inline constexpr double kAreaFitStops = 0.3;
 // The base is computed on a grid of at most this long an edge, and read back between its places
 // for the pixel's own luminance, so its edges stay where the picture has them.
 inline constexpr int kToneBaseGrid = 1536;
