@@ -170,7 +170,7 @@ struct ColorEdit {
 
     // The cube, unless there is none or none of it is taken.
     const ColorCube* usedCube() const { return cubeStrength > 0 && !grayMix ? cube.get() : nullptr; }
-    bool isIdentity() const { return !grayMix && whiteBalance.isIdentity() && exposure == 0 && zones.isIdentity() && local.clarity == 0 && haze.isIdentity() && tone.isIdentity() && lightness.isIdentity() && chroma == 1 && vibrance == 0 && !usedCube(); }
+    bool isIdentity() const { return !grayMix && whiteBalance.isIdentity() && exposure == 0 && zones.isIdentity() && local.clarity == 0 && local.area == 0 && haze.isIdentity() && tone.isIdentity() && lightness.isIdentity() && chroma == 1 && vibrance == 0 && !usedCube(); }
     bool usesOklab() const { return !lightness.isIdentity() || (!grayMix && (chroma != 1 || vibrance != 0)); }
     bool usesHaze() const { return !haze.isIdentity(); }
     bool operator==(const ColorEdit& other) const;

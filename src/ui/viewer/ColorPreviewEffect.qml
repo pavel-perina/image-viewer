@@ -61,6 +61,7 @@ ShaderEffect {
     // Clarity and Local tone, reading the base of the picture's tone.
     property real useBase: view.colorPreviewUsesBase ? 1 : 0
     property real clarity: view.colorPreviewClarity
+    property real areaContrast: view.colorPreviewAreaContrast
     property real localAmount: view.colorPreviewLocal
     property vector4d baseMap: view.colorPreviewBaseMap
     property var toneBase: baseTexture

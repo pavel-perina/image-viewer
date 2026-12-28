@@ -97,7 +97,8 @@ Every edit can be undone and redone, and leaving an edited picture asks first.
   vibrance in the Oklab colour space, and colour tables from `.cube` files, previewed live on
   the GPU. Brightening rolls off into white instead of cutting the lights off.
 * **Black and White:** colour filters or eight colours made lighter or darker, also by dragging on
-  the picture, haze, exposure and tone, and Clarity.
+  the picture, haze, exposure and tone, Clarity, and contrast of whole areas such as
+  hills in fog.
 * **Annotate** with lines, arrows, rectangles, ellipses, highlighter, pixelated boxes, text and
   numbered points, each movable and restyled until applied.
 * **Frame** with up to three borders and a soft shadow.

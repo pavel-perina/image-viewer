@@ -285,6 +285,7 @@ struct LocalStage {
     // picture as it came, which Haze reads. They are one unless colours are mixed to gray.
     MapRows base;
     MapRows hazeBase;
+    MapRows area;  // the wide base, when Area contrast is set
     bool toned = false;
     LocalTone tone;
     ToneGains zones;
@@ -303,6 +304,7 @@ struct LocalStage {
     bool active() const { return toned || hazeMap != nullptr; }
     int x(int pixel) const { return pixel % width; }
     int y(int pixel) const { return firstRow + pixel / width; }
+    float areaAt(int pixel, float base) { return area.map ? area.at(x(pixel), y(pixel), base) : base; }
 };
 
 ToneZones withoutBlacks(ToneZones zones) {
@@ -342,7 +344,7 @@ void throughLinear(std::vector<float>& samples, const std::optional<Matrix3>& ma
                 rgb = *matrix * rgb;
             }
             if (local.toned) {
-                const LocalToneGain gain = localToneGain(local.tone, toneLogY, base, normOf(rgb));
+                const LocalToneGain gain = localToneGain(local.tone, toneLogY, base, local.areaAt(pixel, base), normOf(rgb));
                 if (!local.zones.isIdentity()) {
                     const double g = local.zones(normOf(rgb) * gain.normScale);
                     for (double& c : rgb) {
@@ -356,7 +358,7 @@ void throughLinear(std::vector<float>& samples, const std::optional<Matrix3>& ma
                     }
                 }
                 for (double& c : rgb) {
-                    c *= gain.clarity;
+                    c *= gain.contrast;
                 }
             } else if (!gains.isIdentity()) {
                 const double g = gains(normOf(rgb));
@@ -406,14 +408,14 @@ void throughLinearGray(std::vector<float>& samples, double gain, const ToneGains
             }
             linear *= gain;
             if (local.toned) {
-                const LocalToneGain g = localToneGain(local.tone, logY, base, linear);
+                const LocalToneGain g = localToneGain(local.tone, logY, base, local.areaAt(pixel, base), linear);
                 if (!local.zones.isIdentity()) {
                     linear *= local.zones(linear * g.normScale);
                 }
                 if (!local.blacks.isIdentity()) {
                     linear *= local.blacks(linear);
                 }
-                linear *= g.clarity;
+                linear *= g.contrast;
             } else if (!gains.isIdentity()) {
                 linear *= gains(linear);
             }
@@ -997,7 +999,7 @@ ToneGraph toneGraph(const StopsHistogram& before, const ColorEdit& edit, int cur
 
 bool readsToneBase(const ColorEdit& edit) {
     // Local alone reads the zones differently, so without zones it changes nothing.
-    return edit.local.clarity != 0 || (edit.local.local != 0 && !edit.zones.isIdentity());
+    return edit.local.clarity != 0 || edit.local.area != 0 || (edit.local.local != 0 && !edit.zones.isIdentity());
 }
 
 bool readsPictureGrid(const ColorEdit& edit) { return readsToneBase(edit) || edit.usesHaze(); }
@@ -1052,7 +1054,9 @@ ImageBuffer applyColor(const ImageBuffer& source, const ColorEdit& edit, const s
     const int width = source.width();
     ToneBase base;      // of the picture as it came
     ToneBase mixedBase;  // of the gray its colours are mixed to
+    GuidedMap areaBase;
     HazeMap hazeMap;
+    const bool areas = local && edit.local.area != 0;
     if (local || hazy) {
         if (hazy || !mixing) {
             const PictureGrid grid = pictureGridOf(source, edit.workingSpace);
@@ -1063,9 +1067,16 @@ ImageBuffer applyColor(const ImageBuffer& source, const ColorEdit& edit, const s
             if (hazy) {
                 hazeMap = hazeMapOf(grid, base);
             }
+            if (areas && !mixing) {
+                areaBase = areaBaseOf(grid, base);
+            }
         }
         if (local && mixing) {
-            mixedBase = toneBaseOf(pictureGridOf(source, edit.workingSpace, edit.grayMix));
+            const PictureGrid grid = pictureGridOf(source, edit.workingSpace, edit.grayMix);
+            mixedBase = toneBaseOf(grid);
+            if (areas) {
+                areaBase = areaBaseOf(grid, mixedBase);
+            }
         }
         if (stop.stop_requested()) {
             return {};
@@ -1079,6 +1090,7 @@ ImageBuffer applyColor(const ImageBuffer& source, const ColorEdit& edit, const s
     }
     if (local) {
         localStage.base.map = mixing ? &mixedBase : &base;
+        localStage.area.map = areas ? &areaBase : nullptr;
         localStage.toned = true;
         localStage.tone = edit.local;
         localStage.zones = toneGains(withoutBlacks(edit.zones));

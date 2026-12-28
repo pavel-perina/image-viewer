@@ -184,6 +184,15 @@ saturation or colour tables, and colours to gray would be one section too many i
   always for the latest mix. Until it arrives the shader keeps the old base and measures detail by
   the mix *that base was made with*, so the two always agree, while the gray shown follows the hand.
   The haze's maps do not depend on the mix and are kept.
+* **Area contrast,** -100 to 100, raises the difference of whole areas, hills from fog or clouds from sky,
+  and leaves texture. It is the base of Clarity against that base filtered again over 1/6 of the long
+  edge, with edges kept from 0.35 stops; at 100 one and a half of the difference is added, below 0 it is
+  only taken away, or areas would turn over. The bell of Clarity limits it. Measured on made-up
+  pictures, before the bell and with the difference added once: gentle hills gained 1.68 times,
+  texture 1.02, and a 4-stop edge glowed by 0.1 stops. Edges kept from 0.7 stops, as in Clarity, gave
+  0.3, a plain blur of the same width 1.5. Weighting windows by how well they fit removed the glow but
+  lowered gentle edges, so it is not used. The edit can hold it for colour pictures too; only this
+  panel shows it so far.
 * **On Picture:** a press takes the mean colour of a spot of 9 points and dragging it up or down moves
   that hue, a stop for 100 points, by the two sliders it lies between. It is a mode with a button, as
   Pick Gray is, because a drag otherwise moves the picture. A gray spot says that no filter moves it.

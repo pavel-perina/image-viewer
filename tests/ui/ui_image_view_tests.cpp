@@ -1141,6 +1141,16 @@ TEST(ColorPreview, TheShaderShowsWhatApplyingGivesWithClarityLocalAndHaze) {
     view->previewColors(mixed);
     EXPECT_TRUE(waitUntil([&] { return view->colorPreviewUsesBase() && view->colorPreviewBaseMixed() && view->colorPreviewBaseMixLow().x() == 1.0F; }));
     comparePreviewWithApply(view, window, mixed, 300, 200, image.pixel, 4);
+    // Area contrast reads a base wider still, of the mixed gray and of the picture's own colours, and
+    // haze its own map beside them.
+    const QString areas = QStringLiteral("areaContrast");
+    const QVariantMap hazy{{mix, strong}, {areas, 1.0}, {QStringLiteral("clarity"), 0.4}, {QStringLiteral("haze"), 0.6}};
+    view->previewColors(hazy);
+    EXPECT_TRUE(waitUntil([&] { return view->colorPreviewUsesBase() && view->colorPreviewUsesHaze() && view->colorPreviewBaseMixed(); }));
+    comparePreviewWithApply(view, window, hazy, 300, 200, image.pixel, 4);
+    view->previewColors({{areas, -0.8}});
+    EXPECT_TRUE(waitUntil([&] { return view->colorPreviewUsesBase() && !view->colorPreviewBaseMixed(); }));
+    comparePreviewWithApply(view, window, {{areas, -0.8}}, 300, 200, image.pixel, 4);
 
     // Zoomed out with sharp resampling the shader sees the level's texels, so the base is placed
     // by them: the dark square's edges must fall where applying puts them, else Clarity would

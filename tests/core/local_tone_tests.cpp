@@ -125,3 +125,50 @@ TEST(LocalTone, LocalAloneChangesNothing) {
     edit.local.clarity = 0.5;
     EXPECT_FALSE(edit.isIdentity());
 }
+
+// Why: hills in fog differ by a third of a stop over a large part of the picture, which Clarity's
+// base follows and so does not raise. Input: gentle waves with fine texture at middle gray. The
+// truth: at 1 the waves at least half as deep again and the texture as it was; at -1 shallower and never
+// turned over.
+TEST(LocalTone, AreaContrastRaisesAreasAndLeavesTexture) {
+    const auto wave = [](int x) { return 0.3 * std::sin(2 * 3.14159265 * x / 200.0); };
+    const ImageBuffer image = picture(600, 400, [&](int x, int y) { return checker(x, y, -2.5 + wave(x), 0.2); });
+    const auto areas = [](const ImageBuffer& p) {
+        const auto mean = [&](int cx) {
+            double sum = 0;
+            for (int y = 192; y < 208; ++y) {
+                for (int x = cx - 8; x < cx + 8; ++x) {
+                    sum += stopsAt(p, x, y);
+                }
+            }
+            return sum / 256;
+        };
+        return mean(248) - mean(352);
+    };
+    ColorEdit more;
+    more.local.area = 1;
+    ColorEdit less;
+    less.local.area = -1;
+    const ImageBuffer raised = applyColor(image, more);
+    EXPECT_GT(areas(raised), 1.5 * areas(image));
+    EXPECT_NEAR(depthAround(raised, 296, 200), depthAround(image, 296, 200), 0.02);
+    const double lowered = areas(applyColor(image, less));
+    EXPECT_LT(lowered, 0.7 * areas(image));
+    EXPECT_GT(lowered, 0);
+}
+
+// Why: so wide a filter glows widely beside a skyline, which is seen at once. Input: an edge of four
+// stops between flat sides near middle gray, at full strength. The truth: nowhere past the pixels at
+// the edge does either side move by more than 0.15 stops, where a blur moves it by more than one.
+TEST(LocalTone, AreaContrastHardlyGlowsBesideAStrongEdge) {
+    const ImageBuffer image = picture(600, 400, [](int x, int) { return x < 300 ? -4.5 : -0.5; });
+    ColorEdit edit;
+    edit.local.area = 1;
+    edit.shoulder = false;
+    const ImageBuffer out = applyColor(image, edit);
+    for (int x = 4; x < 600; x += 8) {
+        if (std::abs(x - 300) > 4) {
+            EXPECT_NEAR(stopsAt(out, x, 200), stopsAt(image, x, 200), 0.15) << "at " << x;
+        }
+    }
+}

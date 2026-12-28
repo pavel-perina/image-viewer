@@ -29,6 +29,7 @@ layout(std140, binding = 0) uniform buf {
     float linearOutput;  // 1 to hand linear light to a pass that encodes at its end
     float useBase;       // 1 when Clarity or Local read the base, and it is there
     float clarity;       // -1 to 1, as LocalTone in core/local_tone.h
+    float areaContrast;  // the same
     float localAmount;   // 0 to 1
     vec4 baseMap;        // from qt_TexCoord0 to the image, 0 to 1: scale x, y, then offset x, y
     float useHaze;       // 1 when Haze is set and its map is there
@@ -214,13 +215,14 @@ float logDomain(float y) {
 float stopsOfLogDomain(float v) {
     return log2(max((exp2(v * kStopsPerUnit) - 1.0) / kToneBaseFloor, 1e-6));
 }
-// The coefficients of a map at a place: the base of the picture as it came, the haze's darkness, or
-// the base of the gray its colours are mixed to.
+// The coefficients of a map at a place: the base of the picture as it came, the haze's darkness, the
+// base of the gray its colours are mixed to, or the wide base.
 const int kBaseMap = 0;
 const int kHazeMap = 1;
 const int kMixedBaseMap = 2;
+const int kAreaMap = 3;  // the wide surroundings of the base that detail is measured by
 vec2 mapAt(vec2 uv, int map) {
-    const ivec2 size = ivec2(textureSize(toneBase, 0).x, textureSize(toneBase, 0).y / 3);
+    const ivec2 size = ivec2(textureSize(toneBase, 0).x, textureSize(toneBase, 0).y / 4);
     const vec2 f = clamp(uv * vec2(size) - 0.5, vec2(0.0), vec2(size - 1));
     const ivec2 i0 = min(ivec2(f), max(size - 2, ivec2(0)));
     const ivec2 i1 = min(i0 + 1, size - 1);
@@ -241,12 +243,13 @@ vec3 dehazed(vec3 c, float darkness) {
     }
     return max((c - airlight.rgb) / t + airlight.rgb, 0.0) * haze.w;
 }
-float clarityChange(float logY, float base, float baseStops) {
+float localContrast(float logY, float base, float area, float baseStops) {
     const float d = (logY - base) * kStopsPerUnit;
     const float detail = d * d * d / (d * d + 0.0004);  // kClarityNoiseStops squared
     const float m = baseStops + 2.5;                     // kClarityMiddleStops
     const float weight = exp(-m * m / 8.0);              // kClarityWidthStops 2
-    return clamp(clarity * weight * detail, -2.0, 2.0);  // kClarityMostStops
+    const float areas = (areaContrast > 0.0 ? 1.5 : 1.0) * areaContrast * (base - area) * kStopsPerUnit;  // kAreaMost
+    return clamp(weight * (clarity * detail + areas), -2.0, 2.0);  // kClarityMostStops
 }
 
 // As mixedGray in core/gray_mix.cpp, in two steps: the place of a colour, then its gains.
@@ -380,8 +383,9 @@ void main() {
                 const float toned = brightestNorm > 0.5 ? max(linear.r, max(linear.g, linear.b)) : dot(luminance.rgb, linear);
                 linear *= toneGain(n + 4, toned);
             }
-            if (clarity != 0.0) {
-                linear *= exp2(clarityChange(logY, base, log2(max(norm, 1e-9)) + ratio));
+            if (clarity != 0.0 || areaContrast != 0.0) {
+                const vec2 areaMap = areaContrast != 0.0 ? mapAt(place, kAreaMap) : vec2(1.0, 0.0);
+                linear *= exp2(localContrast(logY, base, areaMap.x * base + areaMap.y, log2(max(norm, 1e-9)) + ratio));
             }
         } else if (useZones > 0.5) {
             linear *= toneGain(n + 2, norm);

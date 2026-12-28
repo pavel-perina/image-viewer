@@ -32,20 +32,22 @@ ToolPanel {
 
     property alias exposure: toneSection.exposure
     property alias contrast: toneSection.contrast
-    // -100 to 100: haze taken from the colours before they are mixed, and the contrast of detail.
+    // -100 to 100: haze taken from the colours before they are mixed, then the contrast of detail and
+    // of whole areas.
     property real haze: 0
     property real clarity: 0
+    property real areaContrast: 0
 
     // Sections switched off keep their values but are left out; the picture is gray either way.
     property bool mixOn: true
     property bool detailOn: true
 
     readonly property bool mixInUse: !view.grayImage && (filter !== 0 || haze !== 0)
-    readonly property bool detailInUse: clarity !== 0
+    readonly property bool detailInUse: clarity !== 0 || areaContrast !== 0
     readonly property var settings: Object.assign({}, toneSection.settings, {
         grayMix: mixOn ? mix : GrayMixer.filterStops(0),
         haze: mixOn && !view.grayImage ? haze / 100 : 0,
-        clarity: detailOn ? clarity / 100 : 0,
+        clarity: detailOn ? clarity / 100 : 0, areaContrast: detailOn ? areaContrast / 100 : 0,
         cube: false
     })
     readonly property bool changes: !view.grayImage || (toneSection.on && toneSection.inUse) || (detailOn && detailInUse)
@@ -58,7 +60,7 @@ ToolPanel {
     function reset() {
         resetMix()
         toneSection.reset()
-        clarity = 0
+        resetDetail()
         mixOn = true
         toneSection.on = true
         detailOn = true
@@ -69,6 +71,11 @@ ToolPanel {
         mix = GrayMixer.filterStops(0)
         haze = 0
         pickMessage = ""
+    }
+
+    function resetDetail() {
+        clarity = 0
+        areaContrast = 0
     }
 
     function setColour(index, stops) {
@@ -268,9 +275,9 @@ ToolPanel {
         inUse: panel.detailInUse
         switchable: true
         on: panel.detailOn
-        switchTip: "Off leaves local contrast out and keeps its value"
+        switchTip: "Off leaves local contrast out and keeps its values"
         onSwitched: (on) => panel.detailOn = on
-        onResetRequested: panel.clarity = 0
+        onResetRequested: panel.resetDetail()
 
         // Of the gray, so that an edge the filter makes is an edge here too.
         SliderRow {
@@ -280,6 +287,16 @@ ToolPanel {
             from: -100
             to: 100
             onModified: (value) => panel.clarity = value
+            onDoneEditing: panel.doneEditing()
+        }
+        // Hills apart from fog, clouds from sky, with their texture as it was.
+        SliderRow {
+            objectName: "bwAreaContrast"
+            label: "Area contrast"
+            value: panel.areaContrast
+            from: -100
+            to: 100
+            onModified: (value) => panel.areaContrast = value
             onDoneEditing: panel.doneEditing()
         }
     }

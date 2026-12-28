@@ -144,6 +144,7 @@ class ImageView : public QQuickItem {
     Q_PROPERTY(QVector4D colorPreviewBaseMixHigh READ colorPreviewBaseMixHigh NOTIFY colorPreviewChanged)
     Q_PROPERTY(QMatrix4x4 colorPreviewMixToSrgb READ colorPreviewMixToSrgb NOTIFY colorPreviewChanged)
     Q_PROPERTY(double colorPreviewClarity READ colorPreviewClarity NOTIFY colorPreviewChanged)
+    Q_PROPERTY(double colorPreviewAreaContrast READ colorPreviewAreaContrast NOTIFY colorPreviewChanged)
     Q_PROPERTY(double colorPreviewLocal READ colorPreviewLocal NOTIFY colorPreviewChanged)
     Q_PROPERTY(QVector4D colorPreviewBaseMap READ colorPreviewBaseMap NOTIFY zoomChanged)
     // Haze: whether its map is ready and read; its strength, the floor of t, the sparing of the sky
@@ -256,6 +257,7 @@ public:
     QVector4D colorPreviewBaseMixHigh() const;
     QMatrix4x4 colorPreviewMixToSrgb() const;
     double colorPreviewClarity() const;
+    double colorPreviewAreaContrast() const;
     double colorPreviewLocal() const;
     QVector4D colorPreviewBaseMap() const;
     bool colorPreviewUsesHaze() const;

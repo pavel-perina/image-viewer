@@ -16,8 +16,10 @@ constexpr double kClarityMiddleStops = -2.5;
 constexpr double kClarityWidthStops = 2;
 // Detail weaker than this, mostly noise and grain, is shrunk rather than raised.
 constexpr double kClarityNoiseStops = 0.02;
-// Clarity never changes a pixel by more than this.
+// Clarity and Area contrast together never change a pixel by more than this.
 constexpr double kClarityMostStops = 2;
+// Area contrast at 1; below 0 it only takes away what there is, or areas would turn over.
+constexpr double kAreaMost = 1.5;
 
 const double kStopsPerUnit = std::log1p(static_cast<double>(kToneBaseFloor)) / std::numbers::ln2;
 
@@ -159,12 +161,29 @@ ToneBase toneBaseOf(const PictureGrid& grid) {
     return base;
 }
 
+GuidedMap areaBaseOf(const PictureGrid& grid, const ToneBase& base) {
+    GuidedMap area;
+    area.width = grid.width;
+    area.height = grid.height;
+    FloatPlane plane = grid.logLuminance;
+    if (plane.values.empty()) {
+        return area;
+    }
+    for (std::size_t i = 0; i < plane.values.size(); ++i) {
+        plane.values[i] = base.coefficients.a.values[i] * plane.values[i] + base.coefficients.b.values[i];
+    }
+    const int radius = std::max(1, static_cast<int>(std::lround(std::max(plane.width, plane.height) * kAreaRadius)));
+    const double edge = kAreaEdgeStops / kStopsPerUnit;
+    area.coefficients = guidedCoefficients(plane, plane, radius, static_cast<float>(edge * edge));
+    return area;
+}
+
 double clarityDetailStops(float logLuminance, float base) {
     const double detail = (logLuminance - base) * kStopsPerUnit;
     return detail * detail * detail / (detail * detail + kClarityNoiseStops * kClarityNoiseStops);
 }
 
-LocalToneGain localToneGain(const LocalTone& tone, float logLuminance, float base, double norm) {
+LocalToneGain localToneGain(const LocalTone& tone, float logLuminance, float base, float area, double norm) {
     const Sampled& stops = stopsOfLogDomain();
     // Stops from the pixel to the base; through the same table both ways, so a pixel that is its
     // own base gets exactly 0.
@@ -173,10 +192,17 @@ LocalToneGain localToneGain(const LocalTone& tone, float logLuminance, float bas
     if (tone.local != 0) {
         gain.normScale = std::exp2(static_cast<float>(tone.local) * ratio);
     }
-    if (tone.clarity != 0) {
+    if (tone.clarity != 0 || tone.area != 0) {
         const float baseStops = std::log2(std::max(static_cast<float>(norm), 1e-9F)) + ratio;
-        const double change = std::clamp(tone.clarity * clarityWeight()(baseStops) * clarityDetailStops(logLuminance, base), -kClarityMostStops, kClarityMostStops);
-        gain.clarity = std::exp2(static_cast<float>(change));
+        double detail = 0;
+        if (tone.clarity != 0) {
+            detail += tone.clarity * clarityDetailStops(logLuminance, base);
+        }
+        if (tone.area != 0) {
+            detail += (tone.area > 0 ? kAreaMost : 1) * tone.area * (base - area) * kStopsPerUnit;
+        }
+        const double change = std::clamp(clarityWeight()(baseStops) * detail, -kClarityMostStops, kClarityMostStops);
+        gain.contrast = std::exp2(static_cast<float>(change));
     }
     return gain;
 }
