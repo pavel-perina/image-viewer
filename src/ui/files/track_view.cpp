@@ -90,21 +90,21 @@ void TrackView::geometryChange(const QRectF& newGeometry, const QRectF& oldGeome
 }
 
 void TrackView::relayout() {
-    auto& d = *m_impl;
-    d.line.clear();
-    d.gaps.clear();
-    d.dots.clear();
-    d.scale = 0;
-    d.scaleMetres = 0;
+    auto& impl = *m_impl;
+    impl.line.clear();
+    impl.gaps.clear();
+    impl.dots.clear();
+    impl.scale = 0;
+    impl.scaleMetres = 0;
     const double margin = kHighlightRadius + kLineWidth;
     const double width = this->width() - 2 * margin;
     const double height = this->height() - 2 * margin;
-    if (!d.track || d.track->empty() || width <= 0 || height <= 0) {
+    if (!impl.track || impl.track->empty() || width <= 0 || height <= 0) {
         update();
         emit layoutChanged();
         return;
     }
-    const auto& points = d.track->points();
+    const auto& points = impl.track->points();
     const LocalPlane plane(points.front().latitude, points.front().longitude);
     std::vector<LocalPlane::Point> flat;
     flat.reserve(points.size());
@@ -123,8 +123,8 @@ void TrackView::relayout() {
         extend(flat.back());
     }
     std::vector<std::pair<int, LocalPlane::Point>> photoPoints;
-    for (int index = 0; index < d.photos.size(); ++index) {
-        const auto map = d.photos[index].toMap();
+    for (int index = 0; index < impl.photos.size(); ++index) {
+        const auto map = impl.photos[index].toMap();
         bool latitudeOk = false;
         bool longitudeOk = false;
         const double latitude = map.value(QStringLiteral("latitude")).toDouble(&latitudeOk);
@@ -137,55 +137,55 @@ void TrackView::relayout() {
     // North up and the same scale both ways, the shape centred in the item.
     const double spanEast = std::max(east - west, kSmallestSpan);
     const double spanNorth = std::max(north - south, kSmallestSpan);
-    d.scale = std::min(width / spanEast, height / spanNorth);
+    impl.scale = std::min(width / spanEast, height / spanNorth);
     const QPointF centre(this->width() / 2, this->height() / 2);
     const double middleEast = (west + east) / 2;
     const double middleNorth = (south + north) / 2;
     const auto pixel = [&](const LocalPlane::Point& p) {
-        return centre + QPointF((p.east - middleEast) * d.scale, -(p.north - middleNorth) * d.scale);
+        return centre + QPointF((p.east - middleEast) * impl.scale, -(p.north - middleNorth) * impl.scale);
     };
     // Points closer than a pixel to the last one drawn add nothing but time to paint.
     QPointF last = pixel(flat.front());
-    d.line.moveTo(last);
+    impl.line.moveTo(last);
     for (std::size_t i = 1; i < flat.size(); ++i) {
         const QPointF next = pixel(flat[i]);
-        if (!d.track->bridged(i - 1)) {
-            d.line.lineTo(last);  // ends the solid part where the gap starts
-            d.gaps.moveTo(last);
-            d.gaps.lineTo(next);
-            d.line.moveTo(next);
+        if (!impl.track->bridged(i - 1)) {
+            impl.line.lineTo(last);  // ends the solid part where the gap starts
+            impl.gaps.moveTo(last);
+            impl.gaps.lineTo(next);
+            impl.line.moveTo(next);
             last = next;
         } else if (std::abs(next.x() - last.x()) + std::abs(next.y() - last.y()) >= 1 || i + 1 == flat.size()) {
-            d.line.lineTo(next);
+            impl.line.lineTo(next);
             last = next;
         }
     }
     for (const auto& [index, p] : photoPoints) {
-        d.dots.emplace_back(index, pixel(p));
+        impl.dots.emplace_back(index, pixel(p));
     }
-    d.scaleMetres = roundDistance(this->width() * kScaleShare / d.scale);
+    impl.scaleMetres = roundDistance(this->width() * kScaleShare / impl.scale);
     update();
     emit layoutChanged();
 }
 
 void TrackView::paint(QPainter* painter) {
-    const auto& d = *m_impl;
+    const auto& impl = *m_impl;
     painter->setRenderHint(QPainter::Antialiasing);
     QPen pen(m_lineColor, kLineWidth);
     pen.setCapStyle(Qt::RoundCap);
     pen.setJoinStyle(Qt::RoundJoin);
     painter->setPen(pen);
     painter->setBrush(Qt::NoBrush);
-    painter->drawPath(d.line);
+    painter->drawPath(impl.line);
     pen.setColor(m_gapColor);
     pen.setDashPattern({3, 3});  // even dashes and spaces, in line widths: plainly broken
     painter->setPen(pen);
-    painter->drawPath(d.gaps);
+    painter->drawPath(impl.gaps);
     painter->setPen(Qt::NoPen);
     painter->setBrush(m_photoColor);
     const QPointF* chosen = nullptr;
-    for (const auto& [index, dot] : d.dots) {
-        if (index == d.highlighted) {
+    for (const auto& [index, dot] : impl.dots) {
+        if (index == impl.highlighted) {
             chosen = &dot;
         } else {
             painter->drawEllipse(dot, kDotRadius, kDotRadius);

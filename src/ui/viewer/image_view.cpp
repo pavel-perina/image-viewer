@@ -427,47 +427,47 @@ struct ImageView::Impl {
         const auto value = [&](const char* key, double fallback) {
             return settings.value(QLatin1StringView(key), fallback).toDouble();
         };
-        ColorEdit edit;
-        edit.whiteBalance = {value("temperature", 6500), value("tint", 0)};
-        edit.exposure = std::clamp(value("exposure", 0), -kMaxExposure, kMaxExposure);
+        ColorEdit result;
+        result.whiteBalance = {value("temperature", 6500), value("tint", 0)};
+        result.exposure = std::clamp(value("exposure", 0), -kMaxExposure, kMaxExposure);
         const auto stops = [&](const char* key) { return std::clamp(value(key, 0), -kMaxZoneStops, kMaxZoneStops); };
-        edit.zones = {stops("highlights"), stops("midtones"), stops("shadows"), stops("whites"),
-                      std::clamp(value("blacks", 0), -1.0, 1.0), std::clamp(value("contrast", 0), -1.0, 1.0)};
-        edit.workingSpace = workingSpace();
-        edit.tone = levelsCurve(value("black", 0), value("white", 1), value("gamma", 1), value("outBlack", 0), value("outWhite", 1));
-        edit.chroma = value("saturation", 1);
-        edit.vibrance = std::clamp(value("vibrance", 0), -1.0, 1.0);
-        edit.local = {std::clamp(value("clarity", 0), -1.0, 1.0), std::clamp(value("local", 0), 0.0, 1.0),
-                      std::clamp(value("areaContrast", 0), -1.0, 1.0)};
-        edit.haze = {std::clamp(value("haze", 0), -1.0, 1.0), std::clamp(value("hazeLimit", 2), kHazeLimitLeast, kHazeLimitMost),
-                     std::clamp(value("hazeSky", 0.5), 0.0, 1.0)};
-        edit.protectSkin = settings.value(QStringLiteral("protectSkin"), true).toBool();
-        edit.shoulder = !source || (subimage().format != PixelFormat::Rgba32F && subimage().format != PixelFormat::Gray32F);
+        result.zones = {stops("highlights"), stops("midtones"), stops("shadows"), stops("whites"),
+                        std::clamp(value("blacks", 0), -1.0, 1.0), std::clamp(value("contrast", 0), -1.0, 1.0)};
+        result.workingSpace = workingSpace();
+        result.tone = levelsCurve(value("black", 0), value("white", 1), value("gamma", 1), value("outBlack", 0), value("outWhite", 1));
+        result.chroma = value("saturation", 1);
+        result.vibrance = std::clamp(value("vibrance", 0), -1.0, 1.0);
+        result.local = {std::clamp(value("clarity", 0), -1.0, 1.0), std::clamp(value("local", 0), 0.0, 1.0),
+                        std::clamp(value("areaContrast", 0), -1.0, 1.0)};
+        result.haze = {std::clamp(value("haze", 0), -1.0, 1.0), std::clamp(value("hazeLimit", 2), kHazeLimitLeast, kHazeLimitMost),
+                       std::clamp(value("hazeSky", 0.5), 0.0, 1.0)};
+        result.protectSkin = settings.value(QStringLiteral("protectSkin"), true).toBool();
+        result.shoulder = !source || (subimage().format != PixelFormat::Rgba32F && subimage().format != PixelFormat::Gray32F);
         // No cube at all when none of it is taken or the picture is gray, rather than a cube
         // marked unused: the preview's lookup image holds the curves after the cube's slices,
         // and the shader finds them by the cube's size, so the two must agree.
         const double strength = std::clamp(value("cubeStrength", 1), 0.0, 1.0);
         const QVariantList mix = settings.value(QStringLiteral("grayMix")).toList();
         if (mix.size() == static_cast<qsizetype>(GrayMix::kColours) && !gray()) {
-            edit.grayMix.emplace();
+            result.grayMix.emplace();
             for (std::size_t i = 0; i < GrayMix::kColours; ++i) {
-                edit.grayMix->stops[i] = std::clamp(mix[static_cast<qsizetype>(i)].toDouble(), -kMaxGrayMixStops, kMaxGrayMixStops);
+                result.grayMix->stops[i] = std::clamp(mix[static_cast<qsizetype>(i)].toDouble(), -kMaxGrayMixStops, kMaxGrayMixStops);
             }
         }
-        if (!edit.grayMix && settings.value(QStringLiteral("cube"), true).toBool() && strength > 0 && !gray()) {
-            edit.cube = colorCube;
-            edit.cubeStrength = strength;
+        if (!result.grayMix && settings.value(QStringLiteral("cube"), true).toBool() && strength > 0 && !gray()) {
+            result.cube = colorCube;
+            result.cubeStrength = strength;
         }
-        return edit;
+        return result;
     }
 
-    void setColorPreview(std::optional<ColorEdit> edit) {
-        if (edit == colorPreview) {
+    void setColorPreview(std::optional<ColorEdit> newEdit) {
+        if (newEdit == colorPreview) {
             return;
         }
-        const bool newLut = !edit || !colorPreview || edit->tone != colorPreview->tone || edit->zones != colorPreview->zones ||
-                            edit->lightness != colorPreview->lightness || edit->cube != colorPreview->cube;
-        colorPreview = std::move(edit);
+        const bool newLut = !newEdit || !colorPreview || newEdit->tone != colorPreview->tone || newEdit->zones != colorPreview->zones ||
+                            newEdit->lightness != colorPreview->lightness || newEdit->cube != colorPreview->cube;
+        colorPreview = std::move(newEdit);
         if (newLut) {
             colorPreviewLut = colorPreview ? colorLutImage(*colorPreview) : QImage();
         }
@@ -602,12 +602,12 @@ struct ImageView::Impl {
             }
             return;
         }
-        const ColorEdit edit = graphedEdit();
+        const ColorEdit graphed = graphedEdit();
         ColorEdit measured;
-        measured.whiteBalance = gray() ? WhiteBalance{} : edit.whiteBalance;
-        measured.workingSpace = edit.workingSpace;
-        measured.grayMix = edit.grayMix;
-        measured.toneNorm = edit.toneNorm;
+        measured.whiteBalance = gray() ? WhiteBalance{} : graphed.whiteBalance;
+        measured.workingSpace = graphed.workingSpace;
+        measured.grayMix = graphed.grayMix;
+        measured.toneNorm = graphed.toneNorm;
         if (measured != toneMeasuredFor || pictureChanged) {
             toneMeasuredFor = measured;
             queue.cancelGroup(toneGroup);
@@ -760,13 +760,13 @@ struct ImageView::Impl {
     std::vector<TileKey> visibleTiles(int level, const RectD& storedRect) const {
         const LevelInfo& info = levels()[static_cast<std::size_t>(level)];
         const TileRange range = tilesInRect(info, fullSize, storedRect);
-        std::vector<TileKey> tiles;
+        std::vector<TileKey> keys;
         for (int row = range.firstRow; row <= range.lastRow; ++row) {
             for (int col = range.firstCol; col <= range.lastCol; ++col) {
-                tiles.push_back({level, col, row});
+                keys.push_back({level, col, row});
             }
         }
-        return tiles;
+        return keys;
     }
 
     RectD visibleStoredRect() const {
@@ -785,10 +785,10 @@ struct ImageView::Impl {
 
     void requestVisibleTiles() {
         const int level = targetLevel();
-        const std::vector<TileKey> wanted = visibleTiles(level, visibleStoredRect());
+        const std::vector<TileKey> needed = visibleTiles(level, visibleStoredRect());
 
         // Drop queued requests that scrolled out of view or belong to another zoom.
-        for (const WorkQueue::TaskId task : tiles.dropRequests(wanted)) {
+        for (const WorkQueue::TaskId task : tiles.dropRequests(needed)) {
             queue.cancel(task);
         }
         // From the centre outwards, so what the user is looking at appears first.
@@ -798,7 +798,7 @@ struct ImageView::Impl {
             return std::abs(rect.x + rect.width / 2 - visible.x - visible.width / 2) +
                    std::abs(rect.y + rect.height / 2 - visible.y - visible.height / 2);
         };
-        std::vector<TileKey> ordered = wanted;
+        std::vector<TileKey> ordered = needed;
         std::ranges::sort(ordered, {}, distance);
         for (const TileKey& key : tiles.toRequest(ordered)) {
             requestTile(key);
@@ -1279,14 +1279,14 @@ struct ImageView::Impl {
         return result;
     }
 
-    void syncTileNodes(ImageRootNode& root, const std::vector<TileKey>& tiles, QSGTexture::Filtering filtering) {
-        if (tiles == root.drawn && filtering == root.filtering && this->tiles.format() == root.drawnFormat) {
+    void syncTileNodes(ImageRootNode& root, const std::vector<TileKey>& keys, QSGTexture::Filtering filtering) {
+        if (keys == root.drawn && filtering == root.filtering && tiles.format() == root.drawnFormat) {
             return;
         }
         root.removeTileNodes();
-        for (const TileKey& key : tiles) {
+        for (const TileKey& key : keys) {
             const LevelInfo& level = levels()[static_cast<std::size_t>(key.level)];
-            QSGTexture* texture = root.textures.at({this->tiles.format(), key}).texture.get();
+            QSGTexture* texture = root.textures.at({tiles.format(), key}).texture.get();
             const RectD rect = tileRect(level, fullSize, key.col, key.row);
             auto* node = new QSGSimpleTextureNode;
             node->setOwnsTexture(false);
@@ -1297,8 +1297,8 @@ struct ImageView::Impl {
             node->setRect(rect.x, rect.y, rect.width, rect.height);
             root.appendChildNode(node);
         }
-        root.drawn = tiles;
-        root.drawnFormat = this->tiles.format();
+        root.drawn = keys;
+        root.drawnFormat = tiles.format();
         root.filtering = filtering;
     }
 
@@ -1596,11 +1596,11 @@ bool ImageView::editable() const {
 }
 
 QString ImageView::notEditableReason() const {
-    const Impl& d = *m_impl;
-    if (!d.fileSource) {
+    const Impl& impl = *m_impl;
+    if (!impl.fileSource) {
         return {};
     }
-    const auto allowed = canEdit(d.fileSource->subimages()[static_cast<std::size_t>(d.filePage)]);
+    const auto allowed = canEdit(impl.fileSource->subimages()[static_cast<std::size_t>(impl.filePage)]);
     return allowed ? QString() : QString::fromStdString(allowed.error());
 }
 
@@ -1656,8 +1656,8 @@ QVector4D ImageView::colorPreviewDomainMin() const {
     if (!preview || !preview->cube) {
         return {0, 0, 0, 0};
     }
-    const auto& d = preview->cube->domainMin;
-    return {d[0], d[1], d[2], 0};
+    const auto& domain = preview->cube->domainMin;
+    return {domain[0], domain[1], domain[2], 0};
 }
 
 QVector4D ImageView::colorPreviewDomainMax() const {
@@ -1665,8 +1665,8 @@ QVector4D ImageView::colorPreviewDomainMax() const {
     if (!preview || !preview->cube) {
         return {1, 1, 1, 1};
     }
-    const auto& d = preview->cube->domainMax;
-    return {d[0], d[1], d[2], 1};
+    const auto& domain = preview->cube->domainMax;
+    return {domain[0], domain[1], domain[2], 1};
 }
 
 bool ImageView::colorPreviewWhite() const {
@@ -1782,18 +1782,18 @@ double ImageView::colorPreviewAreaContrast() const { return m_impl->colorPreview
 double ImageView::colorPreviewLocal() const { return m_impl->colorPreview ? m_impl->colorPreview->local.local : 0; }
 
 QVector4D ImageView::colorPreviewBaseMap() const {
-    const auto& d = *m_impl;
-    const auto& vp = d.viewport;
-    if (!d.source || vp.viewWidth() <= 0 || vp.viewHeight() <= 0) {
+    const auto& impl = *m_impl;
+    const auto& vp = impl.viewport;
+    if (!impl.source || vp.viewWidth() <= 0 || vp.viewHeight() <= 0) {
         return {1, 1, 0, 0};
     }
-    if (d.resample.active) {
+    if (impl.resample.active) {
         // The level's texels, which the kernel's texture holds the image in.
-        const RectD& r = d.resample.imageTexels;
-        return {static_cast<float>(d.resample.textureWidth / r.width), static_cast<float>(d.resample.textureHeight / r.height),
+        const RectD& r = impl.resample.imageTexels;
+        return {static_cast<float>(impl.resample.textureWidth / r.width), static_cast<float>(impl.resample.textureHeight / r.height),
                 static_cast<float>(-r.x / r.width), static_cast<float>(-r.y / r.height)};
     }
-    const Size image = displaySize(d.fullSize, d.subimage().orientation);
+    const Size image = displaySize(impl.fullSize, impl.subimage().orientation);
     const double w = image.width * vp.zoom() / vp.viewWidth();
     const double h = image.height * vp.zoom() / vp.viewHeight();
     return {static_cast<float>(1 / w), static_cast<float>(1 / h), static_cast<float>(-vp.offsetX() / vp.viewWidth() / w),
@@ -1830,7 +1830,7 @@ void ImageView::resetShift() {
 }
 
 void ImageView::showPictureOf(ImageView* other, bool original) {
-    Impl& d = *m_impl;
+    Impl& impl = *m_impl;
     if (!other || other == this) {
         return;
     }
@@ -1841,42 +1841,42 @@ void ImageView::showPictureOf(ImageView* other, bool original) {
         setSource({});
         return;
     }
-    d.path = o.path;
+    impl.path = o.path;
     emit sourceChanged();
-    d.setColorPreview(std::nullopt);
-    d.want(o.wanted);
-    d.fileSource = std::move(from);
-    d.loadFilePage(page);
+    impl.setColorPreview(std::nullopt);
+    impl.want(o.wanted);
+    impl.fileSource = std::move(from);
+    impl.loadFilePage(page);
 }
 
 void ImageView::previewColors(const QVariantMap& settings) {
-    Impl& d = *m_impl;
-    if (d.status != Status::Ready) {
+    Impl& impl = *m_impl;
+    if (impl.status != Status::Ready) {
         return;
     }
-    d.setColorPreview(d.colorEditFor(settings));
+    impl.setColorPreview(impl.colorEditFor(settings));
 }
 
 void ImageView::endColorPreview() { m_impl->setColorPreview(std::nullopt); }
 
 void ImageView::adjustColors(const QVariantMap& settings) {
-    Impl& d = *m_impl;
-    ColorEdit color = d.colorEditFor(settings);
+    Impl& impl = *m_impl;
+    ColorEdit color = impl.colorEditFor(settings);
     if (grayImage()) {
         color.whiteBalance = {};
         color.chroma = 1;
         color.vibrance = 0;
         color.cube.reset();
     }
-    if (!editable() || d.status != Status::Ready || color.isIdentity()) {
-        d.setColorPreview(std::nullopt);
+    if (!editable() || impl.status != Status::Ready || color.isIdentity()) {
+        impl.setColorPreview(std::nullopt);
         return;
     }
-    if (!d.edit) {
-        d.edit.emplace(d.fileSource, d.filePage);
+    if (!impl.edit) {
+        impl.edit.emplace(impl.fileSource, impl.filePage);
     }
-    d.edit->apply(std::move(color));
-    d.showEdit();
+    impl.edit->apply(std::move(color));
+    impl.showEdit();
 }
 
 QString ImageView::loadColorCube(const QUrl& file) {
@@ -1932,29 +1932,29 @@ QPointF ImageView::itemToImage(QPointF point) const {
 }
 
 void ImageView::crop(const QRect& rect) {
-    Impl& d = *m_impl;
-    if (!editable() || d.status != Status::Ready || rect.isEmpty()) {
+    Impl& impl = *m_impl;
+    if (!editable() || impl.status != Status::Ready || rect.isEmpty()) {
         return;
     }
-    if (!d.edit) {
-        d.edit.emplace(d.fileSource, d.filePage);
+    if (!impl.edit) {
+        impl.edit.emplace(impl.fileSource, impl.filePage);
     }
-    const Size size = d.edit->size();
+    const Size size = impl.edit->size();
     const PixelRect pixels{rect.x(), rect.y(), rect.width(), rect.height()};
     if (pixels.x < 0 || pixels.y < 0 || pixels.right() > size.width || pixels.bottom() > size.height ||
         pixels == PixelRect{0, 0, size.width, size.height}) {
         return;
     }
-    d.edit->apply(CropEdit{pixels});
-    d.showEdit();
+    impl.edit->apply(CropEdit{pixels});
+    impl.showEdit();
 }
 
 QString ImageView::resizeProblem(int width, int height) const {
-    const Impl& d = *m_impl;
-    if (!editable() || d.status != Status::Ready) {
+    const Impl& impl = *m_impl;
+    if (!editable() || impl.status != Status::Ready) {
         return QStringLiteral("The image cannot be edited.");
     }
-    const auto ok = d.edit ? d.edit->canResizeTo({width, height}) : Document(d.fileSource, d.filePage).canResizeTo({width, height});
+    const auto ok = impl.edit ? impl.edit->canResizeTo({width, height}) : Document(impl.fileSource, impl.filePage).canResizeTo({width, height});
     if (!ok) {
         QString reason = QString::fromStdString(ok.error());
         reason[0] = reason[0].toUpper();
@@ -1980,42 +1980,42 @@ QString ImageView::frameProblem(const QVariantMap& look) const {
 }
 
 void ImageView::frameImage(const QVariantMap& look) {
-    Impl& d = *m_impl;
+    Impl& impl = *m_impl;
     if (!frameProblem(look).isEmpty()) {
         return;
     }
-    if (!d.edit) {
-        d.edit.emplace(d.fileSource, d.filePage);
+    if (!impl.edit) {
+        impl.edit.emplace(impl.fileSource, impl.filePage);
     }
-    d.edit->apply(FrameEdit{frameLookFrom(look)});
-    d.showEdit();
+    impl.edit->apply(FrameEdit{frameLookFrom(look)});
+    impl.showEdit();
 }
 
 void ImageView::resizeImage(int width, int height, bool fill, int sharpening) {
-    Impl& d = *m_impl;
+    Impl& impl = *m_impl;
     if (!resizeProblem(width, height).isEmpty()) {
         return;
     }
-    if (!d.edit) {
-        d.edit.emplace(d.fileSource, d.filePage);
+    if (!impl.edit) {
+        impl.edit.emplace(impl.fileSource, impl.filePage);
     }
-    if (d.edit->size() == Size{width, height}) {
+    if (impl.edit->size() == Size{width, height}) {
         return;
     }
-    d.edit->apply(ResizeEdit{{width, height}, fill, static_cast<Sharpening>(std::clamp(sharpening, 0, 2))});
-    d.showEdit();
+    impl.edit->apply(ResizeEdit{{width, height}, fill, static_cast<Sharpening>(std::clamp(sharpening, 0, 2))});
+    impl.showEdit();
 }
 
 void ImageView::grayscale(int method) {
-    Impl& d = *m_impl;
-    if (!editable() || d.status != Status::Ready) {
+    Impl& impl = *m_impl;
+    if (!editable() || impl.status != Status::Ready) {
         return;
     }
-    if (!d.edit) {
-        d.edit.emplace(d.fileSource, d.filePage);
+    if (!impl.edit) {
+        impl.edit.emplace(impl.fileSource, impl.filePage);
     }
-    d.edit->apply(GrayEdit{method == 1 ? GrayMethod::Lightness : GrayMethod::Luma, d.workingSpace()});
-    d.showEdit();
+    impl.edit->apply(GrayEdit{method == 1 ? GrayMethod::Lightness : GrayMethod::Luma, impl.workingSpace()});
+    impl.showEdit();
 }
 
 void ImageView::rotate(int quarterTurns) {
@@ -2032,38 +2032,38 @@ void ImageView::flip(bool horizontal) {
 }
 
 void ImageView::applyRotateFlip(Orientation orientation) {
-    Impl& d = *m_impl;
-    if (!editable() || d.status != Status::Ready) {
+    Impl& impl = *m_impl;
+    if (!editable() || impl.status != Status::Ready) {
         return;
     }
-    if (!d.edit) {
-        d.edit.emplace(d.fileSource, d.filePage);
+    if (!impl.edit) {
+        impl.edit.emplace(impl.fileSource, impl.filePage);
     }
-    d.edit->apply(RotateFlipEdit{orientation});
-    d.showEdit();
+    impl.edit->apply(RotateFlipEdit{orientation});
+    impl.showEdit();
 }
 
 void ImageView::draw(const std::vector<Shape>& shapes) {
-    Impl& d = *m_impl;
-    if (!editable() || d.status != Status::Ready || shapes.empty()) {
+    Impl& impl = *m_impl;
+    if (!editable() || impl.status != Status::Ready || shapes.empty()) {
         return;
     }
-    if (!d.edit) {
-        d.edit.emplace(d.fileSource, d.filePage);
+    if (!impl.edit) {
+        impl.edit.emplace(impl.fileSource, impl.filePage);
     }
-    d.edit->apply(renderShapes(shapes, d.edit->size(), d.displayRange));
-    d.showEdit();
+    impl.edit->apply(renderShapes(shapes, impl.edit->size(), impl.displayRange));
+    impl.showEdit();
 }
 
 void ImageView::prepareDraw() {
-    Impl& d = *m_impl;
-    d.drawBase = {};
-    const std::uint64_t request = ++d.drawRequest;
-    if (!d.source || d.status != Status::Ready) {
+    Impl& impl = *m_impl;
+    impl.drawBase = {};
+    const std::uint64_t request = ++impl.drawRequest;
+    if (!impl.source || impl.status != Status::Ready) {
         return;
     }
-    d.queue.submit(d.group, kStraightenPriority,
-                   [this, source = d.source, page = d.page, orientation = d.subimage().orientation, request](std::stop_token stop) {
+    impl.queue.submit(impl.group, kStraightenPriority,
+                   [this, source = impl.source, page = impl.page, orientation = impl.subimage().orientation, request](std::stop_token stop) {
         auto pixels = readLevel(*source, page, 0, stop);
         if (!pixels) {
             return;
@@ -2089,11 +2089,11 @@ void ImageView::endDraw() {
 }
 
 QImage ImageView::drawPreview(const Shape& shape, QRect* where) const {
-    const Impl& d = *m_impl;
-    if (d.drawBase.isNull()) {
+    const Impl& impl = *m_impl;
+    if (impl.drawBase.isNull()) {
         return {};
     }
-    const QRect area = shapeArea(shape, d.drawBase.size());
+    const QRect area = shapeArea(shape, impl.drawBase.size());
     if (area.isEmpty()) {
         return {};
     }
@@ -2103,7 +2103,7 @@ QImage ImageView::drawPreview(const Shape& shape, QRect* where) const {
     constexpr double kMostPixels = 1.5e6;
     const double scale = std::min(1.0, std::sqrt(kMostPixels / (static_cast<double>(area.width()) * area.height())));
     try {
-        ImageBuffer part = d.drawBase.view(area.x(), area.y(), area.width(), area.height());
+        ImageBuffer part = impl.drawBase.view(area.x(), area.y(), area.width(), area.height());
         Shape local = shape;
         moveBy(local, {-static_cast<double>(area.x()), -static_cast<double>(area.y())});
         if (scale < 1) {
@@ -2116,14 +2116,14 @@ QImage ImageView::drawPreview(const Shape& shape, QRect* where) const {
             }
             local.style.width = std::max(1.0, local.style.width * sx);
         }
-        const DrawEdit edit = renderShapes(std::span(&local, 1), part.size(), d.displayRange);
+        const DrawEdit edit = renderShapes(std::span(&local, 1), part.size(), impl.displayRange);
         for (const DrawEdit::Pixelated& box : edit.pixelated) {
             part = pixelate(part, box.rect, box.block);
         }
         if (!edit.markers.isNull()) {
             part = blendLayer(edit.colour ? toColour(part) : part, edit.markers, edit.x, edit.y, LayerBlend::Multiply, edit.range);
         }
-        return toQImage(toDisplay(part, d.displayRange, d.colorTransform.get()));
+        return toQImage(toDisplay(part, impl.displayRange, impl.colorTransform.get()));
     } catch (const std::bad_alloc&) {
         return {};
     }
@@ -2150,36 +2150,36 @@ void ImageView::discardEdits() {
 }
 
 QVariant ImageView::editedImage() const {
-    const Impl& d = *m_impl;
-    return d.edit && !d.edit->edits().empty() ? QVariant::fromValue(d.editSource) : QVariant();
+    const Impl& impl = *m_impl;
+    return impl.edit && !impl.edit->edits().empty() ? QVariant::fromValue(impl.editSource) : QVariant();
 }
 
 void ImageView::markSaved(const QVariant& image) {
-    Impl& d = *m_impl;
-    if (d.edit && image.value<std::shared_ptr<ImageSource>>() == d.editSource) {
-        d.edit->markSaved();
+    Impl& impl = *m_impl;
+    if (impl.edit && image.value<std::shared_ptr<ImageSource>>() == impl.editSource) {
+        impl.edit->markSaved();
         emit editChanged();
     }
 }
 
 void ImageView::probe(QPointF point) {
-    Impl& d = *m_impl;
-    if (!d.source || d.status != Status::Ready) {
+    Impl& impl = *m_impl;
+    if (!impl.source || impl.status != Status::Ready) {
         return;
     }
     const int x = static_cast<int>(std::floor(point.x()));
     const int y = static_cast<int>(std::floor(point.y()));
-    const Size shown = displaySize(d.fullSize, d.subimage().orientation);
+    const Size shown = displaySize(impl.fullSize, impl.subimage().orientation);
     if (x < 0 || y < 0 || x >= shown.width || y >= shown.height) {
         return;
     }
     // The centre of the pixel as shown lands in the middle of the stored one.
     double storedX = 0;
     double storedY = 0;
-    d.imageToDisplay.inverse().apply(x + 0.5, y + 0.5, storedX, storedY);
-    const std::uint64_t request = ++d.probeRequest;
-    d.queue.submit(d.group, kProbePriority,
-                   [this, source = d.source, page = d.page, x, y, sx = static_cast<int>(std::floor(storedX)),
+    impl.imageToDisplay.inverse().apply(x + 0.5, y + 0.5, storedX, storedY);
+    const std::uint64_t request = ++impl.probeRequest;
+    impl.queue.submit(impl.group, kProbePriority,
+                   [this, source = impl.source, page = impl.page, x, y, sx = static_cast<int>(std::floor(storedX)),
                     sy = static_cast<int>(std::floor(storedY)), request](std::stop_token stop) {
         const auto result = probePixel(*source, page, sx, sy, stop);
         if (!result) {
@@ -2234,12 +2234,12 @@ void ImageView::pickMixColour(QRectF rect) {
 // reported with a signal; a result with "error" says why there is none.
 template <typename MakeResult>
 void ImageView::Impl::measurePatch(QRectF rect, MakeResult makeResult, void (ImageView::*report)(const QVariantMap&)) {
-    Impl& d = *this;
-    if (!d.source || d.status != Status::Ready) {
+    Impl& impl = *this;
+    if (!impl.source || impl.status != Status::Ready) {
         return;
     }
     // The pixels as shown that the rectangle touches, then the stored ones under them.
-    const Size shown = d.shownSize();
+    const Size shown = impl.shownSize();
     const double left = std::clamp(std::floor(rect.left()), 0.0, double(shown.width));
     const double top = std::clamp(std::floor(rect.top()), 0.0, double(shown.height));
     const double right = std::clamp(std::max(std::ceil(rect.right()), left + 1), 0.0, double(shown.width));
@@ -2247,14 +2247,14 @@ void ImageView::Impl::measurePatch(QRectF rect, MakeResult makeResult, void (Ima
     if (left >= right || top >= bottom) {
         return;
     }
-    const RectD stored = d.imageToDisplay.inverse().mapRect({left, top, right - left, bottom - top});
+    const RectD stored = impl.imageToDisplay.inverse().mapRect({left, top, right - left, bottom - top});
     const int x = static_cast<int>(std::lround(stored.x));
     const int y = static_cast<int>(std::lround(stored.y));
     const int width = std::max(1, static_cast<int>(std::lround(stored.width)));
     const int height = std::max(1, static_cast<int>(std::lround(stored.height)));
-    const std::uint64_t request = ++d.probeRequest;
-    d.queue.submit(d.group, kProbePriority,
-                   [this, source = d.source, page = d.page, space = d.workingSpace(), x, y, width, height, makeResult, report,
+    const std::uint64_t request = ++impl.probeRequest;
+    impl.queue.submit(impl.group, kProbePriority,
+                   [this, source = impl.source, page = impl.page, space = impl.workingSpace(), x, y, width, height, makeResult, report,
                     request](std::stop_token stop) {
         const auto mean = patchAverage(*source, page, x, y, width, height, stop);
         if (!mean && stop.stop_requested()) {
@@ -2275,14 +2275,14 @@ void ImageView::Impl::measurePatch(QRectF rect, MakeResult makeResult, void (Ima
 }
 
 void ImageView::prepareStraighten() {
-    Impl& d = *m_impl;
-    d.straightenBase = {};
-    const std::uint64_t request = ++d.straightenRequest;
-    if (!d.source || d.status != Status::Ready) {
+    Impl& impl = *m_impl;
+    impl.straightenBase = {};
+    const std::uint64_t request = ++impl.straightenRequest;
+    if (!impl.source || impl.status != Status::Ready) {
         return;
     }
     // The smallest level that still has the size wanted, or the full one.
-    const auto levels = d.levels();
+    const auto levels = impl.levels();
     int level = 0;
     for (int i = 0; i < static_cast<int>(levels.size()); ++i) {
         const Size size = levels[static_cast<std::size_t>(i)].size;
@@ -2290,10 +2290,10 @@ void ImageView::prepareStraighten() {
             level = i;
         }
     }
-    const double scale = static_cast<double>(levels[static_cast<std::size_t>(level)].size.width) / d.fullSize.width;
-    d.queue.submit(d.group, kStraightenPriority,
-                   [this, source = d.source, page = d.page, level, scale, orientation = d.subimage().orientation,
-                    range = d.displayRange, transform = d.colorTransform, under = d.backdrop, request](std::stop_token stop) {
+    const double scale = static_cast<double>(levels[static_cast<std::size_t>(level)].size.width) / impl.fullSize.width;
+    impl.queue.submit(impl.group, kStraightenPriority,
+                   [this, source = impl.source, page = impl.page, level, scale, orientation = impl.subimage().orientation,
+                    range = impl.displayRange, transform = impl.colorTransform, under = impl.backdrop, request](std::stop_token stop) {
         auto pixels = readLevel(*source, page, level, stop);
         if (!pixels) {
             return;
@@ -2316,14 +2316,14 @@ void ImageView::prepareStraighten() {
             return;
         }
         QMetaObject::invokeMethod(this, [this, base = std::move(base), scale, request] {
-            Impl& d = *m_impl;
-            if (request != d.straightenRequest) {
+            Impl& impl = *m_impl;
+            if (request != impl.straightenRequest) {
                 return;
             }
-            d.straightenBase = base;
+            impl.straightenBase = base;
             // Its pixels per pixel of the image as shown, whichever way it stands.
-            const Size shown = d.shownSize();
-            d.straightenBaseScale = shown.width > 0 ? static_cast<double>(base.width()) / shown.width : scale;
+            const Size shown = impl.shownSize();
+            impl.straightenBaseScale = shown.width > 0 ? static_cast<double>(base.width()) / shown.width : scale;
             emit straightenReady();
         });
     });
@@ -2345,13 +2345,13 @@ std::vector<GuideLine> guideLines(const QVariantList& lines) {
 }  // namespace
 
 QVariantList ImageView::detectStraightLines() const {
-    const Impl& d = *m_impl;
+    const Impl& impl = *m_impl;
     QVariantList result;
-    if (d.straightenBase.isNull()) {
+    if (impl.straightenBase.isNull()) {
         return result;
     }
-    const double scale = d.straightenBaseScale;
-    for (const GuideLine& line : detectLines(d.straightenBase)) {
+    const double scale = impl.straightenBaseScale;
+    for (const GuideLine& line : detectLines(impl.straightenBase)) {
         const double degrees = std::atan2(line.b.y - line.a.y, line.b.x - line.a.x) * 180 / std::numbers::pi;
         const double fromHorizontal = std::abs(std::remainder(degrees, 180.0));
         if (std::min(fromHorizontal, 90 - fromHorizontal) > kMaxLineLean) {
@@ -2364,10 +2364,10 @@ QVariantList ImageView::detectStraightLines() const {
 }
 
 QVariantMap ImageView::fitStraightLines(const QVariantList& lines, int mode, double focal35mm, bool robust) const {
-    const Impl& d = *m_impl;
+    const Impl& impl = *m_impl;
     const auto guides = guideLines(lines);
     const TiltMode tiltMode = mode <= 0 ? TiltMode::Rotation : mode == 1 ? TiltMode::RotationAndVerticals : TiltMode::Full;
-    const TiltFit fit = fitTilt(guides, d.shownSize(), d.focalPixelsFor(focal35mm), tiltMode, robust);
+    const TiltFit fit = fitTilt(guides, impl.shownSize(), impl.focalPixelsFor(focal35mm), tiltMode, robust);
     QVariantList used;
     for (const bool u : fit.used) {
         used.append(u);
@@ -2377,46 +2377,46 @@ QVariantMap ImageView::fitStraightLines(const QVariantList& lines, int mode, dou
 }
 
 double ImageView::focalLength35mm() const {
-    const Impl& d = *m_impl;
-    if (!d.fileSource) {
+    const Impl& impl = *m_impl;
+    if (!impl.fileSource) {
         return 0;
     }
-    return d.fileSource->subimages()[static_cast<std::size_t>(d.filePage)].exif.focalLength35mm.value_or(0);
+    return impl.fileSource->subimages()[static_cast<std::size_t>(impl.filePage)].exif.focalLength35mm.value_or(0);
 }
 
 QSize ImageView::straightenedSize(double roll, double pitch, double yaw, double focal35mm, bool keepRatio, bool crop) const {
-    const Impl& d = *m_impl;
-    const Size size = planTilt(d.shownSize(), d.focalPixelsFor(focal35mm), {roll, pitch, yaw}, {keepRatio, crop}).size;
+    const Impl& impl = *m_impl;
+    const Size size = planTilt(impl.shownSize(), impl.focalPixelsFor(focal35mm), {roll, pitch, yaw}, {keepRatio, crop}).size;
     return {size.width, size.height};
 }
 
 void ImageView::straighten(double roll, double pitch, double yaw, double focal35mm, bool keepRatio, bool crop) {
-    Impl& d = *m_impl;
+    Impl& impl = *m_impl;
     const Tilt tilt{roll, pitch, yaw};
-    if (!editable() || d.status != Status::Ready || tilt.isZero()) {
+    if (!editable() || impl.status != Status::Ready || tilt.isZero()) {
         return;
     }
     // Without the crop, strong perspective can make the result much larger than the picture.
     const TiltFraming framing{keepRatio, crop};
-    const Size size = planTilt(d.shownSize(), d.focalPixelsFor(focal35mm), tilt, framing).size;
-    const bool fits = d.edit ? d.edit->canResizeTo(size).has_value() : Document(d.fileSource, d.filePage).canResizeTo(size).has_value();
+    const Size size = planTilt(impl.shownSize(), impl.focalPixelsFor(focal35mm), tilt, framing).size;
+    const bool fits = impl.edit ? impl.edit->canResizeTo(size).has_value() : Document(impl.fileSource, impl.filePage).canResizeTo(size).has_value();
     if (!fits) {
         return;
     }
-    if (!d.edit) {
-        d.edit.emplace(d.fileSource, d.filePage);
+    if (!impl.edit) {
+        impl.edit.emplace(impl.fileSource, impl.filePage);
     }
-    d.edit->apply(TiltEdit{tilt, d.focalPixelsFor(focal35mm), framing});
-    d.showEdit();
+    impl.edit->apply(TiltEdit{tilt, impl.focalPixelsFor(focal35mm), framing});
+    impl.showEdit();
 }
 
 QImage ImageView::straightenPreview(const Tilt& tilt, double focal35mm, TiltFraming framing) const {
-    const Impl& d = *m_impl;
-    if (d.straightenBase.isNull()) {
+    const Impl& impl = *m_impl;
+    if (impl.straightenBase.isNull()) {
         return {};
     }
-    const ImageBuffer& base = d.straightenBase;
-    const TiltPlan plan = planTilt(base.size(), d.focalPixelsFor(focal35mm) * d.straightenBaseScale, tilt, framing);
+    const ImageBuffer& base = impl.straightenBase;
+    const TiltPlan plan = planTilt(base.size(), impl.focalPixelsFor(focal35mm) * impl.straightenBaseScale, tilt, framing);
     const Homography toSource = plan.transform.inverse() * Homography{{1, 0, plan.kept.x, 0, 1, plan.kept.y, 0, 0, 1}};
     try {
         // The corners left empty show as transparency is shown, on mid gray for now.
@@ -2427,8 +2427,8 @@ QImage ImageView::straightenPreview(const Tilt& tilt, double focal35mm, TiltFram
 }
 
 std::array<QPointF, 4> ImageView::straightenKept(const Tilt& tilt, double focal35mm, TiltFraming framing) const {
-    const Impl& d = *m_impl;
-    const TiltPlan plan = planTilt(d.shownSize(), d.focalPixelsFor(focal35mm), tilt, framing);
+    const Impl& impl = *m_impl;
+    const TiltPlan plan = planTilt(impl.shownSize(), impl.focalPixelsFor(focal35mm), tilt, framing);
     const Homography back = plan.transform.inverse();
     const RectD k = plan.kept;
     std::array<QPointF, 4> corners;
@@ -2477,43 +2477,43 @@ void ImageView::actualSize() {
 
 QSGNode* ImageView::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*) {
     auto* root = static_cast<ImageRootNode*>(oldNode);
-    Impl& d = *m_impl;
+    Impl& impl = *m_impl;
 
-    if (!d.source) {
+    if (!impl.source) {
         delete root;
         return nullptr;
     }
     if (!root) {
         root = new ImageRootNode;
         // A new node means no textures, for instance after the scene graph was invalidated.
-        if (d.tiles.texturesLost()) {
+        if (impl.tiles.texturesLost()) {
             QMetaObject::invokeMethod(this, [this] { m_impl->requestVisibleTiles(); }, Qt::QueuedConnection);
         }
     }
-    if (root->document != d.document) {
+    if (root->document != impl.document) {
         root->clearTextures();
-        root->document = d.document;
+        root->document = impl.document;
     }
 
     ++root->frame;
-    d.uploadPending(*root);
+    impl.uploadPending(*root);
     // Tiles of another format, prepared alongside, take over once they cover the view; the GUI
     // thread does it, as the shader's mode is a property there.
-    if (const auto preparing = d.tiles.preparing(); preparing && !d.changeOverPosted &&
-        d.tiles.covers(d.visibleTiles(d.targetLevel(), d.visibleStoredRect()))) {
-        d.changeOverPosted = true;
-        QMetaObject::invokeMethod(this, [this, doc = d.document, format = *preparing] { m_impl->changeOver(doc, format); },
+    if (const auto preparing = impl.tiles.preparing(); preparing && !impl.changeOverPosted &&
+        impl.tiles.covers(impl.visibleTiles(impl.targetLevel(), impl.visibleStoredRect()))) {
+        impl.changeOverPosted = true;
+        QMetaObject::invokeMethod(this, [this, doc = impl.document, format = *preparing] { m_impl->changeOver(doc, format); },
                                   Qt::QueuedConnection);
     }
 
-    const std::vector<TileKey> tiles = d.tilesToDraw(*root);
+    const std::vector<TileKey> tiles = impl.tilesToDraw(*root);
     for (const TileKey& key : tiles) {
-        root->textures.at({d.tiles.format(), key}).lastDrawnFrame = root->frame;
+        root->textures.at({impl.tiles.format(), key}).lastDrawnFrame = root->frame;
     }
-    const auto filtering = d.resample.active || d.viewport.zoom() >= kNearestFilterZoom ? QSGTexture::Nearest : QSGTexture::Linear;
-    d.syncTileNodes(*root, tiles, filtering);
-    d.evictTextures(*root);
-    root->setMatrix(d.storedToItemMatrix());
+    const auto filtering = impl.resample.active || impl.viewport.zoom() >= kNearestFilterZoom ? QSGTexture::Nearest : QSGTexture::Linear;
+    impl.syncTileNodes(*root, tiles, filtering);
+    impl.evictTextures(*root);
+    root->setMatrix(impl.storedToItemMatrix());
     return root;
 }
 
@@ -2574,15 +2574,15 @@ void ImageView::mousePressEvent(QMouseEvent* event) {
 void ImageView::mouseMoveEvent(QMouseEvent* event) {
     const QPointF delta = (event->position() - m_impl->lastDragPosition) * m_impl->devicePixelRatio();
     m_impl->lastDragPosition = event->position();
-    Impl& d = *m_impl;
-    if (event->modifiers().testFlag(Qt::ShiftModifier) && d.matchingLink()) {
+    Impl& impl = *m_impl;
+    if (event->modifiers().testFlag(Qt::ShiftModifier) && impl.matchingLink()) {
         // Alone: the place both share stays, so the linked view does not move.
-        d.viewport.shiftBy(delta.x(), delta.y());
+        impl.viewport.shiftBy(delta.x(), delta.y());
         emit shiftChanged();
-        d.viewChanged();
+        impl.viewChanged();
     } else {
-        d.viewport.panBy(delta.x(), delta.y());
-        d.viewChanged();
+        impl.viewport.panBy(delta.x(), delta.y());
+        impl.viewChanged();
     }
     event->accept();
 }

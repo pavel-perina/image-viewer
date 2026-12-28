@@ -16,6 +16,7 @@
 #endif
 #include "test_exif.h"
 #include "test_jpeg.h"
+#include "test_process.h"
 
 namespace iv {
 namespace {
@@ -255,7 +256,7 @@ TEST(JpegTransform, RefusesWhatIsNotAJpeg) {
 class JpegTransformFile : public ::testing::Test {
 protected:
     void SetUp() override {
-        m_folder = fs::temp_directory_path() / ("iv_jpeg_transform_" + std::to_string(::getpid()) + "_" +
+        m_folder = fs::temp_directory_path() / ("iv_jpeg_transform_" + std::to_string(test::processId()) + "_" +
                                                 ::testing::UnitTest::GetInstance()->current_test_info()->name());
         fs::remove_all(m_folder);
         fs::create_directories(m_folder);

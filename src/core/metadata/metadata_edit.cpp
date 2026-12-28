@@ -331,7 +331,7 @@ Result<Bytes> inflateXmp(View compressed) {
     constexpr std::size_t kMaxPacket = 16 * 1024 * 1024;
     for (std::size_t size = 8192; size <= kMaxPacket; size *= 2) {
         Bytes output(size);
-        uLongf length = size;
+        auto length = static_cast<uLongf>(size);
         const int status = uncompress(output.data(), &length, compressed.data(), static_cast<uLong>(compressed.size()));
         if (status == Z_OK) {
             output.resize(length);

@@ -48,9 +48,9 @@ struct ToneGraphView::Impl {
             {"shadows", ToneZone::Shadows},
             {"blacks", ToneZone::Blacks},
         });
-        for (const auto& [name, value] : names) {
+        for (const auto& [name, toneZone] : names) {
             if (zone == QLatin1StringView(name.data(), static_cast<qsizetype>(name.size()))) {
-                return value;
+                return toneZone;
             }
         }
         return std::nullopt;

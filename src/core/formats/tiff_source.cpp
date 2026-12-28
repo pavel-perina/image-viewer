@@ -397,9 +397,9 @@ void readExifDirectory(TIFF* tiff, ExifData& exif, std::uint64_t offset) {
     if (!original.empty()) {
         exif.dateTaken = original;
 #ifdef EXIFTAG_OFFSETTIMEORIGINAL
-        const auto offset = textTag(tiff, EXIFTAG_OFFSETTIMEORIGINAL);
-        if (validCaptureOffset(offset)) {
-            exif.captureOffset = offset;
+        const auto captureOffset = textTag(tiff, EXIFTAG_OFFSETTIMEORIGINAL);
+        if (validCaptureOffset(captureOffset)) {
+            exif.captureOffset = captureOffset;
         }
 #endif
     }

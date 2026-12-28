@@ -23,6 +23,7 @@
 #include "core/save/save_image.h"
 #include "test_exif.h"
 #include "test_jpeg.h"
+#include "test_process.h"
 #include "test_tiff.h"
 
 namespace iv {
@@ -192,7 +193,7 @@ bool showsGraysAlike(const std::vector<std::uint8_t>& gray, const std::vector<st
 class Writer : public ::testing::Test {
 protected:
     void SetUp() override {
-        m_folder = fs::temp_directory_path() / ("iv_writer_" + std::to_string(::getpid()) + "_" +
+        m_folder = fs::temp_directory_path() / ("iv_writer_" + std::to_string(test::processId()) + "_" +
                                                 ::testing::UnitTest::GetInstance()->current_test_info()->name());
         fs::remove_all(m_folder);
         fs::create_directories(m_folder);

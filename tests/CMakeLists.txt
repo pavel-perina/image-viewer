@@ -53,6 +53,7 @@ add_executable(iv_core_tests
     support/test_exif.h
     support/test_jpeg.cpp
     support/test_jpeg.h
+    support/test_process.h
     support/test_tiff.cpp
     support/test_tiff.h
     core/tiff_tests.cpp

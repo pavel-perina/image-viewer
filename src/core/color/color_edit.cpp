@@ -304,7 +304,7 @@ struct LocalStage {
     bool active() const { return toned || hazeMap != nullptr; }
     int x(int pixel) const { return pixel % width; }
     int y(int pixel) const { return firstRow + pixel / width; }
-    float areaAt(int pixel, float base) { return area.map ? area.at(x(pixel), y(pixel), base) : base; }
+    float areaAt(int pixel, float baseTone) { return area.map ? area.at(x(pixel), y(pixel), baseTone) : baseTone; }
 };
 
 ToneZones withoutBlacks(ToneZones zones) {

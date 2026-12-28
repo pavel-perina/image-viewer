@@ -167,10 +167,10 @@ StraightenOverlay::Hit StraightenOverlay::hitAt(QPointF itemPoint) const {
     }
     nearest = kReach * 0.75;
     for (int i = 0; i < static_cast<int>(m_lines.size()); ++i) {
-        const double d = distanceToSegment(itemPoint, toItem(m_lines[static_cast<std::size_t>(i)].a),
-                                           toItem(m_lines[static_cast<std::size_t>(i)].b));
-        if (d <= nearest) {
-            nearest = d;
+        const double distance = distanceToSegment(itemPoint, toItem(m_lines[static_cast<std::size_t>(i)].a),
+                                                  toItem(m_lines[static_cast<std::size_t>(i)].b));
+        if (distance <= nearest) {
+            nearest = distance;
             best = {i, -1};
         }
     }

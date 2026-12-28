@@ -861,8 +861,8 @@ Result<bool> ExifDirectories::edit(std::vector<std::uint8_t>& bytes, const Metad
                         return std::unexpected("invalid TIFF strip, tile, or thumbnail size");
                     }
                     for (std::size_t i = 0; i < offsets->size() / w1; ++i) {
-                        const auto a = number(static_cast<std::size_t>(offsets->data() - m_bytes.data()) + i * w1, w1);
-                        const auto n = number(static_cast<std::size_t>(lengths->data() - m_bytes.data()) + i * w2, w2);
+                        const auto a = number(static_cast<std::size_t>(offsets->data() - m_bytes.data()) + i * w1, static_cast<unsigned>(w1));
+                        const auto n = number(static_cast<std::size_t>(lengths->data() - m_bytes.data()) + i * w2, static_cast<unsigned>(w2));
                         if (!fits(a, n) || intersectsErase(a, n)) {
                             return std::unexpected("metadata overlaps encoded image data");
                         }
@@ -885,7 +885,7 @@ Result<bool> ExifDirectories::edit(std::vector<std::uint8_t>& bytes, const Metad
                         return std::unexpected("invalid TIFF directory pointer");
                     }
                     for (std::size_t index = 0; index < data->size(); index += width) {
-                        const auto target = number(static_cast<std::size_t>(data->data() - m_bytes.data()) + index, width);
+                        const auto target = number(static_cast<std::size_t>(data->data() - m_bytes.data()) + index, static_cast<unsigned>(width));
                         if (const auto status = self(self, target, tag == 330, depth + 1); !status) {
                             return status;
                         }

@@ -46,9 +46,9 @@ struct EditedWindow : MainFixture {
     QTemporaryDir elsewhere;
 
     EditedWindow()
-        : MainFixture([](const QTemporaryDir& dir) {
-              writeTurnedJpeg(dir, QStringLiteral("a.jpg"));
-              writeTurnedJpeg(dir, QStringLiteral("b.jpg"));
+        : MainFixture([](const QTemporaryDir& folder) {
+              writeTurnedJpeg(folder, QStringLiteral("a.jpg"));
+              writeTurnedJpeg(folder, QStringLiteral("b.jpg"));
           }, QStringLiteral("a.jpg")) {
         if (!window || !waitUntil([&] { return context->fileCount() == 2; })) {
             return;

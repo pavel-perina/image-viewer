@@ -76,6 +76,9 @@ private:
     std::size_t m_at;
 };
 
+// The largest width or height an image can have here, as read from the header.
+constexpr auto kMaxSide = static_cast<std::uint32_t>(std::numeric_limits<int>::max());
+
 enum class Kind { Bitmap, Gray, Colour, Pam, Float };
 
 struct Header {
@@ -97,7 +100,7 @@ Result<Header> readHeader(std::span<const std::uint8_t> bytes) {
     const auto size = [&]() -> bool {
         const auto w = t.number();
         const auto ht = t.number();
-        if (!w || !ht || *w == 0 || *ht == 0 || *w > std::numeric_limits<int>::max() || *ht > std::numeric_limits<int>::max()) {
+        if (!w || !ht || *w == 0 || *ht == 0 || *w > kMaxSide || *ht > kMaxSide) {
             return false;
         }
         h.width = static_cast<int>(*w);
@@ -148,8 +151,8 @@ Result<Header> readHeader(std::span<const std::uint8_t> bytes) {
                 return std::unexpected("unknown PAM header line");
             }
         }
-        if (!width || !height || !depth || !maxval || *width == 0 || *height == 0 || *width > std::numeric_limits<int>::max() ||
-            *height > std::numeric_limits<int>::max() || *depth < 1 || *depth > 4 || *maxval < 1 || *maxval > 65535) {
+        if (!width || !height || !depth || !maxval || *width == 0 || *height == 0 || *width > kMaxSide ||
+            *height > kMaxSide || *depth < 1 || *depth > 4 || *maxval < 1 || *maxval > 65535) {
             return std::unexpected("invalid PAM header");
         }
         h.width = static_cast<int>(*width);

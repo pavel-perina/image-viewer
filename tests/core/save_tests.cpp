@@ -2,12 +2,6 @@
 #include <filesystem>
 #include <string>
 
-#ifdef _WIN32
-#include <process.h>
-#else
-#include <unistd.h>
-#endif
-
 #include <gtest/gtest.h>
 
 #include "core/color/color.h"
@@ -17,6 +11,7 @@
 #include "core/save/save_image.h"
 #include "test_exif.h"
 #include "test_jpeg.h"
+#include "test_process.h"
 #include "test_tiff.h"
 
 namespace iv {
@@ -52,7 +47,7 @@ bool sameRgb(const ImageBuffer& a, const ImageBuffer& b) {
 class Save : public ::testing::Test {
 protected:
     void SetUp() override {
-        m_folder = fs::temp_directory_path() / ("iv_save_" + std::to_string(::getpid()) + "_" +
+        m_folder = fs::temp_directory_path() / ("iv_save_" + std::to_string(test::processId()) + "_" +
                                                 ::testing::UnitTest::GetInstance()->current_test_info()->name());
         fs::remove_all(m_folder);
         fs::create_directories(m_folder);

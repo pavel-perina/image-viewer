@@ -109,10 +109,10 @@ struct HistogramView::Impl {
         for (int c = 0; c < channelCount; ++c) {
             const auto& channel = columns[static_cast<std::size_t>(c)];
             for (int x = 0; x < width; ++x) {
-                const std::uint64_t value = channel[static_cast<std::size_t>(x)];
-                peakWithEnds = std::max(peakWithEnds, value);
+                const std::uint64_t count = channel[static_cast<std::size_t>(x)];
+                peakWithEnds = std::max(peakWithEnds, count);
                 if (x > 0 && x < width - 1) {
-                    peak = std::max(peak, value);
+                    peak = std::max(peak, count);
                 }
             }
         }

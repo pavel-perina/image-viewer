@@ -4,11 +4,6 @@
 #include <cstring>
 #include <filesystem>
 #include <string>
-#ifdef _WIN32
-#include <process.h>
-#else
-#include <unistd.h>
-#endif
 
 #include <gtest/gtest.h>
 
@@ -19,6 +14,7 @@
 #include "core/model/image_source.h"
 #include "core/save/image_writer.h"
 #include "core/color/pixel_probe.h"
+#include "test_process.h"
 
 using namespace iv;
 
@@ -232,7 +228,7 @@ class Gray8Files : public ::testing::Test {
 protected:
     void SetUp() override {
         m_folder = std::filesystem::temp_directory_path() /
-                   ("iv_gray8_" + std::to_string(::getpid()) + "_" + ::testing::UnitTest::GetInstance()->current_test_info()->name());
+                   ("iv_gray8_" + std::to_string(iv::test::processId()) + "_" + ::testing::UnitTest::GetInstance()->current_test_info()->name());
         std::filesystem::remove_all(m_folder);
         std::filesystem::create_directories(m_folder);
     }
