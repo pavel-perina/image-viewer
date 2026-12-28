@@ -390,6 +390,15 @@ ApplicationWindow {
         onTriggered: window.startTool(() => viewerPage.startAdjust())
     }
     Action {
+        id: blackWhiteAction
+        objectName: "blackWhiteAction"
+        text: "&Black and White..."
+        property string keywords: "monochrome grayscale filter clarity contrast"
+        shortcut: "Shift+A"
+        enabled: window.canEdit && !window.toolActive
+        onTriggered: window.startTool(() => viewerPage.startBlackWhite())
+    }
+    Action {
         id: beforeAfterAction
         text: "&Before and After"
         property string keywords: "original compare"
@@ -673,6 +682,7 @@ ApplicationWindow {
                 AppMenuItem { action: grayLightnessAction }
             }
             AppMenuItem { action: adjustAction }
+            AppMenuItem { action: blackWhiteAction }
             AppMenuItem { action: probeAction }
             MenuSeparator {}
             AppMenuItem { action: fileActions.cutAction }

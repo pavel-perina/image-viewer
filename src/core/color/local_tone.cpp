@@ -16,8 +16,14 @@ constexpr double kClarityMiddleStops = -2.5;
 constexpr double kClarityWidthStops = 2;
 // Detail weaker than this, mostly noise and grain, is shrunk rather than raised.
 constexpr double kClarityNoiseStops = 0.02;
-// Clarity never changes a pixel by more than this.
+// Clarity and Area contrast together never change a pixel by more than this.
 constexpr double kClarityMostStops = 2;
+// Area contrast at 1; below 0 it only takes away what there is, or areas would turn over.
+constexpr double kAreaMost = 2;
+// Areas lie further from middle gray than detail matters, skies above all, so its bell is wider.
+constexpr double kAreaWidthStops = 3.5;
+// A pixel this far over its area's tone still moves with the area, so that texture keeps its depth.
+constexpr float kAreaTextureStops = 0.5F;
 
 const double kStopsPerUnit = std::log1p(static_cast<double>(kToneBaseFloor)) / std::numbers::ln2;
 
@@ -50,12 +56,21 @@ const Sampled& stopsOfLogDomain() {
     return table;
 }
 
-// How much Clarity acts at a tone in stops below white.
-const Sampled& clarityWeight() {
-    static const Sampled table(-20.0, 10.0, 1201, [](double stops) {
+// A bell over the tones in stops below white, about the middle of Clarity.
+Sampled bell(double width) {
+    return {-20.0, 10.0, 1201, [width](double stops) {
         const double d = stops - kClarityMiddleStops;
-        return std::exp(-d * d / (2 * kClarityWidthStops * kClarityWidthStops));
-    });
+        return std::exp(-d * d / (2 * width * width));
+    }};
+}
+
+// How much Clarity and Area contrast act at a tone.
+const Sampled& clarityWeight() {
+    static const Sampled table = bell(kClarityWidthStops);
+    return table;
+}
+const Sampled& areaWeight() {
+    static const Sampled table = bell(kAreaWidthStops);
     return table;
 }
 
@@ -159,12 +174,30 @@ ToneBase toneBaseOf(const PictureGrid& grid) {
     return base;
 }
 
+GuidedMap areaBaseOf(const PictureGrid& grid, const ToneBase& base) {
+    GuidedMap area;
+    area.width = grid.width;
+    area.height = grid.height;
+    FloatPlane plane = grid.logLuminance;
+    if (plane.values.empty()) {
+        return area;
+    }
+    for (std::size_t i = 0; i < plane.values.size(); ++i) {
+        plane.values[i] = base.coefficients.a.values[i] * plane.values[i] + base.coefficients.b.values[i];
+    }
+    const int radius = std::max(1, static_cast<int>(std::lround(std::max(plane.width, plane.height) * kAreaRadius)));
+    const double edge = kAreaEdgeStops / kStopsPerUnit;
+    const double fit = kAreaFitStops / kStopsPerUnit;
+    area.coefficients = fittedCoefficients(plane, radius, static_cast<float>(edge * edge), static_cast<float>(fit * fit));
+    return area;
+}
+
 double clarityDetailStops(float logLuminance, float base) {
     const double detail = (logLuminance - base) * kStopsPerUnit;
     return detail * detail * detail / (detail * detail + kClarityNoiseStops * kClarityNoiseStops);
 }
 
-LocalToneGain localToneGain(const LocalTone& tone, float logLuminance, float base, double norm) {
+LocalToneGain localToneGain(const LocalTone& tone, float logLuminance, float base, float area, double norm) {
     const Sampled& stops = stopsOfLogDomain();
     // Stops from the pixel to the base; through the same table both ways, so a pixel that is its
     // own base gets exactly 0.
@@ -173,10 +206,23 @@ LocalToneGain localToneGain(const LocalTone& tone, float logLuminance, float bas
     if (tone.local != 0) {
         gain.normScale = std::exp2(static_cast<float>(tone.local) * ratio);
     }
-    if (tone.clarity != 0) {
+    if (tone.clarity != 0 || tone.area != 0) {
         const float baseStops = std::log2(std::max(static_cast<float>(norm), 1e-9F)) + ratio;
-        const double change = std::clamp(tone.clarity * clarityWeight()(baseStops) * clarityDetailStops(logLuminance, base), -kClarityMostStops, kClarityMostStops);
-        gain.clarity = std::exp2(static_cast<float>(change));
+        double change = 0;
+        if (tone.clarity != 0) {
+            change += tone.clarity * clarityWeight()(baseStops) * clarityDetailStops(logLuminance, base);
+        }
+        if (tone.area != 0) {
+            double areas = (tone.area > 0 ? kAreaMost : 1) * tone.area * areaWeight()(baseStops) * (base - area) * kStopsPerUnit;
+            if (areas > 0) {
+                // What is brightened keeps under white, by the room there is above it: a bright sky
+                // over darker houses would otherwise be lifted into white, clouds and all.
+                const double tones = std::min(std::max(baseStops, baseStops - ratio - kAreaTextureStops), 0.0F);
+                areas *= 1 - std::exp2(tones);
+            }
+            change += areas;
+        }
+        gain.contrast = std::exp2(static_cast<float>(std::clamp(change, -kClarityMostStops, kClarityMostStops)));
     }
     return gain;
 }

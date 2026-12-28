@@ -29,6 +29,7 @@ layout(std140, binding = 0) uniform buf {
     float linearOutput;  // 1 to hand linear light to a pass that encodes at its end
     float useBase;       // 1 when Clarity or Local read the base, and it is there
     float clarity;       // -1 to 1, as LocalTone in core/local_tone.h
+    float areaContrast;  // the same
     float localAmount;   // 0 to 1
     vec4 baseMap;        // from qt_TexCoord0 to the image, 0 to 1: scale x, y, then offset x, y
     float useHaze;       // 1 when Haze is set and its map is there
@@ -38,10 +39,17 @@ layout(std140, binding = 0) uniform buf {
     float ownColors;     // 1 when the picture's RGB is not the screen's, so the edit works in it
     mat4 toPicture;      // linear RGB of the screen to the picture's, in its upper 3 x 3
     mat4 toScreen;       // and back
+    mat4 mixToSrgb;      // linear RGB of the picture to linear sRGB, for Oklab
+    vec4 mixLow;         // colours to gray, as GrayMix in core/gray_mix.h: gains of the first four
+    vec4 mixHigh;        // and of the last four, in stops
+    vec4 baseMixLow;     // the same of the mix the base was made with
+    vec4 baseMixHigh;
+    float useMix;        // 1 to turn colours to gray first
+    float useBaseMix;    // 1 when the base was made from a mix
 };
 layout(binding = 1) uniform sampler2D source;
 layout(binding = 2) uniform sampler2D lut;
-layout(binding = 3) uniform sampler2D toneBase;  // a and b of the base above, of the haze's darkness below
+layout(binding = 3) uniform sampler2D toneBase;  // a and b of the maps of mapAt, one below another
 
 const int kCurveSamples = 256;
 
@@ -207,19 +215,21 @@ float logDomain(float y) {
 float stopsOfLogDomain(float v) {
     return log2(max((exp2(v * kStopsPerUnit) - 1.0) / kToneBaseFloor, 1e-6));
 }
-// The grid's coefficients at a place: the base's in xy, from the texture's upper half, the
-// haze's in zw, from its lower half.
-vec4 mapsAt(vec2 uv) {
-    const ivec2 size = ivec2(textureSize(toneBase, 0).x, textureSize(toneBase, 0).y / 2);
+// The coefficients of a map at a place: the base of the picture as it came, the haze's darkness, the
+// base of the gray its colours are mixed to, or the wide base.
+const int kBaseMap = 0;
+const int kHazeMap = 1;
+const int kMixedBaseMap = 2;
+const int kAreaMap = 3;  // the wide surroundings of the base that detail is measured by
+vec2 mapAt(vec2 uv, int map) {
+    const ivec2 size = ivec2(textureSize(toneBase, 0).x, textureSize(toneBase, 0).y / 4);
     const vec2 f = clamp(uv * vec2(size) - 0.5, vec2(0.0), vec2(size - 1));
     const ivec2 i0 = min(ivec2(f), max(size - 2, ivec2(0)));
     const ivec2 i1 = min(i0 + 1, size - 1);
     const vec2 t = f - vec2(i0);
-    const ivec2 below = ivec2(0, size.y);
-    const vec4 top = mix(vec4(texelFetch(toneBase, i0, 0).rg, texelFetch(toneBase, i0 + below, 0).rg),
-                         vec4(texelFetch(toneBase, ivec2(i1.x, i0.y), 0).rg, texelFetch(toneBase, ivec2(i1.x, i0.y) + below, 0).rg), t.x);
-    const vec4 bottom = mix(vec4(texelFetch(toneBase, ivec2(i0.x, i1.y), 0).rg, texelFetch(toneBase, ivec2(i0.x, i1.y) + below, 0).rg),
-                            vec4(texelFetch(toneBase, i1, 0).rg, texelFetch(toneBase, i1 + below, 0).rg), t.x);
+    const ivec2 below = ivec2(0, map * size.y);
+    const vec2 top = mix(texelFetch(toneBase, i0 + below, 0).rg, texelFetch(toneBase, ivec2(i1.x, i0.y) + below, 0).rg, t.x);
+    const vec2 bottom = mix(texelFetch(toneBase, ivec2(i0.x, i1.y) + below, 0).rg, texelFetch(toneBase, i1 + below, 0).rg, t.x);
     return mix(top, bottom, t.y);
 }
 
@@ -233,12 +243,57 @@ vec3 dehazed(vec3 c, float darkness) {
     }
     return max((c - airlight.rgb) / t + airlight.rgb, 0.0) * haze.w;
 }
-float clarityChange(float logY, float base, float baseStops) {
+float localContrast(float logY, float base, float area, float baseStops, float stops) {
     const float d = (logY - base) * kStopsPerUnit;
     const float detail = d * d * d / (d * d + 0.0004);  // kClarityNoiseStops squared
     const float m = baseStops + 2.5;                     // kClarityMiddleStops
     const float weight = exp(-m * m / 8.0);              // kClarityWidthStops 2
-    return clamp(clarity * weight * detail, -2.0, 2.0);  // kClarityMostStops
+    float areas = (areaContrast > 0.0 ? 2.0 : 1.0) * areaContrast  // kAreaMost
+                        * exp(-m * m / 24.5) * (base - area) * kStopsPerUnit;  // kAreaWidthStops 3.5
+    if (areas > 0.0) {
+        areas *= 1.0 - exp2(min(max(baseStops, stops - 0.5), 0.0));  // room under white; kAreaTextureStops
+    }
+    return clamp(clarity * weight * detail + areas, -2.0, 2.0);  // kClarityMostStops
+}
+
+// As mixedGray in core/gray_mix.cpp, in two steps: the place of a colour, then its gains.
+const float kMixHues[8] = float[8](29.0, 60.0, 100.0, 140.0, 195.0, 255.0, 300.0, 340.0);
+struct MixPlace {
+    float gray;
+    float presence;
+    float next;  // the share of the second slider
+    int first;
+};
+MixPlace mixPlace(vec3 linear) {
+    const vec3 lab = toOklab(mat3(mixToSrgb) * linear);
+    const float s = clamp((length(lab.yz) / (max(lab.x, 0.0) + 0.05) - 0.01) / 0.11, 0.0, 1.0);
+    MixPlace place = MixPlace(lab.x * lab.x * lab.x, s * s * (3.0 - 2.0 * s), 0.0, 0);
+    if (place.presence <= 0.0) {
+        return place;
+    }
+    float hue = degrees(atan(lab.z, lab.y));
+    if (hue < 0.0) {
+        hue += 360.0;
+    }
+    if (hue < kMixHues[0]) {
+        hue += 360.0;
+    }
+    int i = 7;
+    while (i > 0 && hue < kMixHues[i]) {
+        --i;
+    }
+    const float end = i == 7 ? kMixHues[0] + 360.0 : kMixHues[i + 1];
+    place.first = i;
+    place.next = 0.5 * (1.0 - cos(3.14159265 * clamp((hue - kMixHues[i]) / (end - kMixHues[i]), 0.0, 1.0)));
+    return place;
+}
+float mixStops(int i, vec4 low, vec4 high) { return i < 4 ? low[i] : high[i - 4]; }
+float mixedGray(MixPlace p, vec4 low, vec4 high) {
+    if (p.presence <= 0.0) {
+        return p.gray;
+    }
+    const float stops = mix(mixStops(p.first, low, high), mixStops((p.first + 1) % 8, low, high), p.next);
+    return p.gray * exp2(stops * p.presence);
 }
 
 vec3 cubeAt(ivec3 p, int n) {
@@ -294,15 +349,30 @@ void main() {
     const int n = adjust > 0.5 ? int(cubeSize + 0.5) : 0;
     const bool local = useBase > 0.5;
     const bool hazy = useHaze > 0.5;
-    if (adjust > 0.5 && (useWhite > 0.5 || useZones > 0.5 || local || hazy)) {
+    const bool mixing = useMix > 0.5;
+    if (adjust > 0.5 && (useWhite > 0.5 || useZones > 0.5 || local || hazy || mixing)) {
         // What lies past white in linear input is still there for exposure and tone.
         vec3 linear = encoded ? decode(clamp(c, 0.0, 1.0)) : c;
-        const float logY = logDomain(dot(luminance.rgb, linear));
-        const vec4 maps = local || hazy ? mapsAt(qt_TexCoord0 * baseMap.xy + baseMap.zw) : vec4(0.0);
-        const float base = maps.x * logY + maps.y;
-        // Haze first, on the light as it came.
+        const vec2 place = qt_TexCoord0 * baseMap.xy + baseMap.zw;
+        const float pictureLogY = logDomain(dot(luminance.rgb, linear));
+        const vec2 pictureMap = hazy || (local && useBaseMix < 0.5) ? mapAt(place, kBaseMap) : vec2(0.0);
+        const float pictureBase = pictureMap.x * pictureLogY + pictureMap.y;
+        // Detail is what the light as it came has against its base: both of the picture, or both of
+        // the gray by the mix the base was made with, which may be a moment behind the one shown.
+        float logY = pictureLogY;
+        float base = pictureBase;
+        if (local && useBaseMix > 0.5) {
+            logY = logDomain(mixedGray(mixPlace(linear), baseMixLow, baseMixHigh));
+            const vec2 mixedMap = mapAt(place, kMixedBaseMap);
+            base = mixedMap.x * logY + mixedMap.y;
+        }
+        // Haze first, while there is colour to know it by.
         if (hazy) {
-            linear = dehazed(linear, maps.z * base + maps.w);  // through the base, as in core
+            const vec2 darkness = mapAt(place, kHazeMap);
+            linear = dehazed(linear, darkness.x * pictureBase + darkness.y);  // through the base, as in core
+        }
+        if (mixing) {
+            linear = vec3(mixedGray(mixPlace(linear), mixLow, mixHigh));
         }
         if (useWhite > 0.5) {
             linear = mat3(whiteMatrix) * linear;
@@ -317,8 +387,10 @@ void main() {
                 const float toned = brightestNorm > 0.5 ? max(linear.r, max(linear.g, linear.b)) : dot(luminance.rgb, linear);
                 linear *= toneGain(n + 4, toned);
             }
-            if (clarity != 0.0) {
-                linear *= exp2(clarityChange(logY, base, log2(max(norm, 1e-9)) + ratio));
+            if (clarity != 0.0 || areaContrast != 0.0) {
+                const vec2 areaMap = areaContrast != 0.0 ? mapAt(place, kAreaMap) : vec2(1.0, 0.0);
+                linear *= exp2(localContrast(logY, base, areaMap.x * base + areaMap.y, log2(max(norm, 1e-9)) + ratio,
+                                             log2(max(norm, 1e-9))));
             }
         } else if (useZones > 0.5) {
             linear *= toneGain(n + 2, norm);

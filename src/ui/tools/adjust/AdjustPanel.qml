@@ -28,22 +28,19 @@ ToolPanel {
     // sees about the same change for each.
     property real temperature: 6500
     property real tint: 0
-    // In stops, linear light times 2 to this power; for gray pictures too.
-    property real exposure: 0
     // Picking something neutral on the picture, and the patch a click takes, in pixels.
     property bool picking: false
     property int patchSize: kept.patchSize
     property string pickMessage: ""
 
-    // Tone in stops: gains for zones of tones, in EV; Blacks and Contrast from -100 to 100.
-    property real contrast: 0
-    property real highlights: 0
-    property real midtones: 0
-    property real shadows: 0
-    property real whites: 0
-    property real blacks: 0
-    // Percent: how much the zones and Contrast read a pixel's surroundings rather than the pixel.
-    property real local: 0
+    property alias exposure: toneSection.exposure
+    property alias contrast: toneSection.contrast
+    property alias highlights: toneSection.highlights
+    property alias midtones: toneSection.midtones
+    property alias shadows: toneSection.shadows
+    property alias whites: toneSection.whites
+    property alias blacks: toneSection.blacks
+    property alias local: toneSection.local
     // -100 to 100: the contrast of detail against its surroundings.
     property real clarity: 0
     // -100 to 100: haze taken away, or added below 0; the most the haziest places are stretched,
@@ -56,7 +53,7 @@ ToolPanel {
 
     // Sections switched off keep their values but are left out.
     property bool whiteOn: true
-    property bool toneOn: true
+    property alias toneOn: toneSection.on
     property bool oklabOn: true
     property bool detailOn: true
     property bool lookOn: true
@@ -65,18 +62,15 @@ ToolPanel {
     property real cubeStrength: 100
 
     readonly property bool whiteInUse: !view.grayImage && (temperature !== 6500 || tint !== 0)
-    readonly property bool toneInUse: exposure !== 0 || contrast !== 0 || highlights !== 0 || midtones !== 0 || shadows !== 0
-                                      || whites !== 0 || blacks !== 0 || local !== 0
+    readonly property alias toneInUse: toneSection.inUse
     readonly property bool detailInUse: clarity !== 0 || haze !== 0 || hazeLimit !== 2 || hazeSky !== 50
     readonly property bool oklabInUse: !view.grayImage && (saturation !== 100 || vibrance !== 0)
     readonly property bool lookInUse: !view.grayImage && view.colorCubeName !== "" && cubeStrength > 0
 
     // A section switched off gives the values that leave the picture alone.
-    readonly property var settings: ({
-        temperature: whiteOn ? temperature : 6500, tint: whiteOn ? tint : 0, exposure: toneOn ? exposure : 0,
-        contrast: toneOn ? contrast / 100 : 0, highlights: toneOn ? highlights : 0, midtones: toneOn ? midtones : 0,
-        shadows: toneOn ? shadows : 0, whites: toneOn ? whites : 0, blacks: toneOn ? blacks / 100 : 0,
-        local: toneOn ? local / 100 : 0, clarity: detailOn ? clarity / 100 : 0,
+    readonly property var settings: Object.assign({}, toneSection.settings, {
+        temperature: whiteOn ? temperature : 6500, tint: whiteOn ? tint : 0,
+        clarity: detailOn ? clarity / 100 : 0,
         haze: detailOn ? haze / 100 : 0, hazeLimit: hazeLimit, hazeSky: hazeSky / 100,
         saturation: oklabOn ? saturation / 100 : 1,
         vibrance: oklabOn ? vibrance / 100 : 0, protectSkin: protectSkin,
@@ -111,14 +105,7 @@ ToolPanel {
     }
 
     function resetTone() {
-        exposure = 0
-        contrast = 0
-        highlights = 0
-        midtones = 0
-        shadows = 0
-        whites = 0
-        blacks = 0
-        local = 0
+        toneSection.reset()
     }
 
     function resetDetail() {
@@ -320,125 +307,15 @@ ToolPanel {
         }
     }
 
-    // Exposure, then one curve on a pixel's tone in linear light right after it, so what exposure
-    // pushed past white is still there for Whites and Highlights to bring back. Exposure is
-    // applied with white balance, in one matrix, but set here, with the graph that shows it.
-    ToolSection {
-        objectName: "adjustTone"
-        title: "Exposure and tone"
+    // Exposure is applied with white balance, in one matrix, but set here, with the graph that
+    // shows it.
+    ToneSection {
+        id: toneSection
+        prefix: "adjust"
+        view: panel.view
         collapsed: kept.toneCollapsed
         onCollapseToggled: kept.toneCollapsed = !kept.toneCollapsed
-        inUse: panel.toneInUse
-        switchable: true
-        on: panel.toneOn
-        switchTip: "Off leaves exposure and tone out and keeps their values"
-        onSwitched: (on) => panel.toneOn = on
-        onResetRequested: panel.resetTone()
-
-        // Exposure and tone as one curve, in stops, over the tones before and after.
-        ToneGraphView {
-            objectName: "toneGraph"
-            Layout.fillWidth: true
-            Layout.preferredHeight: 110
-            graph: panel.view.toneGraph
-            // Where the slider pointed at acts.
-            zone: whitesRow.engaged ? "whites" : highlightsRow.engaged ? "highlights"
-                : midtonesRow.engaged ? "midtones" : shadowsRow.engaged ? "shadows"
-                : blacksRow.engaged ? "blacks" : ""
-        }
-        // A gain in linear light, as a camera's: +1 is twice the light, black stays black.
-        SliderRow {
-            objectName: "adjustExposure"
-            label: "Exposure (EV)"
-            value: panel.exposure
-            from: -3
-            to: 3
-            stepSize: 0.01
-            decimals: 2
-            onModified: (value) => panel.exposure = value
-            onDoneEditing: panel.doneEditing()
-        }
-        SliderRow {
-            objectName: "adjustContrast"
-            label: "Contrast"
-            value: panel.contrast
-            from: -100
-            to: 100
-            onModified: (value) => panel.contrast = value
-            onDoneEditing: panel.doneEditing()
-        }
-        // From the lightest zone down, as white is at the top of the graph.
-        SliderRow {
-            id: whitesRow
-            objectName: "adjustWhites"
-            label: "Whites (EV)"
-            value: panel.whites
-            from: -2
-            to: 2
-            stepSize: 0.01
-            decimals: 2
-            onModified: (value) => panel.whites = value
-            onDoneEditing: panel.doneEditing()
-        }
-        SliderRow {
-            id: highlightsRow
-            objectName: "adjustHighlights"
-            label: "Highlights (EV)"
-            value: panel.highlights
-            from: -2
-            to: 2
-            stepSize: 0.01
-            decimals: 2
-            onModified: (value) => panel.highlights = value
-            onDoneEditing: panel.doneEditing()
-        }
-        SliderRow {
-            id: midtonesRow
-            objectName: "adjustMidtones"
-            label: "Midtones (EV)"
-            value: panel.midtones
-            from: -2
-            to: 2
-            stepSize: 0.01
-            decimals: 2
-            onModified: (value) => panel.midtones = value
-            onDoneEditing: panel.doneEditing()
-        }
-        SliderRow {
-            id: shadowsRow
-            objectName: "adjustShadows"
-            label: "Shadows (EV)"
-            value: panel.shadows
-            from: -2
-            to: 2
-            stepSize: 0.01
-            decimals: 2
-            onModified: (value) => panel.shadows = value
-            onDoneEditing: panel.doneEditing()
-        }
-        SliderRow {
-            id: blacksRow
-            objectName: "adjustBlacks"
-            label: "Blacks"
-            value: panel.blacks
-            from: -100
-            to: 100
-            onModified: (value) => panel.blacks = value
-            onDoneEditing: panel.doneEditing()
-        }
-        // The zones read from a pixel's surroundings: a shadow is lifted as a whole and keeps its
-        // texture. Blacks still read the pixel. Hidden until it is tried on enough photos, so it
-        // stays at 0.
-        SliderRow {
-            objectName: "adjustLocal"
-            visible: false
-            label: "Local (%)"
-            value: panel.local
-            from: 0
-            to: 100
-            onModified: (value) => panel.local = value
-            onDoneEditing: panel.doneEditing()
-        }
+        onDoneEditing: panel.doneEditing()
     }
 
     // What reads a pixel's surroundings beyond the zones: the contrast of detail, and haze.

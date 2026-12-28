@@ -39,6 +39,12 @@ struct GuidedCoefficients {
 };
 GuidedCoefficients guidedCoefficients(const FloatPlane& guide, const FloatPlane& input, int radius, float eps);
 
+// The same of a plane guided by itself, with each window's line counting by how well it fits: by
+// 1 / (its mean square error + fit) squared, fit in the plane's units squared. A plain mean lets the
+// windows across a strong edge, whose line fits neither side, pull on the flat sides of it, which
+// glow; here they hardly count beside windows that lie on one side.
+GuidedCoefficients fittedCoefficients(const FloatPlane& plane, int radius, float eps, float fit);
+
 // The filtered value at a place given in the coefficients' own pixels, their centres at half
 // pixels, for the guide's value there: a and b are read bilinearly, the edge ones held beyond.
 float guidedBase(const GuidedCoefficients& coefficients, double x, double y, float guide);

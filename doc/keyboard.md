@@ -49,7 +49,7 @@ The short list is in the [README](../README.md#keys).
 | Ctrl+O | Open a file |
 | Ctrl+S, Ctrl+Shift+S | Save, Save As |
 | Ctrl+Z, Ctrl+Shift+Z (Ctrl+Y on Windows) | Undo, redo |
-| X, S, D, A | Crop, Straighten, Annotate, Adjust Colours; once the open tool is applied or cancelled |
+| X, S, D, A, Shift+A | Crop, Straighten, Annotate, Adjust Colours, Black and White; once the open tool is applied or cancelled |
 | Ctrl+R | Resize |
 | Enter, Esc in a tool | Apply it; take one step back, in the end cancel it |
 | B | Before and after the edits |

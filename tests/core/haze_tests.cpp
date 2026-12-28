@@ -86,7 +86,7 @@ TEST(Haze, TakingHazeAwayBringsBackColourWhereItWasHazy) {
     edit.haze.sky = 0;
     const ImageBuffer out = applyColor(image, edit);
 
-    const HazeMap map = hazeMapOf(pictureGridOf(image, {0.2126, 0.7152, 0.0722}), toneBaseOf(pictureGridOf(image, {0.2126, 0.7152, 0.0722})));
+    const HazeMap map = hazeMapOf(pictureGridOf(image, rgbToXyz(kSrgbPrimaries)), toneBaseOf(pictureGridOf(image, rgbToXyz(kSrgbPrimaries))));
     for (std::size_t c = 0; c < 3; ++c) {
         EXPECT_NEAR(map.airlight[c], kAir[c], 0.05) << "channel " << c;
     }

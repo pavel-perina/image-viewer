@@ -41,7 +41,7 @@ reuse" in `doc/design/decisions.md`.
   draw it on, for geotagging).
 * **`color`:** `color` (ICC, display transform), `color_edit` (levels, curves, cube tables),
   `local_tone` (Clarity and Local tone: the picture's grid, the base of its tone and what a pixel
-  takes from it), `haze` (the dark channel prior: the map of haze, the airlight, taking haze away), `shoulder` (light raised past white pressed under it), `white_balance` (temperature and tint, the locus, channel gains), `oklab.h`, `histogram`,
+  takes from it), `gray_mix` (colours to gray, by how bright each becomes), `haze` (the dark channel prior: the map of haze, the airlight, taking haze away), `shoulder` (light raised past white pressed under it), `white_balance` (temperature and tint, the locus, channel gains), `oklab.h`, `histogram`,
   `pixel_probe` (one pixel, and a patch's mean for Pick gray), `rgba.h`.
 * **`edit`:** `document` (the edit list, undo), `batch_edits` (the same edits by one set of rules for
   many pictures), `crop`, `perspective` (straighten),
@@ -112,7 +112,9 @@ reuse" in `doc/design/decisions.md`.
   and Apply), `ToolSection` (a folding section of a tool's panel, over `PaneHeader`). One
   folder per tool, its overlay and its panel: `crop`, `straighten`, `probe`, `annotate` (with
   `shape_painter`, which draws annotation shapes for the screen and for burning in), `adjust`
-  (with `gray_pick_overlay` for Pick gray, `color_table_list`,
+  (the panels of Adjust Colours and of Black and White, and `ToneSection`, which both hold;
+  `gray_pick_overlay` for Pick gray, `gray_mix_overlay` for dragging a colour lighter or darker,
+  `gray_mixer`, the filters and mixes for QML, `color_table_list`,
   `tone_graph_view`, the graph of exposure and tone with the tones before and after,
   `white_balance_ramps`, the colours under the Temperature and Tint sliders).
 * **`window`:** `Main` (window, menus, dialogs), `BrowserPage`, `ViewerPage`, `FileActions`

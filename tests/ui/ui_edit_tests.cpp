@@ -3006,3 +3006,134 @@ TEST(Adjust, HazeIsPreviewedFromThePanel) {
     f.click(f.in("adjustDetailHeader", "paneHeaderSwitch"));
     EXPECT_FALSE(f.image->colorPreviewUsesHaze());
 }
+
+// Black and White, the other panel over the same edit. The fixture's picture is replaced by one of a
+// blue and a yellow half, made here, so that a filter shows.
+namespace {
+
+struct BlackWhiteFixture : AdjustFixture {
+    explicit BlackWhiteFixture(const QString& path) : AdjustFixture(path) {
+        QSettings().remove(QStringLiteral("BlackWhite"));
+        panel = page->findChild<QObject*>(QStringLiteral("blackWhitePanel"));
+    }
+    double stop(int colour) const { return panel->property("mix").toList().value(colour).toDouble(); }
+};
+
+QString writeTwoColours(const QTemporaryDir& dir) {
+    TiffImage image;
+    image.width = 300;
+    image.height = 200;
+    image.pixel = [](int x, int) { return x < 150 ? Rgb{70, 110, 190} : Rgb{190, 170, 60}; };
+    const QString path = dir.filePath(QStringLiteral("two.tif"));
+    iv::test::writeTiff(QFileInfo(path).filesystemFilePath(), {image});
+    return path;
+}
+
+}  // namespace
+
+// Why: the panel must do what it shows, from opening to the applied picture. Input: the red filter
+// chosen by the panel, then Apply, over a blue and a yellow half. The truth: gray at once on
+// opening and Apply enabled, though nothing was set; after Apply a gray picture with blue much
+// darker than yellow, one step of Undo from the colours.
+TEST(BlackWhite, AFilterIsAppliedAsOneEdit) {
+    QTemporaryDir dir;
+    BlackWhiteFixture f(writeTwoColours(dir));
+    ASSERT_TRUE(settled(f.image));
+    QMetaObject::invokeMethod(f.page, "startBlackWhite");
+    EXPECT_EQ(f.page->property("tool").toString(), QStringLiteral("blackWhite"));
+    EXPECT_TRUE(f.image->colorPreviewMixes()) << "gray from the start";
+    EXPECT_TRUE(f.panel->property("changes").toBool());
+
+    QObject* filter = f.named("bwFilter");
+    ASSERT_NE(filter, nullptr);
+    QMetaObject::invokeMethod(filter, "activated", Q_ARG(int, 3));
+    EXPECT_EQ(f.panel->property("filter").toInt(), 3);
+    EXPECT_LT(f.stop(5), -1) << "the filter sets the sliders";
+    QMetaObject::invokeMethod(f.page, "applyTool");
+    ASSERT_TRUE(waitUntil([&] { return f.image->status() == ImageView::Status::Ready && f.image->modified() && !f.image->colorPreviewActive(); }));
+    EXPECT_EQ(f.page->property("tool").toString(), QString());
+
+    std::array<QColor, 2> read;
+    for (int i = 0; i < 2; ++i) {
+        QSignalSpy spy(f.image, &ImageView::probed);
+        f.image->probe({i == 0 ? 50.0 : 250.0, 100.0});
+        ASSERT_TRUE(waitUntil([&] { return spy.count() > 0; }));
+        read[static_cast<std::size_t>(i)] = spy.last().first().toMap().value(QStringLiteral("color")).value<QColor>();
+        EXPECT_EQ(read[static_cast<std::size_t>(i)].red(), read[static_cast<std::size_t>(i)].blue());
+    }
+    EXPECT_LT(read[0].red() + 60, read[1].red());
+    f.image->undo();
+    EXPECT_TRUE(waitUntil([&] { return f.image->status() == ImageView::Status::Ready && !f.image->modified(); }));
+}
+
+// Why: moving the colour seen is quicker than guessing its name. Input: On Picture, a press on the
+// blue half and a drag 100 points down with the mouse, then the same on Esc. The truth: blue a stop
+// darker, yellow where it was, the filter shown as set by hand; Esc leaving the mode before the tool.
+TEST(BlackWhite, DraggingOnTheBlueDarkensTheBlue) {
+    QTemporaryDir dir;
+    BlackWhiteFixture f(writeTwoColours(dir));
+    ASSERT_TRUE(settled(f.image));
+    QMetaObject::invokeMethod(f.page, "startBlackWhite");
+    waitUntil([] { return false; }, 300);
+    f.click(f.named("bwPick"));
+    ASSERT_TRUE(f.panel->property("picking").toBool());
+
+    QSignalSpy picked(f.image, &ImageView::mixColourPicked);
+    const QPoint blue = f.image->mapToScene(f.image->imageToItem({60, 100})).toPoint();
+    QTest::mousePress(&f.view, Qt::LeftButton, Qt::NoModifier, blue);
+    // Before the colour is known: the drag must be taken up all the same.
+    QTest::mouseMove(&f.view, blue + QPoint(0, 60));
+    QTest::mouseMove(&f.view, blue + QPoint(0, 100));
+    ASSERT_TRUE(waitUntil([&] { return picked.count() > 0; }));
+    QTest::mouseRelease(&f.view, Qt::LeftButton, Qt::NoModifier, blue + QPoint(0, 100));
+    EXPECT_LT(f.stop(5), -0.8);
+    EXPECT_DOUBLE_EQ(f.stop(2), 0);
+    EXPECT_EQ(f.panel->property("filter").toInt(), -1);
+
+    QVariant stepped;
+    QMetaObject::invokeMethod(f.page, "stepBack", Q_RETURN_ARG(QVariant, stepped));
+    EXPECT_FALSE(f.panel->property("picking").toBool());
+    EXPECT_EQ(f.page->property("tool").toString(), QStringLiteral("blackWhite"));
+    QMetaObject::invokeMethod(f.page, "stepBack", Q_RETURN_ARG(QVariant, stepped));
+    EXPECT_EQ(f.page->property("tool").toString(), QString());
+    EXPECT_FALSE(f.image->colorPreviewActive());
+}
+
+// Why: Clarity's base must follow the mix, or a filter's edge is taken for detail, and dragging must
+// not queue a base for each step. Input: Clarity set, then the mix changed twenty times at once.
+// The truth: the base there is in the end made with the last mix.
+TEST(BlackWhite, ClarityFollowsTheMix) {
+    QTemporaryDir dir;
+    BlackWhiteFixture f(writeTwoColours(dir));
+    ASSERT_TRUE(settled(f.image));
+    QMetaObject::invokeMethod(f.page, "startBlackWhite");
+    f.panel->setProperty("clarity", 80);
+    ASSERT_TRUE(waitUntil([&] { return f.image->colorPreviewUsesBase() && f.image->colorPreviewBaseMixed(); }));
+    for (int i = 1; i <= 20; ++i) {
+        QMetaObject::invokeMethod(f.panel, "setColour", Q_ARG(QVariant, 5), Q_ARG(QVariant, -0.1 * i));
+    }
+    EXPECT_TRUE(waitUntil([&] { return std::abs(f.image->colorPreviewBaseMixHigh().y() + 2.0F) < 1e-5F; }));
+    EXPECT_EQ(f.image->colorPreviewBaseMixHigh(), f.image->colorPreviewMixHigh());
+}
+
+// Why: a picture that is gray already has no colours to mix, but tone and Clarity still serve it.
+// Input: the panel over a gray picture. The truth: the colours unavailable, nothing to apply until
+// exposure is set.
+TEST(BlackWhite, AGrayPictureTakesAllButTheColours) {
+    QTemporaryDir dir;
+    TiffImage image;
+    image.width = 60;
+    image.height = 40;
+    image.samples = 1;
+    image.pixel = [](int x, int) { const auto v = static_cast<std::uint8_t>(60 + x); return Rgb{v, v, v}; };
+    const QString path = dir.filePath(QStringLiteral("gray.tif"));
+    iv::test::writeTiff(QFileInfo(path).filesystemFilePath(), {image});
+    BlackWhiteFixture f(path);
+    ASSERT_TRUE(settled(f.image));
+    ASSERT_TRUE(f.image->grayImage());
+    QMetaObject::invokeMethod(f.page, "startBlackWhite");
+    EXPECT_FALSE(f.named("bwMix")->property("available").toBool());
+    EXPECT_FALSE(f.panel->property("changes").toBool());
+    f.panel->setProperty("exposure", 0.5);
+    EXPECT_TRUE(f.panel->property("changes").toBool());
+}

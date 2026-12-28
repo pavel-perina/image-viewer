@@ -49,9 +49,19 @@ ShaderEffect {
     property bool linearOut: false
     property real linearOutput: linearOut && view.linearTiles ? 1 : 0
 
+    // Colours to gray first, and the mix the base was made with, which detail is measured by.
+    property real useMix: view.colorPreviewMixes ? 1 : 0
+    property vector4d mixLow: view.colorPreviewMixLow
+    property vector4d mixHigh: view.colorPreviewMixHigh
+    property real useBaseMix: view.colorPreviewBaseMixed ? 1 : 0
+    property vector4d baseMixLow: view.colorPreviewBaseMixLow
+    property vector4d baseMixHigh: view.colorPreviewBaseMixHigh
+    property matrix4x4 mixToSrgb: view.colorPreviewMixToSrgb
+
     // Clarity and Local tone, reading the base of the picture's tone.
     property real useBase: view.colorPreviewUsesBase ? 1 : 0
     property real clarity: view.colorPreviewClarity
+    property real areaContrast: view.colorPreviewAreaContrast
     property real localAmount: view.colorPreviewLocal
     property vector4d baseMap: view.colorPreviewBaseMap
     property var toneBase: baseTexture

@@ -134,7 +134,17 @@ class ImageView : public QQuickItem {
     // scale x, y and offset x, y.
     Q_PROPERTY(bool colorPreviewUsesBase READ colorPreviewUsesBase NOTIFY colorPreviewChanged)
     Q_PROPERTY(QImage colorPreviewToneBase READ colorPreviewToneBase NOTIFY colorPreviewChanged)
+    // Colours to gray: whether they are mixed, the gains of the first four colours and the last
+    // four, the same of the mix the base was made with, and the picture's linear RGB to linear sRGB.
+    Q_PROPERTY(bool colorPreviewMixes READ colorPreviewMixes NOTIFY colorPreviewChanged)
+    Q_PROPERTY(QVector4D colorPreviewMixLow READ colorPreviewMixLow NOTIFY colorPreviewChanged)
+    Q_PROPERTY(QVector4D colorPreviewMixHigh READ colorPreviewMixHigh NOTIFY colorPreviewChanged)
+    Q_PROPERTY(bool colorPreviewBaseMixed READ colorPreviewBaseMixed NOTIFY colorPreviewChanged)
+    Q_PROPERTY(QVector4D colorPreviewBaseMixLow READ colorPreviewBaseMixLow NOTIFY colorPreviewChanged)
+    Q_PROPERTY(QVector4D colorPreviewBaseMixHigh READ colorPreviewBaseMixHigh NOTIFY colorPreviewChanged)
+    Q_PROPERTY(QMatrix4x4 colorPreviewMixToSrgb READ colorPreviewMixToSrgb NOTIFY colorPreviewChanged)
     Q_PROPERTY(double colorPreviewClarity READ colorPreviewClarity NOTIFY colorPreviewChanged)
+    Q_PROPERTY(double colorPreviewAreaContrast READ colorPreviewAreaContrast NOTIFY colorPreviewChanged)
     Q_PROPERTY(double colorPreviewLocal READ colorPreviewLocal NOTIFY colorPreviewChanged)
     Q_PROPERTY(QVector4D colorPreviewBaseMap READ colorPreviewBaseMap NOTIFY zoomChanged)
     // Haze: whether its map is ready and read; its strength, the floor of t, the sparing of the sky
@@ -239,7 +249,15 @@ public:
     QVector4D colorPreviewLuminance() const;
     bool colorPreviewUsesBase() const;
     QImage colorPreviewToneBase() const;
+    bool colorPreviewMixes() const;
+    QVector4D colorPreviewMixLow() const;
+    QVector4D colorPreviewMixHigh() const;
+    bool colorPreviewBaseMixed() const;
+    QVector4D colorPreviewBaseMixLow() const;
+    QVector4D colorPreviewBaseMixHigh() const;
+    QMatrix4x4 colorPreviewMixToSrgb() const;
     double colorPreviewClarity() const;
+    double colorPreviewAreaContrast() const;
     double colorPreviewLocal() const;
     QVector4D colorPreviewBaseMap() const;
     bool colorPreviewUsesHaze() const;
@@ -335,6 +353,10 @@ public:
     // grayPicked: temperature and tint, clamped when the colour lay beyond their range, or
     // error saying why the patch was refused.
     Q_INVOKABLE void pickGray(QRectF rect);
+    // The mean colour of a rectangle for the mix of colours to gray, reported the same way with
+    // mixColourPicked: weights, the share of each colour of GrayMix, and presence, from 0 for a
+    // gray, which no mix moves, to 1.
+    Q_INVOKABLE void pickMixColour(QRectF rect);
 
     // Straightening the image as shown, as if the camera had been turned. prepareStraighten reads
     // a reduced copy for previews and finding lines, and reports straightenReady; until then
@@ -380,6 +402,7 @@ signals:
     void shiftChanged();
     void probed(const QVariantMap& pixel);
     void grayPicked(const QVariantMap& result);
+    void mixColourPicked(const QVariantMap& result);
     void straightenReady();
     void drawReady();
     void navigateRequested(int steps);  // positive towards the next image

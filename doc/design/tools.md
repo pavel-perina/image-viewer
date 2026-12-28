@@ -36,7 +36,8 @@ Tools of the large view: crop, straighten, adjust, annotate and the probe. What 
 
 ## Sections of a panel: `ToolSection`
 
-Adjust Colours uses them.
+Adjust Colours and Black and White use them, and share the section of exposure and tone
+(`ToneSection`), whose zones fold away in Black and White.
 
 * Sections are stacked in the order their stages run, so reading order is processing order. No tabs,
   which would hide it. A click on the caption folds one; which are folded is remembered.
@@ -71,8 +72,8 @@ Adjust Colours uses them.
   in the first. The probe closes on its own key.
 * The window has one shortcut each for Enter and Esc, and the page decides. `applyTool()` applies, and
   `enterApplies` says when Enter may: not in the probe, nor while a field has the keys. `stepBack()`
-  takes one step back (stop picking gray, let go of a shape, give up the tool, end a comparison) and
+  takes one step back (stop picking on the picture, let go of a shape, give up the tool, end a comparison) and
   says whether there was one; only if not does the window leave full screen or the image.
-* Comparing goes with Adjust and no other tool.
+* Comparing goes with Adjust and Black and White, which change the look, and with no other tool.
 * The rule is in QML, as it is state of the page. If it grows conditions worth testing apart, it
   moves to C++.

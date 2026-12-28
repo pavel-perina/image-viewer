@@ -59,6 +59,10 @@ qt_add_library(iv_ui STATIC
     tools/overlay_style.h
     tools/probe/probe_overlay.cpp
     tools/probe/probe_overlay.h
+    tools/adjust/gray_mix_overlay.cpp
+    tools/adjust/gray_mix_overlay.h
+    tools/adjust/gray_mixer.cpp
+    tools/adjust/gray_mixer.h
     tools/adjust/gray_pick_overlay.cpp
     tools/adjust/gray_pick_overlay.h
     tools/adjust/tone_graph_view.cpp
@@ -108,6 +112,8 @@ qt_add_qml_module(iv_ui
     QML_FILES
         window/AboutDialog.qml
         tools/adjust/AdjustPanel.qml
+        tools/adjust/BlackWhitePanel.qml
+        tools/adjust/ToneSection.qml
         tools/annotate/AnnotatePanel.qml
         window/BrowserPage.qml
         viewer/ColorPreviewEffect.qml

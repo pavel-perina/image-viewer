@@ -125,3 +125,72 @@ TEST(LocalTone, LocalAloneChangesNothing) {
     edit.local.clarity = 0.5;
     EXPECT_FALSE(edit.isIdentity());
 }
+
+// Why: hills, fog and clouds differ by up to a stop or two over large parts of the picture, which
+// Clarity's base follows and so does not raise. A first version raised only the faintest of them, and
+// was hardly seen on photos. Input: waves, faint and deep, with fine texture at middle gray. The truth:
+// at 1 both at least 1.8 times as deep and the texture as it was; at -1 shallower and never turned over.
+TEST(LocalTone, AreaContrastRaisesAreasAndLeavesTexture) {
+    for (const double depth : {0.3, 1.0}) {
+        const auto wave = [depth](int x) { return depth * std::sin(2 * 3.14159265 * x / 200.0); };
+        const ImageBuffer image = picture(600, 400, [&](int x, int y) { return checker(x, y, -2.5 + wave(x), 0.2); });
+        const auto areas = [](const ImageBuffer& p) {
+            const auto mean = [&](int cx) {
+                double sum = 0;
+                for (int y = 192; y < 208; ++y) {
+                    for (int x = cx - 8; x < cx + 8; ++x) {
+                        sum += stopsAt(p, x, y);
+                    }
+                }
+                return sum / 256;
+            };
+            return mean(248) - mean(352);
+        };
+        ColorEdit more;
+        more.local.area = 1;
+        more.shoulder = false;
+        ColorEdit less;
+        less.local.area = -1;
+        const ImageBuffer raised = applyColor(image, more);
+        EXPECT_GT(areas(raised), 1.8 * areas(image)) << depth;
+        EXPECT_NEAR(depthAround(raised, 248, 200), depthAround(image, 248, 200), 0.05) << depth;
+        const double lowered = areas(applyColor(image, less));
+        EXPECT_LT(lowered, 0.6 * areas(image)) << depth;
+        EXPECT_GT(lowered, 0) << depth;
+    }
+}
+
+// Why: so wide a filter glows widely beside a skyline, which is seen at once. Input: an edge of four
+// stops between flat sides about middle gray, at full strength. The truth: past the pixels at the
+// edge neither side moves by more than 0.35 stops, where a blur as strong moves it by three.
+TEST(LocalTone, AreaContrastHardlyGlowsBesideAStrongEdge) {
+    const ImageBuffer image = picture(600, 400, [](int x, int) { return x < 300 ? -4.5 : -0.5; });
+    ColorEdit edit;
+    edit.local.area = 1;
+    edit.shoulder = false;
+    const ImageBuffer out = applyColor(image, edit);
+    for (int x = 4; x < 600; x += 8) {
+        if (std::abs(x - 300) > 4) {
+            EXPECT_NEAR(stopsAt(out, x, 200), stopsAt(image, x, 200), 0.35) << "at " << x;
+        }
+    }
+}
+
+// Why: on a photo of a street, a bright cloudy sky over darker houses was lifted into plain white.
+// Input: a sky from a twentieth to a third of a stop under white, over a half two stops down, at full
+// strength with the shoulder off, so that nothing else saves it. The truth: all of the sky stays under
+// white and in its order, while the darker half is darkened.
+TEST(LocalTone, AreaContrastKeepsABrightSkyUnderWhite) {
+    const ImageBuffer image = picture(400, 600, [](int x, int y) { return y < 250 ? -0.05 - 0.3 * x / 400 : -2.5; });
+    ColorEdit edit;
+    edit.local.area = 1;
+    edit.shoulder = false;
+    const ImageBuffer out = applyColor(image, edit);
+    double before = 0;
+    for (int x = 4; x < 400; x += 12) {
+        const double stops = stopsAt(out, x, 100);
+        EXPECT_LT(stops, before) << "at " << x;
+        before = stops;
+    }
+    EXPECT_LT(stopsAt(out, 200, 300), -2.5);
+}

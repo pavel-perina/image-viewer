@@ -18,8 +18,11 @@ struct LocalTone {
     // 0 to 1: how much of a pixel's tone the zones and Contrast read from the base; 0 is the
     // global curve, the same for every pixel of a tone.
     double local = 0;
+    // -1 to 1: Area contrast, the difference of whole areas, a hill from the fog behind it, against
+    // a much wider surrounding: raised at 1 by twice of it, taken away at -1. Texture stays.
+    double area = 0;
 
-    bool isIdentity() const { return clarity == 0 && local == 0; }
+    bool isIdentity() const { return clarity == 0 && local == 0 && area == 0; }
     bool operator==(const LocalTone&) const = default;
 };
 
@@ -29,6 +32,13 @@ struct LocalTone {
 inline constexpr float kToneBaseFloor = 100;
 inline constexpr double kToneBaseRadius = 1.0 / 40;
 inline constexpr double kToneBaseEdgeStops = 0.7;
+// What Area contrast compares the base with: the base again, over 1/6 of the long edge. Only
+// what differs by more than about 2 stops counts as an edge, as areas of a photo are a stop or two
+// apart; windows that fit worse than 0.3 stops hardly count, so that edges do not glow
+// (adjust-colours.md has what was measured).
+inline constexpr double kAreaRadius = 1.0 / 6;
+inline constexpr double kAreaEdgeStops = 2;
+inline constexpr double kAreaFitStops = 0.3;
 // The base is computed on a grid of at most this long an edge, and read back between its places
 // for the pixel's own luminance, so its edges stay where the picture has them.
 inline constexpr int kToneBaseGrid = 1536;
@@ -66,18 +76,21 @@ PictureGrid pictureGrid(int width, int height, const std::function<void(int y, f
 
 // The base of the picture's tone.
 ToneBase toneBaseOf(const PictureGrid& grid);
+// Its wide surroundings, for Area contrast: read through the base, not the pixel, so that texture is
+// in neither.
+GuidedMap areaBaseOf(const PictureGrid& grid, const ToneBase& base);
 
 // What a pixel takes from Local tone and Clarity. logLuminance is the pixel's luminance before the
-// edit in the log domain, base the base there, and norm the pixel's tone after white balance and
+// edit in the log domain, base the base there, area the wide one, and norm the pixel's tone after white balance and
 // exposure, as Tone reads it.
 struct LocalToneGain {
     // The norm the zones are read by is the pixel's times this: the base's tone, to the power
     // local, so exposure and white balance count as they do for the pixel.
     double normScale = 1;
-    // Multiplies the pixel's linear light.
-    double clarity = 1;
+    // Multiplies the pixel's linear light: Clarity and Area contrast.
+    double contrast = 1;
 };
-LocalToneGain localToneGain(const LocalTone& tone, float logLuminance, float base, double norm);
+LocalToneGain localToneGain(const LocalTone& tone, float logLuminance, float base, float area, double norm);
 
 // The detail of a pixel in stops: its log against the base, as the domain is a stop wide by
 // ln 2 / ln(1 + k) above the floor, with what is smaller than noise shrunk towards 0.
