@@ -149,6 +149,8 @@ probe_overlay.h
 probe_overlay.cpp
 gray_pick_overlay.h
 gray_pick_overlay.cpp
+gray_mix_overlay.h
+gray_mix_overlay.cpp
 annotate_overlay.h
 annotate_overlay.cpp
 color_table_list.h

@@ -25,18 +25,21 @@ Rectangle {
     property bool sharpResampling: true
     property bool panelRevealed: false
     readonly property bool panelShown: fullScreen ? panelRevealed : panelPinned
-    // The tool at work, one at a time: "crop", "probe", "straighten", "adjust" or "annotate",
+    // The tool at work, one at a time: "crop", "probe", "straighten", "adjust", "blackWhite" or "annotate",
     // or none. Its panel takes the place of the info panel, at full screen too.
     property string tool: ""
     readonly property bool toolActive: tool !== ""
     readonly property bool cropping: tool === "crop"
     readonly property bool probing: tool === "probe"
     readonly property bool straightening: tool === "straighten"
-    readonly property bool adjusting: tool === "adjust"
+    // The two tools that change the look, shown by the colour preview: they compare, show the
+    // histogram and end alike, and differ in their panel.
+    readonly property bool adjusting: tool === "adjust" || tool === "blackWhite"
+    readonly property var lookPanel: tool === "blackWhite" ? blackWhitePanel : adjustPanel
     readonly property bool annotating: tool === "annotate"
     // The panel at the right edge: the tool's, or the info panel with no tool.
     readonly property Item sidePanel: cropping ? cropPanel : probing ? probePanel : straightening ? straightenPanel
-                                    : adjusting ? adjustPanel : annotating ? annotatePanel : panel
+                                    : adjusting ? lookPanel : annotating ? annotatePanel : panel
     readonly property bool toolPanelShown: fullScreen ? panelRevealed : true
     // Whether Enter applies the tool at work. The probe has nothing to apply, and a field or
     // slider of the tool's panel that has the keys takes Enter for its own, then gives them back.
@@ -246,14 +249,24 @@ Rectangle {
         adjustPanel.start()
     }
 
+    function startBlackWhite() {
+        if (!view.editable || view.status !== ImageView.Ready)
+            return
+        leaveTool()
+        tool = "blackWhite"
+        blackWhitePanel.start()
+    }
+
     function applyAdjust() {
         // Before was the picture before the preview, which applying makes neither the original
         // nor the result; the second view lets go of it, as on Cancel.
         if (comparing === "edit")
             stopCompare()
+        const applied = lookPanel
         drop("adjust")
-        if (adjustPanel.changes)
-            adjustPanel.apply()
+        drop("blackWhite")
+        if (applied.changes)
+            applied.apply()
         else
             view.endColorPreview()
     }
@@ -262,6 +275,7 @@ Rectangle {
         if (adjusting && comparing === "edit")
             stopCompare()  // before and after would be the same
         drop("adjust")
+        drop("blackWhite")
         view.endColorPreview()
     }
 
@@ -363,8 +377,8 @@ Rectangle {
     function stepBack() {
         if (annotating)
             escapeAnnotate()
-        else if (adjusting && adjustPanel.picking)
-            adjustPanel.picking = false  // Esc stops picking first, and leaves only after
+        else if (adjusting && lookPanel.picking)
+            lookPanel.picking = false  // Esc stops picking first, and leaves only after
         else if (toolActive && !probing)
             leaveTool()
         else if (comparing !== "")
@@ -542,10 +556,23 @@ Rectangle {
         anchors.fill: surfaceArea
         view: surface.view
         style: overlayStyle
-        visible: page.adjusting && adjustPanel.picking
+        visible: page.tool === "adjust" && adjustPanel.picking
         enabled: visible
         patchSize: adjustPanel.patchSize
         onVisibleChanged: if (!visible) clear()
+    }
+
+    // Lightening and darkening a colour of Black and White on the picture.
+    GrayMixOverlay {
+        id: grayMixOverlay
+        objectName: "grayMixOverlay"
+        anchors.fill: surfaceArea
+        view: surface.view
+        style: overlayStyle
+        visible: page.tool === "blackWhite" && blackWhitePanel.picking
+        enabled: visible
+        onPicked: (patch) => blackWhitePanel.dragStarted(patch)
+        onMoved: (stops) => blackWhitePanel.dragMoved(stops)
     }
 
     OverlayStyle {
@@ -709,12 +736,24 @@ Rectangle {
         id: adjustPanel
         objectName: "adjustPanel"
         view: surface.view
-        active: page.adjusting
-        revealed: page.adjusting && page.toolPanelShown
+        active: page.tool === "adjust"
+        revealed: active && page.toolPanelShown
         animated: page.panelAnimated
         onApplyRequested: page.applyAdjust()
         onCancelRequested: page.cancelAdjust()
         onDoneEditing: (grayPick.visible ? grayPick : surface).forceActiveFocus()
+    }
+
+    BlackWhitePanel {
+        id: blackWhitePanel
+        objectName: "blackWhitePanel"
+        view: surface.view
+        active: page.tool === "blackWhite"
+        revealed: active && page.toolPanelShown
+        animated: page.panelAnimated
+        onApplyRequested: page.applyAdjust()
+        onCancelRequested: page.cancelAdjust()
+        onDoneEditing: (grayMixOverlay.visible ? grayMixOverlay : surface).forceActiveFocus()
     }
 
     ProbePanel {

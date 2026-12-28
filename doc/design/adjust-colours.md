@@ -8,6 +8,8 @@ values with no reference to the picture, so a batch can repeat it. The panel is 
 
 | Stage | Works on | Set in section |
 | --- | --- | --- |
+| Haze | linear light | Local contrast |
+| Colours mixed to gray | linear light, by Oklab hue | [Black and White](#black-and-white) only |
 | White balance and exposure, one matrix | linear light | White balance; Exposure and tone |
 | Tone, one table of gains | linear light, in stops | Exposure and tone |
 | A curve | samples as stored | none, kept for a free curve |
@@ -152,8 +154,39 @@ it came.
   the gain that keeps the mean log luminance of 4096 samples of the grid where it was. Haze then
   changes contrast and colour rather than exposure. The preview takes the same gain from the same
   samples.
-* Haze is a slider of Local contrast, under Clarity, until the Detail tab. Its map rides in the
-  lower half of the base's texture; alpha stays 1, as an upload premultiplied a float texture by it.
+* Haze is a slider of Local contrast, under Clarity, until the Detail tab. Its map rides in
+  the base's texture, below the base; alpha stays 1, as an upload premultiplied a float texture by it.
+
+## Black and White
+
+Edit > Black and White (Shift+A) is a panel of its own over the same edit, with a mix of colours to
+gray in it (`core/color/gray_mix.h`). A panel apart, as a gray picture has no use for white balance,
+saturation or colour tables, and colours to gray would be one section too many in Adjust.
+
+* **Neutral is Grayscale > Perceptual Lightness:** the gray is the cube of Oklab's L. The one-click
+  commands stay for a gray without questions, Luma as JPEG has it among them.
+* **Eight colours,** red, orange, yellow, green, cyan, blue, violet and magenta, each up to 3 EV up or
+  down, at their hues in Oklab. A hue between two takes both, by shares along a cosine that make 1
+  together, so a sky of many blues shows no line where one slider ends.
+* **Grays hold still.** The gain fades with chroma *over lightness*, from 0.12 down to 0.01: by chroma
+  alone, a dark blue would count as gray and the same sky would be filtered in the light and not in
+  the shadow. 0.05 is added to the lightness, or the colour noise of near-black would count as colour.
+* **Filters** (yellow, orange, red, green, blue) are only starting values of the eight, chosen for
+  what the glass is used for, not computed from its transmission. No filter dims the whole picture,
+  as grays hold still.
+* **Haze comes before the mix,** as it is known by the darkest channel of the colours; in gray there
+  is only brightness, and a white wall counts as haze. It therefore stands in the panel's first
+  section, over the filter.
+* **Clarity reads the mixed gray,** its base too. By the picture's own luminance, sky and leaves can be
+  equal where a red filter sets them 2 EV apart, and the edge the filter makes was then taken for
+  detail and exaggerated, or lost.
+* **The base while a colour is dragged:** the preview makes it again on a worker, one at a time and
+  always for the latest mix. Until it arrives the shader keeps the old base and measures detail by
+  the mix *that base was made with*, so the two always agree, while the gray shown follows the hand.
+  The haze's maps do not depend on the mix and are kept.
+* **On Picture:** a press takes the mean colour of a spot of 9 points and dragging it up or down moves
+  that hue, a stop for 100 points, by the two sliders it lies between. It is a mode with a button, as
+  Pick Gray is, because a drag otherwise moves the picture. A gray spot says that no filter moves it.
 
 ## Saturation and vibrance
 

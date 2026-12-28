@@ -96,6 +96,8 @@ Every edit can be undone and redone, and leaving an edited picture asks first.
   whites, blacks, contrast) with a graph of the curve, clarity, haze removal, saturation and
   vibrance in the Oklab colour space, and colour tables from `.cube` files, previewed live on
   the GPU. Brightening rolls off into white instead of cutting the lights off.
+* **Black and White:** colour filters or eight colours made lighter or darker, also by dragging on
+  the picture, haze, exposure and tone, and Clarity.
 * **Annotate** with lines, arrows, rectangles, ellipses, highlighter, pixelated boxes, text and
   numbered points, each movable and restyled until applied.
 * **Frame** with up to three borders and a soft shadow.
@@ -175,7 +177,7 @@ The essentials; the full list is in [doc/keyboard.md](doc/keyboard.md).
 | F11 | Full screen |
 | I | Info panel |
 | Ctrl+F, / | Filter the folder by name |
-| X, S, A, D | Crop, Straighten, Adjust Colours, Annotate; once the open tool is applied or cancelled |
+| X, S, A, Shift+A, D | Crop, Straighten, Adjust Colours, Black and White, Annotate; once the open tool is applied or cancelled |
 | B | Before and after |
 | Ctrl+Z, Ctrl+Shift+Z | Undo, Redo |
 | Ctrl+S, Ctrl+Shift+S | Save, Save As |
