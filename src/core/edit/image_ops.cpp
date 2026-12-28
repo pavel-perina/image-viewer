@@ -14,6 +14,7 @@
 
 #include "core/model/bands.h"
 #include "core/color/color.h"
+#include "core/color/gray_mix.h"
 #include "core/color/oklab.h"
 
 namespace iv {
@@ -992,7 +993,7 @@ ImageBuffer toGray(const ImageBuffer& source, GrayMethod method, const Matrix3& 
     if (format == PixelFormat::Gray8 || format == PixelFormat::Gray16 || format == PixelFormat::Gray32F) {
         return source;
     }
-    const Matrix3 toSrgb = rgbToXyz(kSrgbPrimaries).inverse() * workingSpace;
+    const Matrix3 toSrgb = toLinearSrgb(workingSpace);
     const ImageBuffer target = ImageBuffer::create(source.size(), format).withAlpha(source.hasAlpha());  // alpha is copied as it is
     std::atomic<bool> stopped = false;
     inBands(source.height(), source.width(), [&](int firstRow, int endRow) {

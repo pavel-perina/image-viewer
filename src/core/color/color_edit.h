@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "core/color/color.h"
+#include "core/color/gray_mix.h"
 #include "core/color/haze.h"
 #include "core/color/local_tone.h"
 #include "core/model/image_buffer.h"
@@ -133,6 +134,10 @@ double vibrantChroma(double lightness, double chroma, double hue, double vibranc
 inline constexpr double kMaxExposure = 3;
 
 struct ColorEdit {
+    // Colours turned to gray, by how bright each is to become; none keeps them. Only haze comes
+    // before it, as haze is known by its colour. All that follows reads the gray, Clarity's base
+    // too, and takes the picture as a gray one: white balance, chroma and the cube are left out.
+    std::optional<GrayMix> grayMix;
     WhiteBalance whiteBalance;
     // In stops: linear light times 2 to this power, so +1 is twice the light and black stays
     // black. Part of the white balance stage, as it is a gain in linear light too.
@@ -164,9 +169,10 @@ struct ColorEdit {
     double cubeStrength = 1;
 
     // The cube, unless there is none or none of it is taken.
-    const ColorCube* usedCube() const { return cubeStrength > 0 ? cube.get() : nullptr; }
-    bool isIdentity() const { return whiteBalance.isIdentity() && exposure == 0 && zones.isIdentity() && local.clarity == 0 && haze.isIdentity() && tone.isIdentity() && lightness.isIdentity() && chroma == 1 && vibrance == 0 && !usedCube(); }
-    bool usesOklab() const { return !lightness.isIdentity() || chroma != 1 || vibrance != 0; }
+    const ColorCube* usedCube() const { return cubeStrength > 0 && !grayMix ? cube.get() : nullptr; }
+    bool isIdentity() const { return !grayMix && whiteBalance.isIdentity() && exposure == 0 && zones.isIdentity() && local.clarity == 0 && haze.isIdentity() && tone.isIdentity() && lightness.isIdentity() && chroma == 1 && vibrance == 0 && !usedCube(); }
+    bool usesOklab() const { return !lightness.isIdentity() || (!grayMix && (chroma != 1 || vibrance != 0)); }
+    bool usesHaze() const { return !haze.isIdentity(); }
     bool operator==(const ColorEdit& other) const;
 };
 
@@ -216,8 +222,9 @@ struct ToneGraph {
 ToneGraph toneGraph(const StopsHistogram& before, const ColorEdit& edit, int curvePoints = 241);
 
 // A picture as stored on the grid Clarity, Local tone and Haze read: linear light, and luminance
-// by the weights of its working space; a gray picture's value is its own.
-PictureGrid pictureGridOf(const ImageBuffer& picture, const std::array<double, 3>& luminance);
+// by the weights of its working space; a gray picture's value is its own. With a mix, it is the
+// gray the mix makes.
+PictureGrid pictureGridOf(const ImageBuffer& picture, const Matrix3& workingSpace, const std::optional<GrayMix>& mix = {});
 
 // Whether an edit reads the base at all: Clarity does, Local only when there are zones to read.
 bool readsToneBase(const ColorEdit& edit);

@@ -1,5 +1,7 @@
 #include "ui/viewer/image_view.h"
 
+#include "core/color/gray_mix.h"
+#include "core/color/oklab.h"
 #include "core/color/local_tone.h"
 
 #include <QDateTime>
@@ -323,10 +325,24 @@ struct ImageView::Impl {
     std::shared_ptr<const ToneGraph> toneGraph;
     // What Clarity, Local tone and Haze read, for the shader: made once for a picture, on a
     // reduced level in a group of its own, the first time the edit reads any of it. The texture
-    // holds the coefficients in red and green: the base's in its upper half, the haze's below.
+    // holds the coefficients in red and green: the base's, the haze's below, then the base of the
+    // gray that colours are mixed to.
     WorkQueue::GroupId toneBaseGroup = queue.createGroup();
     std::uint64_t toneBaseRequest = 0;
     bool toneBaseAsked = false;
+    bool toneBaseRunning = false;
+    // The mix of colours to gray the maps were last asked for with, and that of those there are.
+    // They are made again when it changes, one at a time and always for the latest; until they
+    // arrive, the shader measures detail by the mix of those it has, so the two always agree.
+    std::optional<GrayMix> toneBaseAskedMix;
+    std::optional<GrayMix> toneBaseMix;
+    // The level they are made from and what the mix does not change, kept while it may.
+    struct ToneBaseSource {
+        ImageBuffer pixels;
+        ToneBase base;
+        std::shared_ptr<const HazeMap> haze;
+    };
+    std::shared_ptr<const ToneBaseSource> toneBaseSource;
     QImage toneBaseImage;
     std::shared_ptr<const HazeMap> hazeMap;
 
@@ -429,7 +445,14 @@ struct ImageView::Impl {
         // marked unused: the preview's lookup image holds the curves after the cube's slices,
         // and the shader finds them by the cube's size, so the two must agree.
         const double strength = std::clamp(value("cubeStrength", 1), 0.0, 1.0);
-        if (settings.value(QStringLiteral("cube"), true).toBool() && strength > 0 && !gray()) {
+        const QVariantList mix = settings.value(QStringLiteral("grayMix")).toList();
+        if (mix.size() == static_cast<qsizetype>(GrayMix::kColours) && !gray()) {
+            edit.grayMix.emplace();
+            for (std::size_t i = 0; i < GrayMix::kColours; ++i) {
+                edit.grayMix->stops[i] = std::clamp(mix[static_cast<qsizetype>(i)].toDouble(), -kMaxGrayMixStops, kMaxGrayMixStops);
+            }
+        }
+        if (!edit.grayMix && settings.value(QStringLiteral("cube"), true).toBool() && strength > 0 && !gray()) {
             edit.cube = colorCube;
             edit.cubeStrength = strength;
         }
@@ -458,16 +481,26 @@ struct ImageView::Impl {
             queue.cancelGroup(toneBaseGroup);
             ++toneBaseRequest;
             toneBaseAsked = false;
+            toneBaseRunning = false;
+            toneBaseSource.reset();
             if (!toneBaseImage.isNull()) {
                 toneBaseImage = {};
                 hazeMap.reset();
                 emit q->colorPreviewChanged();
             }
         }
-        if (!source || !colorPreview || !readsPictureGrid(*colorPreview) || toneBaseAsked) {
+        if (!colorPreview) {
+            toneBaseSource.reset();
+        }
+        if (!source || !colorPreview || !readsPictureGrid(*colorPreview)) {
+            return;
+        }
+        if (toneBaseAsked && (toneBaseRunning || toneBaseAskedMix == colorPreview->grayMix)) {
             return;
         }
         toneBaseAsked = true;
+        toneBaseRunning = true;
+        toneBaseAskedMix = colorPreview->grayMix;
         // The smallest level that still fills the base's grid.
         int level = 0;
         const auto all = levels();
@@ -477,26 +510,31 @@ struct ImageView::Impl {
             }
         }
         const Matrix3 space = workingSpace();
-        const std::array<double, 3> luminance{space.m[3], space.m[4], space.m[5]};
         const std::uint64_t request = toneBaseRequest;
         queue.submit(toneBaseGroup, kHistogramPriority,
-                     [this, source = source, page = page, level, orientation = subimage().orientation, luminance, request](std::stop_token stop) {
+                     [this, source = source, page = page, level, orientation = subimage().orientation, space, mix = toneBaseAskedMix, kept = toneBaseSource, request](std::stop_token stop) {
             QImage image;
-            std::shared_ptr<const HazeMap> haze;
+            std::shared_ptr<const ToneBaseSource> made = kept;
             try {
-                auto pixels = readLevel(*source, page, level, stop);
-                if (pixels && !stop.stop_requested()) {
-                    const PictureGrid grid = pictureGridOf(applyOrientation(*pixels, orientation, stop), luminance);
-                    const ToneBase base = toneBaseOf(grid);
-                    haze = std::make_shared<const HazeMap>(hazeMapOf(grid, base));
-                    const GuidedCoefficients& tone = base.coefficients;
-                    const GuidedCoefficients& dark = haze->darkness.coefficients;
-                    // The base above, the haze below; alpha stays 1, as an upload may
-                    // premultiply by it.
+                if (!made) {
+                    if (auto pixels = readLevel(*source, page, level, stop); pixels && !stop.stop_requested()) {
+                        auto fresh = std::make_shared<ToneBaseSource>();
+                        fresh->pixels = applyOrientation(*pixels, orientation, stop);
+                        const PictureGrid grid = pictureGridOf(fresh->pixels, space);
+                        fresh->base = toneBaseOf(grid);
+                        fresh->haze = std::make_shared<const HazeMap>(hazeMapOf(grid, fresh->base));
+                        made = std::move(fresh);
+                    }
+                }
+                if (made && !stop.stop_requested()) {
+                    const ToneBase mixed = mix ? toneBaseOf(pictureGridOf(made->pixels, space, mix)) : ToneBase{};
+                    const GuidedCoefficients& tone = made->base.coefficients;
+                    const std::array maps{&tone, &made->haze->darkness.coefficients, mix ? &mixed.coefficients : &tone};
+                    // One map below another; alpha stays 1, as an upload may premultiply by it.
                     const int h = tone.a.height;
-                    image = QImage(tone.a.width, 2 * h, QImage::Format_RGBA32FPx4);
-                    for (int y = 0; y < 2 * h; ++y) {
-                        const GuidedCoefficients& map = y < h ? tone : dark;
+                    image = QImage(tone.a.width, static_cast<int>(maps.size()) * h, QImage::Format_RGBA32FPx4);
+                    for (int y = 0; y < image.height(); ++y) {
+                        const GuidedCoefficients& map = *maps[static_cast<std::size_t>(y / h)];
                         auto* line = reinterpret_cast<float*>(image.scanLine(y));
                         for (int x = 0; x < tone.a.width; ++x) {
                             line[4 * x] = map.a.at(x, y % h);
@@ -509,16 +547,28 @@ struct ImageView::Impl {
             } catch (const std::bad_alloc&) {
                 qWarning() << "Not enough memory for the maps of Clarity and Haze";
             }
-            QMetaObject::invokeMethod(q, [this, request, image = std::move(image), haze = std::move(haze)] {
-                if (request != toneBaseRequest || image.isNull()) {
+            QMetaObject::invokeMethod(q, [this, request, mix, image = std::move(image), made = std::move(made)] {
+                if (request != toneBaseRequest) {
                     return;
                 }
+                toneBaseRunning = false;
+                if (image.isNull()) {
+                    return;
+                }
+                toneBaseMix = mix;
+                if (colorPreview && colorPreview->grayMix) {
+                    toneBaseSource = made;
+                }
                 toneBaseImage = image;
-                hazeMap = haze;
+                hazeMap = made->haze;
                 emit q->colorPreviewChanged();
+                updateToneBase();  // for what changed meanwhile
             });
         });
     }
+
+    template <typename MakeResult>
+    void measurePatch(QRectF rect, MakeResult makeResult, void (ImageView::*report)(const QVariantMap&));
 
     // The edit the graph shows: the preview's, or none.
     ColorEdit graphedEdit() const {
@@ -546,6 +596,7 @@ struct ImageView::Impl {
         ColorEdit measured;
         measured.whiteBalance = gray() ? WhiteBalance{} : edit.whiteBalance;
         measured.workingSpace = edit.workingSpace;
+        measured.grayMix = edit.grayMix;
         measured.toneNorm = edit.toneNorm;
         if (measured != toneMeasuredFor || pictureChanged) {
             toneMeasuredFor = measured;
@@ -1564,12 +1615,12 @@ double ImageView::colorPreviewCubeStrength() const {
 
 double ImageView::colorPreviewChroma() const {
     const auto& preview = m_impl->colorPreview;
-    return preview && !grayImage() ? preview->chroma : 1.0;
+    return preview && !preview->grayMix && !grayImage() ? preview->chroma : 1.0;
 }
 
 double ImageView::colorPreviewVibrance() const {
     const auto& preview = m_impl->colorPreview;
-    return preview && !grayImage() ? preview->vibrance : 0.0;
+    return preview && !preview->grayMix && !grayImage() ? preview->vibrance : 0.0;
 }
 
 bool ImageView::colorPreviewProtectSkin() const {
@@ -1658,13 +1709,13 @@ QImage ImageView::colorPreviewToneBase() const {
         return m_impl->toneBaseImage;
     }
     // A texture there must be; this one is never read.
-    QImage none(1, 2, QImage::Format_RGBA32FPx4);
+    QImage none(1, 3, QImage::Format_RGBA32FPx4);
     none.fill(Qt::black);
     return none;
 }
 
 bool ImageView::colorPreviewUsesHaze() const {
-    return m_impl->colorPreview && !m_impl->colorPreview->haze.isIdentity() && m_impl->hazeMap;
+    return m_impl->colorPreview && m_impl->colorPreview->usesHaze() && m_impl->hazeMap;
 }
 
 QVector4D ImageView::colorPreviewHaze() const {
@@ -1690,6 +1741,29 @@ QVector4D ImageView::colorPreviewAirlight() const {
     const auto& a = m_impl->hazeMap->airlight;
     return {a[0], a[1], a[2], 0};
 }
+
+namespace {
+
+QVector4D mixPart(const std::optional<GrayMix>& mix, std::size_t from) {
+    const auto at = [&](std::size_t i) { return mix ? static_cast<float>(mix->stops[from + i]) : 0.0F; };
+    return {at(0), at(1), at(2), at(3)};
+}
+
+}  // namespace
+
+bool ImageView::colorPreviewMixes() const { return m_impl->colorPreview && m_impl->colorPreview->grayMix && !grayImage(); }
+
+QVector4D ImageView::colorPreviewMixLow() const { return mixPart(colorPreviewMixes() ? m_impl->colorPreview->grayMix : std::nullopt, 0); }
+
+QVector4D ImageView::colorPreviewMixHigh() const { return mixPart(colorPreviewMixes() ? m_impl->colorPreview->grayMix : std::nullopt, 4); }
+
+bool ImageView::colorPreviewBaseMixed() const { return m_impl->toneBaseMix && !grayImage(); }
+
+QVector4D ImageView::colorPreviewBaseMixLow() const { return mixPart(m_impl->toneBaseMix, 0); }
+
+QVector4D ImageView::colorPreviewBaseMixHigh() const { return mixPart(m_impl->toneBaseMix, 4); }
+
+QMatrix4x4 ImageView::colorPreviewMixToSrgb() const { return toMatrix4x4(toLinearSrgb(m_impl->workingSpace())); }
 
 double ImageView::colorPreviewClarity() const { return m_impl->colorPreview ? m_impl->colorPreview->local.clarity : 0; }
 
@@ -2123,7 +2197,32 @@ void ImageView::probe(QPointF point) {
 }
 
 void ImageView::pickGray(QRectF rect) {
-    Impl& d = *m_impl;
+    m_impl->measurePatch(rect, [this](const std::array<double, 3>& mean, const Matrix3& space) {
+        const WhiteBalanceFit fit = whiteBalanceFor(mean, space);
+        return QVariantMap{{QStringLiteral("temperature"), fit.balance.kelvin},
+                           {QStringLiteral("tint"), fit.balance.tint},
+                           {QStringLiteral("clamped"), fit.clamped}};
+    }, &ImageView::grayPicked);
+}
+
+void ImageView::pickMixColour(QRectF rect) {
+    m_impl->measurePatch(rect, [](const std::array<double, 3>& mean, const Matrix3& space) {
+        const std::array<double, 3> srgb = toLinearSrgb(space) * mean;
+        const Oklab lab = linearToOklab(srgb[0], srgb[1], srgb[2]);
+        QVariantList weights;
+        for (const double weight : grayMixWeights(std::atan2(lab.b, lab.a) * 180 / std::numbers::pi)) {
+            weights.append(weight);
+        }
+        return QVariantMap{{QStringLiteral("weights"), weights},
+                           {QStringLiteral("presence"), grayMixPresence(lab.L, std::hypot(lab.a, lab.b))}};
+    }, &ImageView::mixColourPicked);
+}
+
+// The mean colour of a rectangle of the image as shown, made into a result on a worker and
+// reported with a signal; a result with "error" says why there is none.
+template <typename MakeResult>
+void ImageView::Impl::measurePatch(QRectF rect, MakeResult makeResult, void (ImageView::*report)(const QVariantMap&)) {
+    Impl& d = *this;
     if (!d.source || d.status != Status::Ready) {
         return;
     }
@@ -2143,7 +2242,7 @@ void ImageView::pickGray(QRectF rect) {
     const int height = std::max(1, static_cast<int>(std::lround(stored.height)));
     const std::uint64_t request = ++d.probeRequest;
     d.queue.submit(d.group, kProbePriority,
-                   [this, source = d.source, page = d.page, space = d.workingSpace(), x, y, width, height,
+                   [this, source = d.source, page = d.page, space = d.workingSpace(), x, y, width, height, makeResult, report,
                     request](std::stop_token stop) {
         const auto mean = patchAverage(*source, page, x, y, width, height, stop);
         if (!mean && stop.stop_requested()) {
@@ -2151,16 +2250,13 @@ void ImageView::pickGray(QRectF rect) {
         }
         QVariantMap result;
         if (mean) {
-            const WhiteBalanceFit fit = whiteBalanceFor(*mean, space);
-            result.insert(QStringLiteral("temperature"), fit.balance.kelvin);
-            result.insert(QStringLiteral("tint"), fit.balance.tint);
-            result.insert(QStringLiteral("clamped"), fit.clamped);
+            result = makeResult(*mean, space);
         } else {
             result.insert(QStringLiteral("error"), QString::fromStdString(mean.error()));
         }
-        QMetaObject::invokeMethod(this, [this, request, result = std::move(result)] {
-            if (request == m_impl->probeRequest) {
-                emit this->grayPicked(result);
+        QMetaObject::invokeMethod(q, [this, request, report, result = std::move(result)] {
+            if (request == probeRequest) {
+                emit (q->*report)(result);
             }
         });
     });

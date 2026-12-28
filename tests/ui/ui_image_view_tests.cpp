@@ -1130,6 +1130,18 @@ TEST(ColorPreview, TheShaderShowsWhatApplyingGivesWithClarityLocalAndHaze) {
     compare({{QStringLiteral("haze"), -0.6}, {QStringLiteral("clarity"), 0.4}, {QStringLiteral("local"), 1.0},
              {QStringLiteral("shadows"), 1.0}});
 
+    // Colours to gray: alone, under a strong filter with tone, and with Clarity, whose base has to
+    // be made again from the new gray; colour settings beside it are left out by both.
+    const QVariantList none{0, 0, 0, 0, 0, 0, 0, 0};
+    const QVariantList strong{1.0, 0.8, 0.3, -0.6, -1.3, -1.8, -0.8, 0.5};
+    const QString mix = QStringLiteral("grayMix");
+    comparePreviewWithApply(view, window, {{mix, none}}, 300, 200, image.pixel, 4);
+    comparePreviewWithApply(view, window, {{mix, strong}, {QStringLiteral("contrast"), 0.4}, {QStringLiteral("saturation"), 1.6}}, 300, 200, image.pixel, 4);
+    const QVariantMap mixed{{mix, strong}, {QStringLiteral("clarity"), 0.8}};
+    view->previewColors(mixed);
+    EXPECT_TRUE(waitUntil([&] { return view->colorPreviewUsesBase() && view->colorPreviewBaseMixed() && view->colorPreviewBaseMixLow().x() == 1.0F; }));
+    comparePreviewWithApply(view, window, mixed, 300, 200, image.pixel, 4);
+
     // Zoomed out with sharp resampling the shader sees the level's texels, so the base is placed
     // by them: the dark square's edges must fall where applying puts them, else Clarity would
     // brighten a band along them.
