@@ -187,7 +187,7 @@ the panels of the tools in [tools.md](tools.md).
 * The thumbnails, the file chooser's lists and every `AppScrollArea` (settings pages, tool
   panels) coast on after a quick touchpad swipe, as browsers and GTK programs do. libinput,
   which reads touchpads on Linux, sends the swipe and its end but no coasting; each program
-  adds its own, and Qt's Flickable does not. `TouchpadInertia`, attached to a Flickable,
+  adds its own, and Qt's Flickable does not. `ScrollFeel`, attached to a Flickable,
   measures the swipe's speed when the fingers leave and starts the Flickable's own flick with
   it, so that it slows by `flickDeceleration` and a click stops it like any flick. The next
   swipe stops it too.
@@ -197,12 +197,22 @@ the panels of the tools in [tools.md](tools.md).
   starts half as fast again, up to 8000 px/s: from the swipe's own speed, and under the
   Flickable's greatest of 2500 px/s, which is meant for touch screens, it coasted too short a
   way next to a browser.
-* A touchpad is told by the phases of its swipe; a mouse wheel sends none and is not touched.
+* A touchpad is told by the phases of its swipe; a mouse wheel sends none.
   A swipe that ends slower than 200 px/s, or after the fingers stood 50 ms, stays where it was
   left, so that placing a view exactly is not spoiled.
 * Where the system coasts itself (macOS) Qt delivers that as wheel events of their own phase;
-  seeing one, `TouchpadInertia` stops its flick and stays out of the way from then on.
+  seeing one, `ScrollFeel` stops its flick and stays out of the way from then on.
   Windows' precision touchpads send wheel steps without phases, which are left as they are.
 * It is on without a setting, as in GTK. The Flickable's constant slowing is a start; browsers
   slow more like friction, and an animation of our own replaces the flick if it feels wrong.
 * Menus and short lists, which a swipe does not carry far, are left without it.
+
+## The mouse wheel in lists (2026-12-28)
+
+* A notch scrolls the thumbnails by a row, and other lists and panels by 120 pixels, with the system
+  at its usual three lines a notch, and in proportion at others, up to what is in view. Qt's 72
+  pixels were a quarter of a large thumbnail.
+* Notches add up, each in a glide of 150 ms, with no greatest speed. Qt holds the wheel to the
+  2500 px/s meant for touch screens, so a fast turn gained little in a large folder.
+* `ScrollFeel` does this too, for whole notches alone (multiples of 120). Smaller steps, which
+  Windows' touchpads send, are left to Qt. A key, the scroll bar or a swipe ends the glide.

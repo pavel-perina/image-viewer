@@ -1,9 +1,13 @@
-#include "kit/controls/touchpad_inertia.h"
+#include "kit/controls/scroll_feel.h"
 
+#include <QEasingCurve>
+#include <QGuiApplication>
 #include <QMetaObject>
 #include <QPointer>
+#include <QStyleHints>
 #include <QWheelEvent>
 
+#include <algorithm>
 #include <cmath>
 
 namespace iv {
@@ -68,11 +72,28 @@ std::optional<QPointF> SwipeSpeed::atEnd(qint64 timeMs) const {
     return speed;
 }
 
-TouchpadInertia::TouchpadInertia(QObject* flickable) : QObject(flickable), m_flickable(flickable) {}
+ScrollFeel::ScrollFeel(QObject* flickable) : QObject(flickable), m_flickable(flickable) {
+    for (Glide* glide : {&m_across, &m_down}) {
+        glide->animation.setDuration(kGlideMs);
+        glide->animation.setEasingCurve(QEasingCurve::OutCubic);
+        connect(&glide->animation, &QVariantAnimation::valueChanged, this, [this, glide](const QVariant& value) {
+            if (glide->animation.state() != QAbstractAnimation::Running) {
+                return;  // told of the start value while being set up
+            }
+            // Moved by something else meanwhile, such as a key or the scroll bar, which wins.
+            if (std::abs(m_flickable->property(glide->position).toDouble() - glide->last) > 0.5) {
+                glide->animation.stop();
+                return;
+            }
+            m_flickable->setProperty(glide->position, value);
+            glide->last = m_flickable->property(glide->position).toDouble();
+        });
+    }
+}
 
-TouchpadInertia* TouchpadInertia::qmlAttachedProperties(QObject* object) { return new TouchpadInertia(object); }
+ScrollFeel* ScrollFeel::qmlAttachedProperties(QObject* object) { return new ScrollFeel(object); }
 
-void TouchpadInertia::setEnabled(bool enabled) {
+void ScrollFeel::setEnabled(bool enabled) {
     if (enabled == m_enabled) {
         return;
     }
@@ -81,18 +102,93 @@ void TouchpadInertia::setEnabled(bool enabled) {
         m_flickable->installEventFilter(this);
     } else {
         m_flickable->removeEventFilter(this);
+        stopGliding();
     }
     emit enabledChanged();
 }
 
-bool TouchpadInertia::eventFilter(QObject* watched, QEvent* event) {
-    if (watched == m_flickable && event->type() == QEvent::Wheel) {
-        onWheel(*static_cast<QWheelEvent*>(event));
+void ScrollFeel::setNotch(double pixels) {
+    if (pixels == m_notch) {
+        return;
     }
+    m_notch = pixels;
+    emit notchChanged();
+}
+
+void ScrollFeel::stopGliding() {
+    m_across.animation.stop();
+    m_down.animation.stop();
+}
+
+bool ScrollFeel::eventFilter(QObject* watched, QEvent* event) {
+    if (watched != m_flickable || event->type() != QEvent::Wheel) {
+        return false;
+    }
+    const auto& wheel = *static_cast<QWheelEvent*>(event);
+    if (onNotches(wheel)) {
+        event->accept();
+        return true;
+    }
+    stopGliding();
+    onSwipe(wheel);
     return false;  // the Flickable scrolls as ever; this only adds the coasting after
 }
 
-void TouchpadInertia::onWheel(const QWheelEvent& event) {
+// Whether the event was a mouse wheel's and moved the view. At the end of the content it does
+// not, and the Flickable passes the event on to what is behind, as ever.
+bool ScrollFeel::onNotches(const QWheelEvent& event) {
+    const QPoint angle = event.angleDelta();
+    if (event.phase() != Qt::NoScrollPhase || !event.pixelDelta().isNull() || angle.isNull() ||
+        angle.x() % QWheelEvent::DefaultDeltasPerStep != 0 || angle.y() % QWheelEvent::DefaultDeltasPerStep != 0 ||
+        !m_flickable->property("interactive").toBool()) {
+        return false;
+    }
+    const auto number = [this](const char* name) { return m_flickable->property(name).toDouble(); };
+    const double width = number("width");
+    const double height = number("height");
+    const double left = number("originX") - number("leftMargin");
+    const double top = number("originY") - number("topMargin");
+    const bool across = glide(m_across, angle.x(), left, number("originX") + number("contentWidth") + number("rightMargin") - width, width);
+    const bool down = glide(m_down, angle.y(), top, number("originY") + number("contentHeight") + number("bottomMargin") - height, height);
+    if (across || down) {
+        emit wheeled();
+    }
+    return across || down;
+}
+
+bool ScrollFeel::glide(Glide& glide, int angle, double least, double most, double inView) {
+    if (angle == 0 || most <= least) {
+        return false;
+    }
+    constexpr double kUsualLines = 3;
+    const int lines = QGuiApplication::styleHints()->wheelScrollLines();
+    // Windows can be set to a whole screen at a time, which comes as a negative or a huge number.
+    const double step = lines < 0 ? inView : std::min(inView, m_notch * lines / kUsualLines);
+    const double notches = -angle / static_cast<double>(QWheelEvent::DefaultDeltasPerStep);
+
+    const double now = m_flickable->property(glide.position).toDouble();
+    // Notches add up while they go the same way; turning back starts from where the view is.
+    double from = now;
+    if (glide.animation.state() == QAbstractAnimation::Running) {
+        const double target = glide.animation.endValue().toDouble();
+        if ((target - now) * notches > 0) {
+            from = target;
+        }
+    }
+    const double to = std::clamp(std::round(from + notches * step), least, most);
+    if (std::abs(to - now) < 0.5) {
+        return false;
+    }
+    glide.animation.stop();
+    QMetaObject::invokeMethod(m_flickable, "cancelFlick");
+    glide.last = now;
+    glide.animation.setStartValue(now);
+    glide.animation.setEndValue(to);
+    glide.animation.start();
+    return true;
+}
+
+void ScrollFeel::onSwipe(const QWheelEvent& event) {
     if (m_systemCoasts) {
         return;
     }

@@ -69,6 +69,8 @@ DialogWindow {
                 anchors.fill: parent
                 anchors.margins: 1
                 clip: true
+                ScrollFeel.enabled: true
+                ScrollFeel.notch: cellHeight  // a row
                 focus: true
                 model: builder
                 cellWidth: 150

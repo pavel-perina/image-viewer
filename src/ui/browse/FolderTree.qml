@@ -77,6 +77,8 @@ TreeView {
     onRowsChanged: if (following) followTimer.restart()
     onHeightChanged: if (following) followTimer.restart()
     onMovementStarted: following = false
+    ScrollFeel.enabled: true
+    ScrollFeel.onWheeled: following = false
     PointHandler {
         onActiveChanged: if (active) tree.following = false
     }

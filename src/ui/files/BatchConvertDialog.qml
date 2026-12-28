@@ -343,6 +343,7 @@ DialogWindow {
                     anchors.fill: parent
                     anchors.margins: Theme.paneInset
                     clip: true
+                    ScrollFeel.enabled: true
                     spacing: Theme.panelSpacing
                     model: plan
                     currentIndex: -1

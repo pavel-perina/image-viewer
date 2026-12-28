@@ -41,8 +41,8 @@ slider_scale.h
 slider_scale.cpp
 key_names.h
 key_names.cpp
-touchpad_inertia.h
-touchpad_inertia.cpp
+scroll_feel.h
+scroll_feel.cpp
 SearchCombo.qml
 SuggestField.qml
 MatchList.qml

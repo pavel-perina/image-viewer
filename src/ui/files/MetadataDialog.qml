@@ -313,6 +313,7 @@ DialogWindow {
                     anchors.fill: parent
                     anchors.margins: Theme.paneInset
                     clip: true
+                    ScrollFeel.enabled: true
                     spacing: Theme.panelSpacing
                     model: dialog.rows
                     ScrollBar.vertical: AppScrollBar {

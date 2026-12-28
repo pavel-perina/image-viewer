@@ -1,5 +1,5 @@
-// Coasting after a touchpad swipe: how fast the swipe went from the steps the touchpad sent,
-// and a Flickable that coasts on with TouchpadInertia, as one does after a flick on a screen.
+// The mouse wheel's notches, and coasting after a touchpad swipe: how fast the swipe went from the steps the touchpad sent,
+// and a Flickable that coasts on with ScrollFeel, as one does after a flick on a screen.
 // The swipes are made up, as Qt delivers them from libinput on Wayland: a begin, steps in
 // pixels at steady times, and an end with no distance.
 
@@ -13,6 +13,7 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QtQml/qqml.h>
+#include <QStyleHints>
 #include <QThread>
 #include <QWheelEvent>
 
@@ -20,7 +21,7 @@
 #include <functional>
 #include <memory>
 
-#include "kit/controls/touchpad_inertia.h"
+#include "kit/controls/scroll_feel.h"
 
 using iv::SwipeSpeed;
 
@@ -72,7 +73,7 @@ struct ListFixture {
                     x: 0; width: 200; height: 300
                     model: 1000
                     delegate: Rectangle { width: 200; height: 30; color: index % 2 ? "gray" : "white" }
-                    TouchpadInertia.enabled: true
+                    ScrollFeel.enabled: true
                 }
                 ListView {
                     id: plain
@@ -86,7 +87,7 @@ struct ListFixture {
                     orientation: ListView.Horizontal
                     model: 1000
                     delegate: Rectangle { width: 30; height: 300; color: index % 2 ? "gray" : "white" }
-                    TouchpadInertia.enabled: true
+                    ScrollFeel.enabled: true
                 }
             }
         )", QUrl());
@@ -175,9 +176,9 @@ TEST(SwipeSpeed, FingersThatStoodStillDoNotCoast) {
 }
 
 // Why: the point of it. A quick swipe leaves the list moving on in the same direction, faster
-// than the swipe ended, and the list without TouchpadInertia stops where the fingers left it. Input: the same swipe over
+// than the swipe ended, and the list without ScrollFeel stops where the fingers left it. Input: the same swipe over
 // both lists. Source of truth: their positions at the end of the swipe and after.
-TEST(TouchpadInertia, AQuickSwipeCoastsOn) {
+TEST(ScrollFeel, AQuickSwipeCoastsOn) {
     ListFixture fixture;
     ASSERT_NE(fixture.window, nullptr);
     ASSERT_TRUE(waitUntil([&] { return fixture.window->isExposed(); }));
@@ -195,7 +196,7 @@ TEST(TouchpadInertia, AQuickSwipeCoastsOn) {
             // Slowing evenly from v, a flick goes v²/2d. The swipe ended at 2000 px/s, which
             // alone would coast 1333 px; sped up half as much again, 3000 px.
             const double deceleration = view->property("flickDeceleration").toDouble();
-            const double expected = std::pow(2000 * iv::TouchpadInertia::kSpeedUp, 2) / (2 * deceleration);
+            const double expected = std::pow(2000 * iv::ScrollFeel::kSpeedUp, 2) / (2 * deceleration);
             EXPECT_NEAR(ListFixture::position(view) - atEnd, expected, expected * 0.15);
         } else {
             EXPECT_EQ(after, atEnd);
@@ -205,7 +206,7 @@ TEST(TouchpadInertia, AQuickSwipeCoastsOn) {
 
 // Why: a list that scrolls only sideways coasts sideways, from a sideways swipe.
 // Input: a swipe to the left over the wide list. Source of truth: its contentX.
-TEST(TouchpadInertia, ASidewaysListCoastsSideways) {
+TEST(ScrollFeel, ASidewaysListCoastsSideways) {
     ListFixture fixture;
     ASSERT_NE(fixture.window, nullptr);
     ASSERT_TRUE(waitUntil([&] { return fixture.window->isExposed(); }));
@@ -219,7 +220,7 @@ TEST(TouchpadInertia, ASidewaysListCoastsSideways) {
 // Why: placing a view slowly, or holding the fingers before lifting them, must leave it where it
 // was put. Input: a slow swipe, and a quick one ending after the fingers stood. Source of truth:
 // the position at the end of each swipe.
-TEST(TouchpadInertia, ASlowOrHeldSwipeStaysWhereItWasLeft) {
+TEST(ScrollFeel, ASlowOrHeldSwipeStaysWhereItWasLeft) {
     ListFixture fixture;
     ASSERT_NE(fixture.window, nullptr);
     ASSERT_TRUE(waitUntil([&] { return fixture.window->isExposed(); }));
@@ -236,7 +237,7 @@ TEST(TouchpadInertia, ASlowOrHeldSwipeStaysWhereItWasLeft) {
 // Why: fingers put back on the pad take the list from where it coasted to, as a touch on a
 // screen stops a flick. Input: a quick swipe, then the next one beginning. Source of truth:
 // the list's moving, and its position staying put after the begin.
-TEST(TouchpadInertia, TheNextSwipeStopsTheCoasting) {
+TEST(ScrollFeel, TheNextSwipeStopsTheCoasting) {
     ListFixture fixture;
     ASSERT_NE(fixture.window, nullptr);
     ASSERT_TRUE(waitUntil([&] { return fixture.window->isExposed(); }));
@@ -251,16 +252,53 @@ TEST(TouchpadInertia, TheNextSwipeStopsTheCoasting) {
     EXPECT_EQ(ListFixture::position(fixture.coasting), stopped);
 }
 
-// Why: a mouse wheel sends no phases and no pixels, and is left as Qt scrolls it. Input: the same
-// notches over a list with TouchpadInertia and one without. Source of truth: the plain list.
-TEST(TouchpadInertia, AMouseWheelScrollsAsBefore) {
+// Why: Qt's notch went a part of a thumbnail, and turning faster soon gained nothing. Input: a
+// notch, then five in quick succession, then one back while the view still glides, over a list of
+// plain rows. Truth: the arithmetic, with a notch of 120 pixels at the usual three lines, and the
+// system's setting of six for twice that.
+TEST(ScrollFeel, ANotchGoesASetDistanceAndNotchesAddUp) {
+    ListFixture fixture;
+    ASSERT_NE(fixture.window, nullptr);
+    ASSERT_TRUE(waitUntil([&] { return fixture.window->isExposed(); }));
+    const int lines = QGuiApplication::styleHints()->wheelScrollLines();
+    const auto turn = [&](int angle) {
+        fixture.time += 10;
+        fixture.send(fixture.coasting, Qt::NoScrollPhase, {}, QPoint(0, angle));
+    };
+    const auto rest = [&] {
+        runFor(iv::ScrollFeel::kGlideMs + 150);
+        return ListFixture::position(fixture.coasting);
+    };
+    QGuiApplication::styleHints()->setWheelScrollLines(3);
+    turn(-120);
+    EXPECT_EQ(rest(), 120);
+    for (int i = 0; i < 5; ++i) {
+        turn(-120);
+    }
+    EXPECT_EQ(rest(), 720);
+    turn(-120);
+    turn(120);
+    EXPECT_LT(rest(), 720) << "turning back does not wait for the way forward";
+    fixture.coasting->setProperty("contentY", 0);
+    QGuiApplication::styleHints()->setWheelScrollLines(6);
+    turn(-120);
+    EXPECT_EQ(rest(), 240);
+    turn(120 * 50);
+    EXPECT_EQ(rest(), 0) << "no further than the start";
+    QGuiApplication::styleHints()->setWheelScrollLines(lines);
+}
+
+// Why: Windows' touchpads send wheel steps without phases, small ones, which felt right as they
+// were. Input: the same small steps over a list with ScrollFeel and one without. Source of truth:
+// the plain list.
+TEST(ScrollFeel, StepsSmallerThanANotchScrollAsBefore) {
     ListFixture fixture;
     ASSERT_NE(fixture.window, nullptr);
     ASSERT_TRUE(waitUntil([&] { return fixture.window->isExposed(); }));
     for (QQuickItem* view : {fixture.coasting, fixture.plain}) {
         for (int i = 0; i < 3; ++i) {
             fixture.time += 30;
-            fixture.send(view, Qt::NoScrollPhase, {}, QPoint(0, -120));
+            fixture.send(view, Qt::NoScrollPhase, {}, QPoint(0, -40));
         }
     }
     ASSERT_TRUE(waitUntil([&] { return !ListFixture::moving(fixture.coasting) && !ListFixture::moving(fixture.plain); }));
@@ -268,15 +306,27 @@ TEST(TouchpadInertia, AMouseWheelScrollsAsBefore) {
     EXPECT_EQ(ListFixture::position(fixture.coasting), ListFixture::position(fixture.plain));
 }
 
+// Why: a key or the scroll bar used while the view glides must have its way. Input: a notch, and the
+// view placed elsewhere before the glide ends. Truth: it stays where it was placed.
+TEST(ScrollFeel, WhatElseMovesTheViewEndsTheGlide) {
+    ListFixture fixture;
+    ASSERT_NE(fixture.window, nullptr);
+    ASSERT_TRUE(waitUntil([&] { return fixture.window->isExposed(); }));
+    fixture.send(fixture.coasting, Qt::NoScrollPhase, {}, QPoint(0, -120));
+    fixture.coasting->setProperty("contentY", 3000);
+    runFor(iv::ScrollFeel::kGlideMs + 100);
+    EXPECT_EQ(ListFixture::position(fixture.coasting), 3000);
+}
+
 // Why: settings pages and tool panels scroll in AppScrollArea, which coasts like the lists.
 // Source of truth: the attached object on a bare AppScrollArea.
-TEST(TouchpadInertia, TheKitsScrollAreaCoasts) {
+TEST(ScrollFeel, TheKitsScrollAreaCoasts) {
     QQmlEngine engine;
     QQmlComponent component(&engine);
     component.setData("import ImageViewerKit\nAppScrollArea { width: 100; height: 100 }", QUrl());
     std::unique_ptr<QObject> area(component.create());
     ASSERT_NE(area, nullptr) << component.errorString().toStdString();
-    auto* inertia = qobject_cast<iv::TouchpadInertia*>(qmlAttachedPropertiesObject<iv::TouchpadInertia>(area.get(), false));
+    auto* inertia = qobject_cast<iv::ScrollFeel*>(qmlAttachedPropertiesObject<iv::ScrollFeel>(area.get(), false));
     ASSERT_NE(inertia, nullptr);
     EXPECT_TRUE(inertia->enabled());
 }

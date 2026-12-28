@@ -7,7 +7,7 @@
 #include "ui/settings/retired_settings.h"
 #include "kit/look/theme_palette.h"
 #include "kit/search/command_list.h"
-#include "kit/controls/touchpad_inertia.h"
+#include "kit/controls/scroll_feel.h"
 #include "url_catcher.h"
 
 // Why: the panels' slide animated their x, so a resize animated it too: a hidden panel, kept
@@ -1396,16 +1396,19 @@ TEST(Main, TypingASaveNameDoesNotReachTheWindowShortcuts) {
 }
 
 // Why: the thumbnails are the longest thing scrolled, and a touchpad swipe over them should
-// coast on as in a browser. How it coasts is TouchpadInertia's own test, in the kit's; this
-// checks the grid has it. Source of truth: the attached object on the grid.
-TEST(Browse, TheThumbnailsCoastAfterATouchpadSwipe) {
+// coast on as in a browser. How it coasts is ScrollFeel's own test, in the kit's; this
+// checks the grid has it, and that a wheel's notch goes a row, where it went a quarter of one.
+// Source of truth: the attached object on the grid, and the grid's own cells.
+TEST(Browse, TheThumbnailsCoastAfterASwipeAndScrollByRows) {
     MainFixture f;
     ASSERT_NE(f.window, nullptr);
     QObject* grid = f.find(QStringLiteral("thumbnailGrid"));
     ASSERT_NE(grid, nullptr);
-    auto* inertia = qobject_cast<iv::TouchpadInertia*>(qmlAttachedPropertiesObject<iv::TouchpadInertia>(grid, false));
-    ASSERT_NE(inertia, nullptr);
-    EXPECT_TRUE(inertia->enabled());
+    auto* feel = qobject_cast<iv::ScrollFeel*>(qmlAttachedPropertiesObject<iv::ScrollFeel>(grid, false));
+    ASSERT_NE(feel, nullptr);
+    EXPECT_TRUE(feel->enabled());
+    EXPECT_GT(feel->notch(), 0);
+    EXPECT_EQ(feel->notch(), grid->property("cellHeight").toDouble());
 }
 
 TEST(Keys, TheThumbnailsHaveTheKeysAfterEditingThePathOrAName) {

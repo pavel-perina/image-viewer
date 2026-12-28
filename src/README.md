@@ -76,8 +76,8 @@ reuse" in `doc/design/decisions.md`.
   collapse it), `SelectionBackground`, `SliderGroove` (the track of ordinary and colour sliders, as long as
   the handle's path), `ColorTrack` (a track of colours on it), `SliderRow` (a value: name, number box, slider over
   `slider_scale`, reset, and colours for its track if given), `GradientSlider` (over `color_ramp`), `key_names` (shortcuts as the system writes them,
-  for menus), `touchpad_inertia` (a Flickable coasting on after a touchpad swipe, attached as
-  `TouchpadInertia.enabled`).
+  for menus), `scroll_feel` (how far a wheel's notch scrolls a Flickable, and its coasting
+  after a touchpad swipe, attached as `ScrollFeel.enabled`).
 * **`search`:** `SearchCombo` (a combo box with fzf-style search, over `fuzzy_list_model`),
   `command_list` (the commands of a window's menu bar, found by name, then by menu or keyword)
   and `CommandPalette` (the box over it, opened by Ctrl+Shift+P and F1 in `Main`),

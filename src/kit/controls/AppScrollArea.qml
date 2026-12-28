@@ -19,7 +19,7 @@ Flickable {
     flickableDirection: Flickable.VerticalFlick
     boundsBehavior: Flickable.StopAtBounds
     interactive: contentHeight > height
-    TouchpadInertia.enabled: true
+    ScrollFeel.enabled: true
 
     Item {
         id: contents

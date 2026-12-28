@@ -30,6 +30,7 @@ Rectangle {
         contentHeight: content.implicitHeight
         boundsBehavior: Flickable.StopAtBounds
         clip: true
+        ScrollFeel.enabled: true
 
         ScrollBar.vertical: AppScrollBar {}
 
