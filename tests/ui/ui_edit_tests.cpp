@@ -3117,6 +3117,26 @@ TEST(BlackWhite, ClarityFollowsTheMix) {
     EXPECT_EQ(f.image->colorPreviewBaseMixHigh(), f.image->colorPreviewMixHigh());
 }
 
+// Why: the maps of Clarity and the others are made on a worker that reports to the view, and a view closed
+// meanwhile was written to after it was gone, which crashed. Input: a picture large enough for the maps to take
+// a while, Clarity set, and the window closed at once, ten times. The truth: nothing but getting to the end.
+TEST(BlackWhite, ClosingWhileTheMapsAreMadeIsSafe) {
+    QTemporaryDir dir;
+    TiffImage image;
+    image.width = 1600;
+    image.height = 1200;
+    image.pixel = [](int x, int y) { return Rgb{static_cast<std::uint8_t>(x / 8), static_cast<std::uint8_t>(y / 6), 90}; };
+    const QString path = dir.filePath(QStringLiteral("large.tif"));
+    iv::test::writeTiff(QFileInfo(path).filesystemFilePath(), {image});
+    for (int i = 0; i < 10; ++i) {
+        BlackWhiteFixture f(path);
+        ASSERT_TRUE(waitUntil([&] { return f.image->status() == ImageView::Status::Ready; }));
+        QMetaObject::invokeMethod(f.page, "startBlackWhite");
+        f.panel->setProperty("clarity", 80);
+        waitUntil([] { return false; }, 5 * i);  // the worker at another place each time
+    }
+}
+
 // Why: a picture that is gray already has no colours to mix, but tone and Clarity still serve it.
 // Input: the panel over a gray picture. The truth: the colours unavailable, nothing to apply until
 // exposure is set.

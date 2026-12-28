@@ -1368,9 +1368,11 @@ ImageView::~ImageView() {
     // Running tasks post their results to this object, so they must finish first.
     m_impl->queue.cancelGroup(m_impl->group);
     m_impl->queue.cancelGroup(m_impl->toneGroup);
+    m_impl->queue.cancelGroup(m_impl->toneBaseGroup);
     SharedImage::interruptAll();  // a task of this view may be decoding for another
     m_impl->queue.waitGroup(m_impl->group);
     m_impl->queue.waitGroup(m_impl->toneGroup);
+    m_impl->queue.waitGroup(m_impl->toneBaseGroup);
 }
 
 QString ImageView::source() const { return m_impl->path; }
