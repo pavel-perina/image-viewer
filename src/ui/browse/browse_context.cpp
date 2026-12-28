@@ -255,11 +255,13 @@ void BrowseContext::Impl::scan(BrowseContext* owner, const QStringList& toSelect
     const std::uint64_t generation = ++scanGeneration;
     queue.submit(group, kScanPriority, [owner, this, generation, toSelect, dir = directory, key = sortKey, down = sortDescending,
                                         hidden = showHiddenFolders, join = joinRawAndJpeg, empty = allEntries.isEmpty()](std::stop_token stop) {
-        auto [entries, others] = listDirectory(dir, join);
+        // Not a structured binding, which MSVC cannot capture in the lambda within a lambda below.
+        Listing listing = listDirectory(dir, join);
+        QList<FileEntry>& entries = listing.entries;
         const int subfolders = static_cast<int>(QDir(dir).entryList(subfolderFilters(hidden)).size());
-        const auto show = [&, others = others](const QStringList& select) {
+        const auto show = [&](const QStringList& select) {
             sortEntries(entries, key, down);
-            QMetaObject::invokeMethod(owner, [owner, this, generation, select, subfolders, others, entries = entries] {
+            QMetaObject::invokeMethod(owner, [owner, this, generation, select, subfolders, others = listing.notShown, entries = listing.entries] {
                 if (generation == scanGeneration) {
                     subfolderCount = subfolders;
                     notShownCount = others;
