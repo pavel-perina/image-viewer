@@ -589,6 +589,8 @@ ApplicationWindow {
     Action { id: zoomInAction; text: "Zoom In"; shortcut: "+"; onTriggered: window.activeView.zoomIn() }
     Action { id: zoomOutAction; text: "Zoom Out"; shortcut: "-"; onTriggered: window.activeView.zoomOut() }
     Action { id: fitAction; text: "Fit"; shortcut: "F"; onTriggered: window.activeView.fitToView() }
+    // The short side of the picture fits and the long one runs over the edge, to be dragged along.
+    Action { id: fillAction; objectName: "fillAction"; text: "Fill Window"; onTriggered: window.activeView.fillView() }
     Action { id: actualSizeAction; text: "1:1"; shortcut: "1"; onTriggered: window.activeView.actualSize() }
     Action { id: fullScreenAction; text: "Full Screen"; shortcut: "F11"; onTriggered: window.toggleFullScreen() }
     // Every command of the menu bar by name. On the window rather than in a menu alone, so that
@@ -753,6 +755,7 @@ ApplicationWindow {
             AppMenuItem { action: zoomInAction }
             AppMenuItem { action: zoomOutAction }
             AppMenuItem { action: fitAction }
+            AppMenuItem { action: fillAction }
             AppMenuItem { action: actualSizeAction }
             AppMenuItem { action: autoContrastAction }
             MenuSeparator {}

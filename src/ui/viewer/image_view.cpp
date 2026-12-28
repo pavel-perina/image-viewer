@@ -2457,6 +2457,11 @@ void ImageView::fitToView() {
     m_impl->viewChanged();
 }
 
+void ImageView::fillView() {
+    m_impl->viewport.setFitMode(FitMode::Fill);
+    m_impl->viewChanged();
+}
+
 void ImageView::reload() {
     if (!m_impl->path.isEmpty()) {
         m_impl->open(m_impl->path);

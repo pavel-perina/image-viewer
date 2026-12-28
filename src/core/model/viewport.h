@@ -11,6 +11,7 @@ enum class FitMode {
     Manual,        // the user chose the zoom
     ShrinkToFit,   // fit the view, but never enlarge a smaller image
     Fit,           // fit the view, enlarging if necessary
+    Fill,          // fill the view: the side that would leave room fits, the other runs over it
 };
 
 // Zoom and pan state, with lengths in device pixels. "Image" here means the image as
@@ -69,6 +70,9 @@ public:
 
 private:
     void applyFit();
+    // The image point in the middle of the view, and putting one there.
+    PointD middle() const;
+    void setMiddle(PointD image);
     void clampOffset();
 
     Size m_image;

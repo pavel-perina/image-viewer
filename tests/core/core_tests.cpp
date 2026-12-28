@@ -221,6 +221,35 @@ TEST(Viewport, ShrinkToFitDoesNotEnlarge) {
     EXPECT_DOUBLE_EQ(vp.zoom(), 0.5);
 }
 
+// Why: Fill Window shows a tall photo as large as a wide window lets it, to be dragged along. Input: a
+// portrait and a landscape picture in a view of 1000 x 500, dragged to the end, the view then made
+// larger, and a margin set. Truth: the short side fits, from the picture's middle at first; dragging
+// keeps the mode and moves along the long side alone; the place in the middle stays on resizing.
+TEST(Viewport, FillFitsTheShortSideAndPansAlongTheLong) {
+    Viewport vp;
+    vp.setViewSize(1000, 500);
+    vp.setImageSize({2000, 4000});
+    vp.setFitMargin(50);
+    vp.setFitMode(FitMode::Fill);
+    EXPECT_DOUBLE_EQ(vp.zoom(), 0.5);
+    EXPECT_DOUBLE_EQ(vp.offsetX(), 0);
+    EXPECT_DOUBLE_EQ(vp.offsetY(), -750) << "2000 tall, its middle in the middle";
+    EXPECT_FALSE(vp.showsWholeImage());
+
+    vp.panBy(100, -250);
+    EXPECT_EQ(vp.fitMode(), FitMode::Fill);
+    EXPECT_DOUBLE_EQ(vp.offsetX(), 0);
+    EXPECT_DOUBLE_EQ(vp.offsetY(), -1000);
+    vp.setViewSize(2000, 1000);
+    EXPECT_DOUBLE_EQ(vp.zoom(), 1);
+    EXPECT_DOUBLE_EQ(vp.offsetY(), -2000) << "the same place in the middle";
+
+    vp.setImageSize({8000, 2000});
+    EXPECT_DOUBLE_EQ(vp.zoom(), 0.5);
+    EXPECT_DOUBLE_EQ(vp.offsetX(), -1000) << "another picture starts in its middle";
+    EXPECT_DOUBLE_EQ(vp.offsetY(), 0);
+}
+
 // Why: while editing, the picture is fitted with a margin of the chosen surround around it, but
 // zoomed in it still uses the whole view. Input: 2000 x 1000 in a view of 1000 x 1000 with a margin
 // of 100. Truth: the zoom and corner worked out by hand.

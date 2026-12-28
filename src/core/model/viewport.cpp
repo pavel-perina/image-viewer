@@ -14,19 +14,30 @@ constexpr int kMaxResampleTexture = 8192;
 void Viewport::setImageSize(Size size) {
     m_image = size;
     applyFit();
+    if (m_fitMode == FitMode::Fill) {
+        setMiddle({size.width / 2.0, size.height / 2.0});  // another picture starts in its middle
+    }
     clampOffset();
 }
 
 void Viewport::setViewSize(double width, double height) {
+    const PointD was = middle();
     m_viewWidth = width;
     m_viewHeight = height;
     applyFit();
+    if (m_fitMode == FitMode::Fill) {
+        setMiddle(was);
+    }
     clampOffset();
 }
 
 void Viewport::setFitMode(FitMode mode) {
+    const PointD was = middle();
     m_fitMode = mode;
     applyFit();
+    if (mode == FitMode::Fill) {
+        setMiddle(was);
+    }
     clampOffset();
 }
 
@@ -47,9 +58,20 @@ bool Viewport::showsWholeImage() const {
     return m_image.width * m_zoom <= m_viewWidth + 0.5 && m_image.height * m_zoom <= m_viewHeight + 0.5;
 }
 
+PointD Viewport::middle() const { return {(m_viewWidth / 2 - m_offsetX) / m_zoom, (m_viewHeight / 2 - m_offsetY) / m_zoom}; }
+
+void Viewport::setMiddle(PointD image) {
+    m_offsetX = m_viewWidth / 2 - image.x * m_zoom;
+    m_offsetY = m_viewHeight / 2 - image.y * m_zoom;
+}
+
 void Viewport::applyFit() {
     if (m_fitMode == FitMode::Manual || m_image.width <= 0 || m_image.height <= 0 || m_viewWidth <= 0 ||
         m_viewHeight <= 0) {
+        return;
+    }
+    if (m_fitMode == FitMode::Fill) {
+        m_zoom = std::max(m_viewWidth / m_image.width, m_viewHeight / m_image.height);  // no margin: it has no room around it
         return;
     }
     // A margin too wide for the view leaves at least a pixel for the image.

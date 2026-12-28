@@ -273,6 +273,7 @@ public:
     Q_INVOKABLE void zoomIn();
     Q_INVOKABLE void zoomOut();
     Q_INVOKABLE void fitToView();
+    Q_INVOKABLE void fillView();
     Q_INVOKABLE void actualSize();
     // Loads the file again, after it changed on disk.
     Q_INVOKABLE void reload();

@@ -24,7 +24,10 @@ The large view and the preview, and what they show beside the picture.
   use for the wheel, so there it keeps zooming, which also works with Ctrl.
 * Zoom goes by steps on one ladder, three to a doubling (2^(k/3), x1.26 each), through 25, 50,
   100, 200 and 400% exactly: + and - and a wheel's notch (`zoomStep` in core). From a zoom
-  between rungs, as fitting leaves it, a step goes to the next rung. 
+  between rungs, as fitting leaves it, a step goes to the next rung.
+* **Fill Window,** in the View menu without a key, fits the short side and lets the long one run over the
+  edge, enlarging a small picture as Fit does. It is a mode, as Fit is: it holds on resizing the window
+  and for the next pictures, each starting in its middle, until the zoom is changed.
 * A touchpad zooms smoothly, a doubling for a swipe of three notches' worth, and holds at 25,
   50, 100, 200 and 400% for a tenth of a doubling on each side (`detentZoom`), with the rest of
   the way stretched so that the zoom never jumps. Steps made it easy to land on those but lost
