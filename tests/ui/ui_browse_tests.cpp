@@ -749,6 +749,30 @@ TEST(BrowseContext, SummarizesFoldersFilesAndSelection) {
     EXPECT_TRUE(waitUntil([&] { return context.summary().startsWith(QStringLiteral("2 directories  ·  ")); }));
 }
 
+// Why: only photos are listed, so a card with videos on it looked empty, ready to be formatted.
+// Input: a photo with its RAW and sidecar, two videos and a note, and a hidden file; then a video
+// removed, then the note and the other video. The truth: the files that belong to no photo counted,
+// those of the photo and the hidden one not, and nothing said when there are none.
+TEST(BrowseContext, TheSummaryCountsFilesThatAreNotShown) {
+    QTemporaryDir dir;
+    for (const char* name : {"a.jpg", "a.rw2", "a.xmp", "clip1.mp4", "clip2.MOV", "notes.txt", ".hidden"}) {
+        iv::test::writeFile(QFileInfo(dir.filePath(QString::fromLatin1(name))).filesystemFilePath(), std::vector<std::uint8_t>(1000, 0));
+    }
+    BrowseContext context;
+    context.openPath(dir.path());
+    const auto says = [&](const QString& text) { return waitUntil([&] { return context.summary().contains(text); }); };
+    EXPECT_TRUE(says(QStringLiteral("  ·  3 other files not shown  ·  1 selected"))) << context.summary().toStdString();
+
+    ASSERT_TRUE(QFile::remove(dir.filePath(QStringLiteral("clip1.mp4"))));
+    ASSERT_TRUE(QFile::remove(dir.filePath(QStringLiteral("clip2.MOV"))));
+    context.refresh();
+    EXPECT_TRUE(says(QStringLiteral("  ·  1 other file not shown"))) << context.summary().toStdString();
+
+    ASSERT_TRUE(QFile::remove(dir.filePath(QStringLiteral("notes.txt"))));
+    context.refresh();
+    EXPECT_TRUE(waitUntil([&] { return !context.summary().contains(QStringLiteral("not shown")); })) << context.summary().toStdString();
+}
+
 // Why: the browser's filter narrows the files, and then everything that walks through them
 // (next, Select All, the counts the viewer shows) goes through those alone, in their order; the
 // best fit becomes current. Hiding every file must not count as the folder emptying, which

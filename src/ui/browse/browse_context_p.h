@@ -53,6 +53,7 @@ struct BrowseContext::Impl {
     QList<HistoryEntry> backStack;
     QList<HistoryEntry> forwardStack;
     int subfolderCount = 0;
+    int notShownCount = 0;  // files the last scan left out
     QList<FileEntry> allEntries;  // the last scan, before the filter
     QString filter;
     QList<MetadataRow> metadataPreview;

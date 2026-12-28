@@ -39,15 +39,21 @@ constexpr int kRefreshDelayMs = 200;  // copying many files changes the director
 constexpr int kRetryDelayMs = 5000;   // a program writing a file may pause, and nothing is in a hurry
 constexpr qsizetype kMaxWatchedFiles = 100;  // a folder may be full of damaged files
 
+struct Listing {
+    QList<FileEntry> entries;
+    int notShown = 0;  // files that are no picture and belong to none, such as videos; hidden ones are left out
+};
+
 // One entry per photo: the picture shown, and the names of what belongs to it.
-QList<FileEntry> listDirectory(const QString& directory, bool joinRawAndJpeg) {
+Listing listDirectory(const QString& directory, bool joinRawAndJpeg) {
     const QFileInfoList infos = QDir(directory).entryInfoList(QDir::Files);
     std::vector<std::string> names;
     names.reserve(static_cast<std::size_t>(infos.size()));
     for (const QFileInfo& info : infos) {
         names.push_back(info.fileName().toStdString());
     }
-    QList<FileEntry> entries;
+    Listing listing;
+    listing.notShown = static_cast<int>(infos.size());
     for (const FileGroup& group : groupFiles(names, photoGrouping(joinRawAndJpeg))) {
         const QFileInfo& info = infos[static_cast<qsizetype>(group.pictures.front())];
         FileEntry entry{info.fileName(), info.size(), info.lastModified(QTimeZone::UTC).toMSecsSinceEpoch()};
@@ -62,9 +68,10 @@ QList<FileEntry> listDirectory(const QString& directory, bool joinRawAndJpeg) {
         for (const FileGroup::Companion& companion : group.companions) {
             add(companion.file);
         }
-        entries.append(entry);
+        listing.notShown -= 1 + static_cast<int>(entry.others.size());
+        listing.entries.append(entry);
     }
-    return entries;
+    return listing;
 }
 
 // The time sorted by: when the photo was taken, as the camera's clock said, or else when the file
@@ -212,6 +219,7 @@ void BrowseContext::Impl::open(BrowseContext* owner, const QString& path) {
     currentIndex = -1;
     anchor = -1;
     subfolderCount = 0;
+    notShownCount = 0;
     // A file shows immediately; the rest of the directory arrives when the scan finishes.
     currentName = isDirectory ? QString() : info.fileName();
     emit owner->directoryChanged();
@@ -247,13 +255,14 @@ void BrowseContext::Impl::scan(BrowseContext* owner, const QStringList& toSelect
     const std::uint64_t generation = ++scanGeneration;
     queue.submit(group, kScanPriority, [owner, this, generation, toSelect, dir = directory, key = sortKey, down = sortDescending,
                                         hidden = showHiddenFolders, join = joinRawAndJpeg, empty = allEntries.isEmpty()](std::stop_token stop) {
-        QList<FileEntry> entries = listDirectory(dir, join);
+        auto [entries, others] = listDirectory(dir, join);
         const int subfolders = static_cast<int>(QDir(dir).entryList(subfolderFilters(hidden)).size());
-        const auto show = [&](const QStringList& select) {
+        const auto show = [&, others = others](const QStringList& select) {
             sortEntries(entries, key, down);
-            QMetaObject::invokeMethod(owner, [owner, this, generation, select, subfolders, entries] {
+            QMetaObject::invokeMethod(owner, [owner, this, generation, select, subfolders, others, entries = entries] {
                 if (generation == scanGeneration) {
                     subfolderCount = subfolders;
+                    notShownCount = others;
                     applyScan(owner, entries, select);
                     emit owner->summaryChanged();  // the folders can change on their own
                 }
@@ -523,6 +532,10 @@ QString BrowseContext::summary() const {
                        .arg(folders == 1 ? tr("directory") : tr("directories"))
                        .arg(count)
                        .arg(kind, sizeText(total));
+    // Else a card full of videos looks empty.
+    if (const int others = m_impl->notShownCount; others > 0) {
+        text += (others == 1 ? tr("  ·  %1 other file not shown") : tr("  ·  %1 other files not shown")).arg(others);
+    }
     if (selected > 0) {
         text += tr("  ·  %1 selected (%2)").arg(selected).arg(sizeText(selectedBytes));
     }

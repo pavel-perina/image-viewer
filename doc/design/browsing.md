@@ -141,6 +141,8 @@ Folders, thumbnails, the file chooser and what is done with files.
 * One entry of the list is one photo, with a badge for what is beside the picture shown: `RAW`, `XMP`,
   or `RAW +2`. Its tip and the info panel name the files, and the status line counts both photos and
   files. A RAW alone is listed too, even one nothing can show, so that it is not lost sight of.
+* The status line ends with how many files are not shown, such as videos and notes: a card with only
+  videos looked empty otherwise, ready to be formatted. Hidden files are not counted.
 * Pictures pair by one stem, only a RAW with a JPEG, as `trip.png` and `trip.tif` may be different
   pictures. A JPEG XL stands in for the JPEG when there is none, so that converting does not split the
   pair. Several RAW files of one stem all join, such as a DNG made from an RW2; of `photo.jpg` and
