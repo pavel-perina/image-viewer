@@ -414,12 +414,12 @@ TEST(HistogramView, UsesThePaletteForChannelsAndOverlaps) {
         }
         return drawHistogram(histogram).pixelColor(100, 99).name();
     };
-    EXPECT_EQ(colorOf({0}), QStringLiteral("#e22023"));
+    EXPECT_EQ(colorOf({0}), QStringLiteral("#e1271c"));
     EXPECT_EQ(colorOf({1}), QStringLiteral("#009800"));
-    EXPECT_EQ(colorOf({2}), QStringLiteral("#6868e7"));
-    EXPECT_EQ(colorOf({0, 1}), QStringLiteral("#d3d16b"));
-    EXPECT_EQ(colorOf({1, 2}), QStringLiteral("#00e7e7"));
-    EXPECT_EQ(colorOf({0, 2}), QStringLiteral("#ffa5ef"));
+    EXPECT_EQ(colorOf({2}), QStringLiteral("#3d74ea"));
+    EXPECT_EQ(colorOf({0, 1}), QStringLiteral("#cfd16f"));
+    EXPECT_EQ(colorOf({1, 2}), QStringLiteral("#00e7e6"));
+    EXPECT_EQ(colorOf({0, 2}), QStringLiteral("#fba9f6"));
     EXPECT_EQ(colorOf({0, 1, 2}), QStringLiteral("#cccccc"));
 
     auto gray = emptyHistogram(256, true);

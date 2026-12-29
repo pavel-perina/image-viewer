@@ -18,16 +18,18 @@ namespace {
 constexpr QRgb kBackground = qRgb(16, 16, 16);
 
 // Indexed by which channels cover a pixel: bit 0 red, bit 1 green, bit 2 blue. A gray
-// histogram covers all three. The base colours share one LCH lightness and chroma, and the
-// mixes share a lighter one, so no channel looks darker than the others.
+// histogram covers all three. The base colours share one lightness and chroma in Helmlab's
+// GenSpace, and the mixes share a lighter one, so no channel looks darker than the others. Each has
+// the hue of its pure colour there: equal red and green in a blue look purple. The numbers come from
+// tools/histogram_colours.py.
 constexpr std::array<QRgb, 8> kCoverageColors{
     kBackground,
-    qRgb(0xE2, 0x20, 0x23),  // red
+    qRgb(0xE1, 0x27, 0x1C),  // red
     qRgb(0x00, 0x98, 0x00),  // green
-    qRgb(0xD3, 0xD1, 0x6B),  // red + green: yellowish
-    qRgb(0x68, 0x68, 0xE7),  // blue
-    qRgb(0xFF, 0xA5, 0xEF),  // red + blue: pink
-    qRgb(0x00, 0xE7, 0xE7),  // green + blue: teal
+    qRgb(0xCF, 0xD1, 0x6F),  // red + green: yellowish
+    qRgb(0x3D, 0x74, 0xEA),  // blue
+    qRgb(0xFB, 0xA9, 0xF6),  // red + blue: pink
+    qRgb(0x00, 0xE7, 0xE6),  // green + blue: teal
     qRgb(0xCC, 0xCC, 0xCC),  // all: light gray
 };
 

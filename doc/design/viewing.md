@@ -59,6 +59,9 @@ change nothing useful. The first press of a double click does this too, for that
 * It is measured on the smallest level with at least a megapixel, staying below 16
   megapixels if it can, so its cost does not grow with the image. Reduced levels soften
   extremes, so clipping can look slightly lower than it is. The panel says which level.
+* Its colours are chosen in Helmlab's GenSpace: the three channels share one lightness and chroma, the overlaps a
+  lighter one, each with the hue of its pure colour. A blue with equal red and green looked purple.
+  `tools/histogram_colours.py` shows them.
 * `HistogramView` is a plain item with no knowledge of images, so other views can reuse it.
 * `SubimageInfo` carries how a page is stored and its EXIF, because both can differ per page.
   `describeImage` turns them into text in core, so it needs no Qt and is easy to test.
