@@ -6,6 +6,7 @@
 #include "core/util/palette.h"
 #include "kit/color/color_choice_model.h"
 #include "kit/controls/color_ramp.h"
+#include "ui/viewer/color_lut.h"
 
 using iv::ColorChoice;
 using iv::ColorRamp;
@@ -178,6 +179,23 @@ TEST(ColorChooser, AColourFieldOpensItFromItsSwatch) {
     QMetaObject::invokeMethod(dialog, "accept");
     EXPECT_EQ(root->property("kept").value<QColor>(), QColor(0, 255, 0));
     EXPECT_EQ(field->property("text").toString(), QStringLiteral("#00ff00"));
+}
+
+// Why: the maps of Clarity and the others are over 100 MB for a photo, and sent to the graphics card again at every
+// step of a slider they held the preview at 13 frames a second. Input: an image, the same one again, as the
+// preview hands it over, then another. The truth: only a new image counts as a change, which is what is sent.
+TEST(ColorLutTexture, TheSameImageIsNotSentAgain) {
+    iv::ColorLutTexture texture;
+    QSignalSpy changed(&texture, &iv::ColorLutTexture::imageChanged);
+    QImage maps(4, 1, QImage::Format_RGBA8888);
+    maps.fill(Qt::gray);
+    texture.setImage(maps);
+    EXPECT_EQ(changed.count(), 1);
+    texture.setImage(maps);
+    EXPECT_EQ(changed.count(), 1);
+    maps.fill(Qt::white);
+    texture.setImage(maps);
+    EXPECT_EQ(changed.count(), 2);
 }
 
 // Why: the texture of the colour preview's table lives on the render thread and is released

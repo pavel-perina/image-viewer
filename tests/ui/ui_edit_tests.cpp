@@ -3137,6 +3137,54 @@ TEST(BlackWhite, ClosingWhileTheMapsAreMadeIsSafe) {
     }
 }
 
+// Why: the two sliders must reach the edit as themselves, not each other, and go back with their section. Input:
+// Dark areas at 70 and Light areas at -30 by their rows, then the section switched off, on and reset. The
+// truth: the preview's own values each time, a share of 1, and 0 once off or reset.
+TEST(BlackWhite, DarkAndLightAreasReachThePreviewAndReset) {
+    QTemporaryDir dir;
+    BlackWhiteFixture f(writeTwoColours(dir));
+    ASSERT_TRUE(settled(f.image));
+    QMetaObject::invokeMethod(f.page, "startBlackWhite");
+    ASSERT_NE(f.named("bwDarkAreas"), nullptr);
+    ASSERT_NE(f.named("bwLightAreas"), nullptr);
+    QMetaObject::invokeMethod(f.named("bwDarkAreas"), "modified", Q_ARG(double, 70));
+    QMetaObject::invokeMethod(f.named("bwLightAreas"), "modified", Q_ARG(double, -30));
+    const auto expect = [&](double dark, double light) {
+        EXPECT_DOUBLE_EQ(f.image->colorPreviewDarkAreas(), dark);
+        EXPECT_DOUBLE_EQ(f.image->colorPreviewLightAreas(), light);
+    };
+    expect(0.7, -0.3);
+    EXPECT_TRUE(f.panel->property("detailInUse").toBool());
+    EXPECT_TRUE(waitUntil([&] { return f.image->colorPreviewUsesBase(); }));
+    f.panel->setProperty("detailOn", false);
+    expect(0, 0);
+    f.panel->setProperty("detailOn", true);
+    expect(0.7, -0.3);
+    QMetaObject::invokeMethod(f.panel, "resetDetail");
+    expect(0, 0);
+}
+
+// Why: the other half of that promise: the view must hand over the same maps while a slider moves, not a copy made
+// anew. Input: Clarity set and its maps made, then sliders that read them moved. The truth: one image throughout, by
+// its cache key, until the mix of colours changes and new maps are due.
+TEST(BlackWhite, SlidersKeepTheMapsTheyRead) {
+    QTemporaryDir dir;
+    BlackWhiteFixture f(writeTwoColours(dir));
+    ASSERT_TRUE(settled(f.image));
+    QMetaObject::invokeMethod(f.page, "startBlackWhite");
+    f.panel->setProperty("clarity", 10);
+    ASSERT_TRUE(waitUntil([&] { return f.image->colorPreviewUsesBase() && f.image->colorPreviewBaseMixed(); }));
+    const qint64 maps = f.image->colorPreviewToneBase().cacheKey();
+    for (int i = 1; i <= 5; ++i) {
+        f.panel->setProperty("clarity", 10 + i);
+        f.panel->setProperty("darkAreas", 10 * i);
+        f.panel->setProperty("exposure", 0.1 * i);
+        EXPECT_EQ(f.image->colorPreviewToneBase().cacheKey(), maps);
+    }
+    QMetaObject::invokeMethod(f.panel, "setColour", Q_ARG(QVariant, 5), Q_ARG(QVariant, -1));
+    EXPECT_TRUE(waitUntil([&] { return f.image->colorPreviewToneBase().cacheKey() != maps; }));
+}
+
 // Why: a picture that is gray already has no colours to mix, but tone and Clarity still serve it.
 // Input: the panel over a gray picture. The truth: the colours unavailable, nothing to apply until
 // exposure is set.

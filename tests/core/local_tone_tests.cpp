@@ -194,3 +194,117 @@ TEST(LocalTone, AreaContrastKeepsABrightSkyUnderWhite) {
     }
     EXPECT_LT(stopsAt(out, 200, 300), -2.5);
 }
+
+// Why: at -1 the sky beside a tall dark house got a dark smudge, and at 1 white signs on a road burnt out. Input: a sky
+// half a stop under white beside a house, and a small light sign on a dark road, each at both ends. The truth: the
+// sky darkens by under 0.35 stops, and the sign stays under white, still lighter than it was.
+TEST(LocalTone, AreaContrastIsGentleNearWhite) {
+    ColorEdit edit;
+    edit.shoulder = false;
+    edit.local.area = -1;
+    const ImageBuffer house = picture(600, 400, [](int x, int) { return x < 300 ? -4.5 : -0.5; });
+    const ImageBuffer evened = applyColor(house, edit);
+    for (int x = 308; x < 600; x += 8) {
+        EXPECT_GT(stopsAt(evened, x, 200), stopsAt(house, x, 200) - 0.35) << "at " << x;
+    }
+    edit.local.area = 1;
+    const ImageBuffer road = picture(600, 400, [](int x, int y) { return std::abs(x - 300) < 30 && std::abs(y - 200) < 30 ? -0.7 : -3.5; });
+    const double sign = stopsAt(applyColor(road, edit), 300, 200);
+    EXPECT_GT(sign, stopsAt(road, 300, 200));
+    EXPECT_LT(sign, -0.1);
+}
+
+// Why: a street under a bright sky is to be lightened, or its sky darkened, with the other nearly as it was, which one
+// curve cannot do; and a street lifted evenly looked flat. Input: a dark half and a light one, each with fine
+// texture, each slider at both ends. The truth: its own half moves its way by over half a stop (a light one has
+// less room above it) and the other by under 0.4; the dark half's texture grows by a tenth to a half when lifted.
+TEST(LocalTone, DarkAndLightAreasMoveTheirOwnAreas) {
+    const ImageBuffer image = picture(600, 400, [](int x, int y) { return checker(x, y, x < 300 ? -5 : -0.8, 0.3); });
+    const auto tone = [](const ImageBuffer& p, int cx) { return (stopsAt(p, cx, 200) + stopsAt(p, cx + 4, 200)) / 2; };
+    for (const double amount : {-1.0, 1.0}) {
+        ColorEdit dark;
+        dark.local.darkAreas = amount;
+        dark.shoulder = false;
+        EXPECT_FALSE(dark.isIdentity());
+        const ImageBuffer street = applyColor(image, dark);
+        EXPECT_GT(amount * (tone(street, 100) - tone(image, 100)), 0.5) << amount;
+        EXPECT_NEAR(tone(street, 500), tone(image, 500), 0.4) << amount;
+        if (amount > 0) {
+            EXPECT_GT(depthAround(street, 100, 200), 1.1 * depthAround(image, 100, 200));
+            EXPECT_LT(depthAround(street, 100, 200), 1.5 * depthAround(image, 100, 200));
+        }
+        ColorEdit light;
+        light.local.lightAreas = amount;
+        light.shoulder = false;
+        EXPECT_FALSE(light.isIdentity());
+        const ImageBuffer sky = applyColor(image, light);
+        EXPECT_GT(amount * (tone(sky, 500) - tone(image, 500)), amount < 0 ? 0.5 : 0.2) << amount;
+        EXPECT_NEAR(tone(sky, 100), tone(image, 100), 0.4) << amount;
+    }
+}
+
+// Why: with Light areas ending in the middle grays, the street under a darkened sky was not touched at all and looked cut
+// out. Input: flat pictures from dark to light, Light areas at -1. The truth: each is darkened, and more the lighter
+// its surroundings are as they are shown, on the scale the edit moves tones.
+TEST(LocalTone, LightAreasFadeIntoTheDark) {
+    ColorEdit edit;
+    edit.local.lightAreas = -1;
+    edit.shoulder = false;
+    const auto place = [](double stops) { return std::log(std::exp2(stops) / (1 - std::exp2(stops))); };
+    double before = 0;
+    for (const double stops : {-4.5, -3.0, -2.0, -1.0, -0.3}) {
+        const ImageBuffer out = applyColor(picture(200, 150, [stops](int, int) { return stops; }), edit);
+        const double moved = place(stopsAt(out, 100, 75)) - place(stops);
+        EXPECT_LT(moved, before - 0.05) << "at " << stops;
+        before = moved;
+    }
+}
+
+// Why: a first formula cut a street lamp against the sky to plain black, and night and snow must hold too. Input: a
+// post with a ramp of 6 stops over a black, a middle and a white surround, every pair of ends of the two sliders;
+// and corners of black and white. The truth: the ramp keeps its order and stays between black and white, which
+// hold still.
+TEST(LocalTone, DarkAndLightAreasKeepTonesInOrder) {
+    for (const double around : {-9.0, -2.5, -0.02}) {
+        const ImageBuffer image = picture(600, 400, [around](int x, int y) {
+            if (y < 8 && x < 16) {
+                return x < 8 ? -100.0 : 0.0;
+            }
+            return x >= 296 && x < 304 ? -6.2 + 6.0 * y / 400 : around;
+        });
+        for (const double dark : {-1.0, 0.0, 1.0}) {
+            for (const double light : {-1.0, 0.0, 1.0}) {
+                ColorEdit edit;
+                edit.local.darkAreas = dark;
+                edit.local.lightAreas = light;
+                edit.shoulder = false;
+                const ImageBuffer out = applyColor(image, edit);
+                double before = -16;
+                for (int y = 4; y < 400; y += 12) {
+                    EXPECT_GT(stopsAt(out, 300, y), before) << around << " " << dark << " " << light << " at " << y;
+                    before = stopsAt(out, 300, y);
+                }
+                EXPECT_LT(before, 0);
+                EXPECT_LT(reinterpret_cast<const float*>(out.row(2))[2], 1e-4F);
+                EXPECT_NEAR(reinterpret_cast<const float*>(out.row(2))[12], 1.0F, 1e-4F);
+            }
+        }
+    }
+}
+
+// Why: an edge-keeping filter is used so that roofs do not glow against the sky. Input: an edge of four stops
+// between flat sides, both brought closer at full strength. The truth: past the edge's own pixels a side is within
+// 0.4 stops of what it is far away.
+TEST(LocalTone, DarkAndLightAreasHardlyGlowBesideAStrongEdge) {
+    const ImageBuffer image = picture(600, 400, [](int x, int) { return x < 300 ? -4.5 : -0.5; });
+    ColorEdit edit;
+    edit.local.darkAreas = 1;
+    edit.local.lightAreas = -1;
+    edit.shoulder = false;
+    const ImageBuffer out = applyColor(image, edit);
+    for (int x = 4; x < 600; x += 8) {
+        if (std::abs(x - 300) > 4) {
+            EXPECT_NEAR(stopsAt(out, x, 200), stopsAt(out, x < 300 ? 10 : 590, 200), 0.4) << "at " << x;
+        }
+    }
+}

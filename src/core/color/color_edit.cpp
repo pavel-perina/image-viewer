@@ -286,6 +286,7 @@ struct LocalStage {
     MapRows base;
     MapRows hazeBase;
     MapRows area;  // the wide base, when Area contrast is set
+    MapRows surround;  // the surroundings, when Dark areas or Light areas is set
     bool toned = false;
     LocalTone tone;
     ToneGains zones;
@@ -305,6 +306,7 @@ struct LocalStage {
     int x(int pixel) const { return pixel % width; }
     int y(int pixel) const { return firstRow + pixel / width; }
     float areaAt(int pixel, float baseTone) { return area.map ? area.at(x(pixel), y(pixel), baseTone) : baseTone; }
+    float surroundAt(int pixel, float logLuminance) { return surround.map ? surround.at(x(pixel), y(pixel), logLuminance) : logLuminance; }
 };
 
 ToneZones withoutBlacks(ToneZones zones) {
@@ -344,7 +346,7 @@ void throughLinear(std::vector<float>& samples, const std::optional<Matrix3>& ma
                 rgb = *matrix * rgb;
             }
             if (local.toned) {
-                const LocalToneGain gain = localToneGain(local.tone, toneLogY, base, local.areaAt(pixel, base), normOf(rgb));
+                const LocalToneGain gain = localToneGain(local.tone, toneLogY, base, local.areaAt(pixel, base), local.surroundAt(pixel, toneLogY), normOf(rgb));
                 if (!local.zones.isIdentity()) {
                     const double g = local.zones(normOf(rgb) * gain.normScale);
                     for (double& c : rgb) {
@@ -408,7 +410,7 @@ void throughLinearGray(std::vector<float>& samples, double gain, const ToneGains
             }
             linear *= gain;
             if (local.toned) {
-                const LocalToneGain g = localToneGain(local.tone, logY, base, local.areaAt(pixel, base), linear);
+                const LocalToneGain g = localToneGain(local.tone, logY, base, local.areaAt(pixel, base), local.surroundAt(pixel, logY), linear);
                 if (!local.zones.isIdentity()) {
                     linear *= local.zones(linear * g.normScale);
                 }
@@ -999,7 +1001,7 @@ ToneGraph toneGraph(const StopsHistogram& before, const ColorEdit& edit, int cur
 
 bool readsToneBase(const ColorEdit& edit) {
     // Local alone reads the zones differently, so without zones it changes nothing.
-    return edit.local.clarity != 0 || edit.local.area != 0 || (edit.local.local != 0 && !edit.zones.isIdentity());
+    return edit.local.clarity != 0 || edit.local.area != 0 || edit.local.movesAreas() || (edit.local.local != 0 && !edit.zones.isIdentity());
 }
 
 bool readsPictureGrid(const ColorEdit& edit) { return readsToneBase(edit) || edit.usesHaze(); }
@@ -1055,8 +1057,10 @@ ImageBuffer applyColor(const ImageBuffer& source, const ColorEdit& edit, const s
     ToneBase base;      // of the picture as it came
     ToneBase mixedBase;  // of the gray its colours are mixed to
     GuidedMap areaBase;
+    GuidedMap surroundBase;
     HazeMap hazeMap;
     const bool areas = local && edit.local.area != 0;
+    const bool surround = local && edit.local.movesAreas();
     if (local || hazy) {
         if (hazy || !mixing) {
             const PictureGrid grid = pictureGridOf(source, edit.workingSpace);
@@ -1070,12 +1074,18 @@ ImageBuffer applyColor(const ImageBuffer& source, const ColorEdit& edit, const s
             if (areas && !mixing) {
                 areaBase = areaBaseOf(grid, base);
             }
+            if (surround && !mixing) {
+                surroundBase = surroundBaseOf(grid);
+            }
         }
         if (local && mixing) {
             const PictureGrid grid = pictureGridOf(source, edit.workingSpace, edit.grayMix);
             mixedBase = toneBaseOf(grid);
             if (areas) {
                 areaBase = areaBaseOf(grid, mixedBase);
+            }
+            if (surround) {
+                surroundBase = surroundBaseOf(grid);
             }
         }
         if (stop.stop_requested()) {
@@ -1091,6 +1101,7 @@ ImageBuffer applyColor(const ImageBuffer& source, const ColorEdit& edit, const s
     if (local) {
         localStage.base.map = mixing ? &mixedBase : &base;
         localStage.area.map = areas ? &areaBase : nullptr;
+        localStage.surround.map = surround ? &surroundBase : nullptr;
         localStage.toned = true;
         localStage.tone = edit.local;
         localStage.zones = toneGains(withoutBlacks(edit.zones));

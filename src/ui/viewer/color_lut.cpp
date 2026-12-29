@@ -109,6 +109,10 @@ void ColorLutTexture::releaseProvider() {
 }
 
 void ColorLutTexture::setImage(const QImage& image) {
+    // The preview hands over the same image at every step of a slider, and the maps are over 100 MB.
+    if (image.cacheKey() == m_image.cacheKey()) {
+        return;
+    }
     m_image = image;
     m_dirty = true;
     update();
