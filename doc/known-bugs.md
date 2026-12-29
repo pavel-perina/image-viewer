@@ -38,6 +38,14 @@ was busy (load around 13), with the folder shown being `/dev` rather than the te
 it passed in 18 later runs. It takes the folder's place in the tree once and clicks there
 twice, while the tree may still be filling in the folders around it and moving rows.
 
+## 6. Haze at full strength is generous with sunsets (a feature, mostly)
+
+On a hazy sunset through a long lens, Haze near 100 can make the sky too bright, and Spare sky makes
+it brighter still. The likely cause, from reading the code: the gain that keeps the picture's brightness
+(`hazeGain`, `src/core/color/haze.cpp`) lifts the sky as much as the rest, though a sky near the
+haze's colour was hardly darkened. Lower Exposure, or use less Haze. Bending that gain towards white,
+as Area contrast does, may cure it.
+
 ## Fixed
 
 * The memory limit was 8 GB of decoded pixels on every machine, so one large PNG made a machine
