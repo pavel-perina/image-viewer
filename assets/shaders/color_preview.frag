@@ -236,6 +236,11 @@ vec2 mapAt(vec2 uv, int map) {
     return mix(top, bottom, t.y);
 }
 
+// As bentGain in core/local_tone.cpp.
+float bentGain(float exposure, float tone) {
+    return tone >= 1.0 ? 1.0 : exposure / (1.0 + max(tone, 0.0) * (exposure - 1.0));
+}
+
 // As dehazed in core/haze.cpp, before the gain.
 const float kSkyTolerance = 0.4;
 vec3 dehazed(vec3 c, float darkness) {
@@ -251,12 +256,10 @@ float localContrast(float logY, float base, float area, float baseStops, float s
     const float detail = d * d * d / (d * d + 0.0004);  // kClarityNoiseStops squared
     const float m = baseStops + 2.5;                     // kClarityMiddleStops
     const float weight = exp(-m * m / 8.0);              // kClarityWidthStops 2
-    float areas = (areaContrast > 0.0 ? 2.0 : 1.0) * areaContrast  // kAreaMost
+    const float areas = (areaContrast > 0.0 ? 2.0 : 1.0) * areaContrast  // kAreaMost
                         * exp(-m * m / 24.5) * (base - area) * kStopsPerUnit;  // kAreaWidthStops 3.5
-    if (areas > 0.0) {
-        areas *= 1.0 - exp2(min(max(baseStops, stops - 0.5), 0.0));  // room under white; kAreaTextureStops
-    }
-    return clamp(clarity * weight * detail + areas, -2.0, 2.0);  // kClarityMostStops
+    const float areaTone = exp2(max(baseStops, stops - 0.5));  // kAreaTextureStops
+    return clamp(clarity * weight * detail + log2(bentGain(exp2(clamp(areas, -2.0, 2.0)), areaTone)), -2.0, 2.0);  // kClarityMostStops
 }
 
 // As areasGain in core/local_tone.cpp, which names the numbers.
@@ -265,9 +268,6 @@ float areasPlace(float linear) {
     return log(y / (1.0 - y));
 }
 float areasGain(float tone, float surroundings) {
-    if (tone >= 1.0) {
-        return 1.0;
-    }
     const float around = encode(vec3(clamp(surroundings, 0.0, 1.0))).r;
     const float dark = darkAreas * max(0.0, 1.0 - around / 0.56);
     const float light = lightAreas * max(0.0, (around - 0.15) / 0.85);
@@ -275,8 +275,7 @@ float areasGain(float tone, float surroundings) {
     if (dark > 0.0) {
         move += 0.65 * dark * (areasPlace(tone) - areasPlace(surroundings));
     }
-    const float e = exp(move);
-    return e / (1.0 + max(tone, 0.0) * (e - 1.0));
+    return bentGain(exp(move), tone);
 }
 
 // As mixedGray in core/gray_mix.cpp, in two steps: the place of a colour, then its gains.

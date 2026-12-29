@@ -195,6 +195,25 @@ TEST(LocalTone, AreaContrastKeepsABrightSkyUnderWhite) {
     EXPECT_LT(stopsAt(out, 200, 300), -2.5);
 }
 
+// Why: at -1 the sky beside a tall dark house got a dark smudge, and at 1 white signs on a road burnt out. Input: a sky
+// half a stop under white beside a house, and a small light sign on a dark road, each at both ends. The truth: the
+// sky darkens by under 0.35 stops, and the sign stays under white, still lighter than it was.
+TEST(LocalTone, AreaContrastIsGentleNearWhite) {
+    ColorEdit edit;
+    edit.shoulder = false;
+    edit.local.area = -1;
+    const ImageBuffer house = picture(600, 400, [](int x, int) { return x < 300 ? -4.5 : -0.5; });
+    const ImageBuffer evened = applyColor(house, edit);
+    for (int x = 308; x < 600; x += 8) {
+        EXPECT_GT(stopsAt(evened, x, 200), stopsAt(house, x, 200) - 0.35) << "at " << x;
+    }
+    edit.local.area = 1;
+    const ImageBuffer road = picture(600, 400, [](int x, int y) { return std::abs(x - 300) < 30 && std::abs(y - 200) < 30 ? -0.7 : -3.5; });
+    const double sign = stopsAt(applyColor(road, edit), 300, 200);
+    EXPECT_GT(sign, stopsAt(road, 300, 200));
+    EXPECT_LT(sign, -0.1);
+}
+
 // Why: a street under a bright sky is to be lightened, or its sky darkened, with the other nearly as it was, which one
 // curve cannot do; and a street lifted evenly looked flat. Input: a dark half and a light one, each with fine
 // texture, each slider at both ends. The truth: its own half moves its way by over half a stop (a light one has

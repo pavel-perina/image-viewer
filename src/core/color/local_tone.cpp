@@ -86,13 +86,15 @@ constexpr double kLightAreasMost = 1.7;
 // its texture in stops, but looks flat.
 constexpr double kDarkAreasTexture = 0.65;
 
-// The gain of a tone that Dark areas and Light areas move by its surroundings, both linear. In dark tones it is
-// an exposure, and it bends towards white, which is not reached, as it is ln(tone / (1 - tone)) that moves: black
-// and white hold still and tones keep their order.
+// The gain that is left of an exposure for a linear tone. In dark tones it is all of it, and it bends towards white,
+// which is not reached, as it is ln(tone / (1 - tone)) that moves: black and white hold still and tones keep their
+// order.
+double bentGain(double exposure, double tone) {
+    return tone >= 1 ? 1 : exposure / (1 + std::max(tone, 0.0) * (exposure - 1));
+}
+
+// The gain of a tone that Dark areas and Light areas move by its surroundings, both linear.
 double areasGain(const LocalTone& edit, double tone, double surroundings) {
-    if (tone >= 1) {
-        return 1;
-    }
     const double around = srgbEncode(std::clamp(surroundings, 0.0, 1.0));
     const double dark = edit.darkAreas * std::max(0.0, 1 - around / kDarkAreasEnd);
     const double light = edit.lightAreas * std::max(0.0, (around - kLightAreasStart) / (1 - kLightAreasStart));
@@ -104,8 +106,7 @@ double areasGain(const LocalTone& edit, double tone, double surroundings) {
         };
         move += kDarkAreasTexture * dark * (place(tone) - place(surroundings));
     }
-    const double e = std::exp(move);
-    return e / (1 + std::max(tone, 0.0) * (e - 1));
+    return bentGain(std::exp(move), tone);
 }
 
 }  // namespace
@@ -262,14 +263,11 @@ LocalToneGain localToneGain(const LocalTone& tone, float logLuminance, float bas
             change += tone.clarity * clarityWeight()(baseStops) * clarityDetailStops(logLuminance, base);
         }
         if (tone.area != 0) {
-            double areas = (tone.area > 0 ? kAreaMost : 1) * tone.area * areaWeight()(baseStops) * (base - area) * kStopsPerUnit;
-            if (areas > 0) {
-                // What is brightened keeps under white, by the room there is above it: a bright sky
-                // over darker houses would otherwise be lifted into white, clouds and all.
-                const double tones = std::min(std::max(baseStops, baseStops - ratio - kAreaTextureStops), 0.0F);
-                areas *= 1 - std::exp2(tones);
-            }
-            change += areas;
+            const double areas = (tone.area > 0 ? kAreaMost : 1) * tone.area * areaWeight()(baseStops) * (base - area) * kStopsPerUnit;
+            // Bent towards white by the tone of the area: a bright sky over darker houses would otherwise be lifted
+            // into it, clouds and all.
+            const double areaTone = std::exp2(std::max(baseStops, baseStops - ratio - kAreaTextureStops));
+            change += std::log2(bentGain(std::exp2(std::clamp(areas, -kClarityMostStops, kClarityMostStops)), areaTone));
         }
         gain.contrast = std::exp2(static_cast<float>(std::clamp(change, -kClarityMostStops, kClarityMostStops)));
     }

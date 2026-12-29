@@ -187,9 +187,12 @@ saturation or colour tables, and colours to gray would be one section too many i
 * **Area contrast,** -100 to 100, raises the difference of whole areas, hills from fog or clouds from sky,
   and leaves texture. It is the base of Clarity against that base filtered again over 1/6 of the long
   edge; at 100 twice the difference is added, below 0 it is only taken away, or areas would turn over.
-  Its bell is 3.5 stops wide, as skies lie far from middle gray. What it brightens fades by the room
-  under white, 1 - 2^stops of the area's tone or of a pixel over half a stop above it, and what it darkens does not: a bright sky over houses went all white
-  without that. Areas of a photo are a stop or two
+  Its bell is 3.5 stops wide, as skies lie far from middle gray.
+  It bends towards white as Dark areas does, but by the tone of the area, or of a pixel over half a stop above
+  it: by each pixel's own, texture in light areas lost a third of its depth. A bright sky over houses went all
+  white without a bend, and a fade by the room under white, tried before, burnt out 6 % of a street, now 3 %. A
+  smoother map with surroundings of a like tone glowed less beside a house, but put a dark halo around small
+  things on a roof and lost the road against the pavement. Areas of a photo are a stop or two
   apart, so only more than 2 stops counts as an edge. With 0.35 stops, tried first, faint hills gained but
   real ones by a sixth, which was hardly seen. A plain guided filter then glows by a stop beside an
   edge of 4 stops, so the lines of its windows are averaged by how well they fit
