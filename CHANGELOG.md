@@ -3,6 +3,47 @@
 What each version brought to the person using the program. Smaller fixes, tests and work inside the
 code are left to the git history.
 
+## 0.8.0 (2026-12-30)
+
+**Black and White**
+
+* A panel of its own, with Shift+A: colour filters, or eight colours made lighter or darker, also by
+  dragging on the picture, with exposure and tone, Clarity and Haze.
+* Area contrast brings hills out of fog and clouds out of the sky. Dark areas and Light areas make
+  whole parts of a picture lighter or darker, such as a street under a bright sky.
+
+**Batch Convert**
+
+* Writes copies of the selected photos by one set of rules: name pattern, size, sharpening, grayscale,
+  frame and format. Names that clash are shown before anything is written, and nothing is replaced.
+
+**Graphs and colours**
+
+* The histogram and the graph of exposure and tone have numbers, and under them two strips of gray: what
+  goes in, over what comes out.
+* The probe gives OKLCH too, as CSS writes it.
+* Clarity, Area contrast and Haze follow their sliders about three times faster on large photos.
+
+**Saving**
+
+* Save As can convert to sRGB, and reduce PNG, TIFF and lossless JPEG XL to 8 bits.
+* You can go on to another picture while an edited one is being saved, and Cancel now stops a save.
+* Fixes edits that were lost when made during a save, and on Windows a save that failed while the
+  picture's thumbnail was being read.
+
+**The rest**
+
+* The mouse wheel scrolls thumbnails by whole rows, in a short glide.
+* Fill Window in the View menu fits the short side of the picture.
+* The status bar tells how many files in the folder are not shown.
+* The RAW of a photo can be opened with another program.
+* Enter saves in the options of Save As, and presses OK in Resize and About.
+* The largest picture that opens depends on the computer's memory, rather than being the same everywhere.
+* The info panel shows the white balance mode and temperature of Panasonic cameras, and names more of
+  their photo styles.
+* Fixes a crash that could happen when a picture was closed while Clarity or Haze was being prepared, and
+  the load on the processor while the folder tree showed a folder that changes often.
+
 ## 0.7.0 (2026-12-24)
 
 **Camera RAW and groups of files**

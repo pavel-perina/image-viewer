@@ -6,6 +6,7 @@ Remove a line when it is done.
 ## To settle on real photos
 
 - [ ] What Tone reads a pixel's tone from, and its zones ([Adjust](design/adjust-colours.md))
+- [ ] Look again at how raised exposure shifts bright colours, to yellow and teal, on more photos ([the shoulder](design/adjust-colours.md#exposure-and-tone))
 - [ ] Colour by hue, for tungsten light and shadows on snow ([plans](design/plans.md#adjust-colours))
 - [ ] White balance of a Fujifilm in the info panel: white and ambience priority, the other modes, kelvin set by
       hand, and the shift. An X100V stores red +20, blue -40, probably +1 and -2 in its menu: check with test
