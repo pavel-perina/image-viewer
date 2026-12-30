@@ -3052,11 +3052,17 @@ TEST(Adjust, HazeIsPreviewedFromThePanel) {
 namespace {
 
 struct BlackWhiteFixture : AdjustFixture {
-    explicit BlackWhiteFixture(const QString& path) : AdjustFixture(path) {
-        QSettings().remove(QStringLiteral("BlackWhite"));
+    explicit BlackWhiteFixture(const QString& path) : AdjustFixture(withoutKept(path)) {
         panel = page->findChild<QObject*>(QStringLiteral("blackWhitePanel"));
     }
     double stop(int colour) const { return panel->property("mix").toList().value(colour).toDouble(); }
+
+private:
+    // Before the page is made, which reads which sections were left folded.
+    static const QString& withoutKept(const QString& path) {
+        QSettings().remove(QStringLiteral("BlackWhite"));
+        return path;
+    }
 };
 
 QString writeTwoColours(const QTemporaryDir& dir) {
@@ -3227,6 +3233,28 @@ TEST(BlackWhite, HazeGoesWithLocalContrast) {
     EXPECT_DOUBLE_EQ(haze(), 0.4);
     QMetaObject::invokeMethod(f.panel, "resetDetail");
     EXPECT_DOUBLE_EQ(haze(), 0);
+}
+
+// Why: the graph shows Exposure and Contrast, which stay when the zones are folded away, so it must stay too,
+// and be measured. Input: the panel as first opened, its zones folded; then a click that opens them. The truth: the
+// graph is visible over Exposure and has data both times, while the Whites slider shows only once opened.
+TEST(BlackWhite, TheGraphStaysWhenTheZonesAreFolded) {
+    QTemporaryDir dir;
+    BlackWhiteFixture f(writeTwoColours(dir));
+    ASSERT_TRUE(settled(f.image));
+    QMetaObject::invokeMethod(f.page, "startBlackWhite");
+    QQuickItem* graph = f.named("bwToneGraph");
+    ASSERT_NE(graph, nullptr);
+    const auto expectShown = [&] {
+        EXPECT_TRUE(waitUntil([&] { return graph->isVisible(); })) << "once the panel is open";
+        EXPECT_LT(graph->y(), f.named("bwExposure")->y());
+        EXPECT_TRUE(waitUntil([&] { return bool(graph->property("graph").value<std::shared_ptr<const iv::ToneGraph>>()); }));
+    };
+    expectShown();
+    EXPECT_FALSE(f.named("bwWhites")->isVisible());
+    QMetaObject::invokeMethod(f.named("bwZonesHeader"), "toggled");
+    EXPECT_TRUE(f.named("bwWhites")->isVisible());
+    expectShown();
 }
 
 // Why: the other half of that promise: the view must hand over the same maps while a slider moves, not a copy made

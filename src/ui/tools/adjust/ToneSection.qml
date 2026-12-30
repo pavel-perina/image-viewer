@@ -6,7 +6,7 @@ import ImageViewer
 // pushed past white is still there for Whites and Highlights to bring back: the section of
 // Adjust Colours and of Black and White. It keeps the values; the panel takes them from
 // `settings` as previewColors reads them, and says whether the section is folded. Where the zones
-// may be folded away, Exposure and Contrast stand alone, with a caption that opens the rest.
+// may be folded away, the graph, Exposure and Contrast stand alone, with a caption that opens the rest.
 ToolSection {
     id: section
 
@@ -57,9 +57,10 @@ ToolSection {
     onSwitched: (on) => section.on = on
     onResetRequested: reset()
 
-    // Exposure and tone as one curve, in stops, over the tones before and after. With the zones
-    // where they may be folded, so that opening them moves nothing above their caption.
-    component Graph: ToneGraphView {
+    // Exposure and tone as one curve, in stops, over the tones before and after. Over Exposure, as
+    // it shows that and Contrast too: folding the zones leaves it be.
+    ToneGraphView {
+        objectName: section.zonesFoldable ? section.prefix + "ToneGraph" : "toneGraph"
         Layout.fillWidth: true
         Layout.preferredHeight: 138
         graph: section.view.toneGraph
@@ -70,10 +71,6 @@ ToolSection {
         zone: whitesRow.engaged ? "whites" : highlightsRow.engaged ? "highlights"
             : midtonesRow.engaged ? "midtones" : shadowsRow.engaged ? "shadows"
             : blacksRow.engaged ? "blacks" : ""
-    }
-    Graph {
-        objectName: section.zonesFoldable ? "" : "toneGraph"
-        visible: !section.zonesFoldable
     }
     // A gain in linear light, as a camera's: +1 is twice the light, black stays black.
     SliderRow {
@@ -105,10 +102,6 @@ ToolSection {
         collapsible: true
         collapsed: section.zonesCollapsed
         onToggled: section.zonesToggled()
-    }
-    Graph {
-        objectName: section.zonesFoldable ? section.prefix + "ToneGraph" : ""
-        visible: section.zonesFoldable && !section.zonesCollapsed
     }
     // From the lightest zone down, as white is at the top of the graph.
     SliderRow {

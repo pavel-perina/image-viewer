@@ -107,7 +107,7 @@ ToolPanel {
         target: panel.view
         property: "toneGraphEnabled"
         value: true
-        when: panel.active && !toneSection.collapsed && toneSection.zonesShown
+        when: panel.active && !toneSection.collapsed
     }
 
     // A drag on the picture: what colour it started on comes from a worker, so the drag may be
