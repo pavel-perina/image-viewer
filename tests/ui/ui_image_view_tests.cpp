@@ -1,8 +1,13 @@
 #include "ui_test_support.h"
 
+#include <array>
+#include <cmath>
+#include <numbers>
+
 #include <QPainter>
 
 #include "core/color/color.h"
+#include "core/color/oklab.h"
 #include "core/model/overview_source.h"
 #include "core/model/viewport.h"
 #include "ui/viewer/graph_axis.h"
@@ -431,25 +436,51 @@ TEST(HistogramView, DrawsGrayAndRgbDifferently) {
     EXPECT_GT(rgbImage.pixelColor(150, 99).blue(), rgbImage.pixelColor(150, 99).red() + 100);
 }
 
-TEST(HistogramView, UsesThePaletteForChannelsAndOverlaps) {
-    const auto colorOf = [](std::initializer_list<int> channels) {
-        auto histogram = emptyHistogram(256, false);
-        for (const int c : channels) {
-            histogram->channels[static_cast<std::size_t>(c)][100] = 50;
-        }
-        return drawHistogram(histogram).pixelColor(100, 99).name();
+// Why: the colours tell the channels apart, and the first blue looked purple, though its red and green were equal.
+// Input: a histogram with one bin, for each set of channels. The truth, in Oklab: every set has the hue of its pure
+// colour within 5 degrees, the channels are equally light and the overlaps lighter, no two sets look alike,
+// and all three channels make a neutral gray, as a gray histogram does.
+TEST(HistogramView, ColoursLookLikeTheirChannels) {
+    const auto labOf = [](const QColor& color) {
+        return iv::linearToOklab(iv::srgbDecode(color.redF()), iv::srgbDecode(color.greenF()), iv::srgbDecode(color.blueF()));
     };
-    EXPECT_EQ(colorOf({0}), QStringLiteral("#e1271c"));
-    EXPECT_EQ(colorOf({1}), QStringLiteral("#009800"));
-    EXPECT_EQ(colorOf({2}), QStringLiteral("#3d74ea"));
-    EXPECT_EQ(colorOf({0, 1}), QStringLiteral("#cfd16f"));
-    EXPECT_EQ(colorOf({1, 2}), QStringLiteral("#00e7e6"));
-    EXPECT_EQ(colorOf({0, 2}), QStringLiteral("#fba9f6"));
-    EXPECT_EQ(colorOf({0, 1, 2}), QStringLiteral("#cccccc"));
+    const auto drawn = [](int channels) {
+        auto histogram = emptyHistogram(256, false);
+        for (int c = 0; c < 3; ++c) {
+            if (channels & (1 << c)) {
+                histogram->channels[static_cast<std::size_t>(c)][100] = 50;
+            }
+        }
+        return drawHistogram(histogram).pixelColor(100, 99);
+    };
+    std::array<QColor, 8> colours;
+    for (int channels = 1; channels < 8; ++channels) {
+        colours[static_cast<std::size_t>(channels)] = drawn(channels);
+    }
+    const auto labOfSet = [&](int channels) { return labOf(colours[static_cast<std::size_t>(channels)]); };
+    const double light = labOfSet(1).L;
+    for (int channels = 1; channels < 7; ++channels) {
+        const auto lab = labOfSet(channels);
+        const auto pure = labOf(QColor(channels & 1 ? 255 : 0, channels & 2 ? 255 : 0, channels & 4 ? 255 : 0));
+        const double turn = std::remainder(std::atan2(lab.b, lab.a) - std::atan2(pure.b, pure.a), 2 * std::numbers::pi);
+        EXPECT_NEAR(turn * 180 / std::numbers::pi, 0, 5) << "channels " << channels;
+        if (channels == 1 || channels == 2 || channels == 4) {
+            EXPECT_NEAR(lab.L, light, 0.03) << "channels " << channels;
+        } else {
+            EXPECT_GT(lab.L, light + 0.1) << "channels " << channels;
+        }
+        for (int other = channels + 1; other < 8; ++other) {
+            const auto second = labOfSet(other);
+            EXPECT_GT(std::hypot(lab.L - second.L, lab.a - second.a, lab.b - second.b), 0.1) << channels << " and " << other;
+        }
+    }
 
+    const QColor all = colours[7];
+    EXPECT_EQ(all.red(), all.green());
+    EXPECT_EQ(all.green(), all.blue());
     auto gray = emptyHistogram(256, true);
     gray->channels[0][100] = 50;
-    EXPECT_EQ(drawHistogram(gray).pixelColor(100, 99).name(), QStringLiteral("#cccccc"));
+    EXPECT_EQ(drawHistogram(gray).pixelColor(100, 99), all);
 }
 
 TEST(HistogramView, SixteenBitBinsAreCombinedIntoColumns) {
