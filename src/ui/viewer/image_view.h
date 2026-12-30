@@ -58,6 +58,10 @@ class ImageView : public QQuickItem {
     // while the tiles shown stay, so that nothing flashes when they take over.
     Q_PROPERTY(bool preparingAdjustments READ preparingAdjustments WRITE setPreparingAdjustments NOTIFY preparingAdjustmentsChanged)
     Q_PROPERTY(bool autoContrast READ autoContrast WRITE setAutoContrast NOTIFY pageChanged)
+    // The sample values shown as black and as white: the format's range, or the picture's own with
+    // Auto Contrast.
+    Q_PROPERTY(double displayLow READ displayLow NOTIFY pageChanged)
+    Q_PROPERTY(double displayHigh READ displayHigh NOTIFY pageChanged)
     // Auto Contrast for every image that can have it, rather than by its kind; turning it on
     // turns it on for the image shown too.
     Q_PROPERTY(bool keepAutoContrast READ keepAutoContrast WRITE setKeepAutoContrast NOTIFY keepAutoContrastChanged)
@@ -196,6 +200,8 @@ public:
     void setPreparingAdjustments(bool preparing);
     bool autoContrast() const;
     void setAutoContrast(bool enabled);
+    double displayLow() const;
+    double displayHigh() const;
     bool keepAutoContrast() const;
     void setKeepAutoContrast(bool keep);
     QColor backdropFirst() const;
@@ -351,7 +357,7 @@ public:
 
     // Reads the pixel at a point of the image as shown, at full size, and reports it with
     // probed: x and y as shown, hex, values and fractions as stored, depth, srgbHex and
-    // srgbValues when the colour profile makes them differ, and color for a swatch.
+    // srgbValues when the colour profile makes them differ, oklch, and color for a swatch.
     Q_INVOKABLE void probe(QPointF point);
     // Finds the white balance that makes a rectangle of the image as shown neutral, from its
     // mean colour in the picture as it is now, before any colour preview, and reports it with

@@ -90,7 +90,9 @@ picture is taken as having and correct that to neutral (`core/color/white_balanc
   only when the picture, its white balance or the norm changes, and then moved along the curve, so it
   follows a slider at once. Each 8- or 16-bit value is spread over the tones it stands for, as whole
   counts drew a comb in the shadows. While a zone's slider is pointed at or held, the graph shades
-  how much of it acts on each tone.
+  how much of it acts on each tone. Under it lie two strips that touch, the gray in over the gray out,
+  so each column is one row of a lookup table and no change looks like one gradient; then the input's
+  numbers in EV. The output's grid has no numbers, as they crowded the curve.
 
 ## Local tone and Clarity
 
@@ -175,8 +177,9 @@ saturation or colour tables, and colours to gray would be one section too many i
   what the glass is used for, not computed from its transmission. No filter dims the whole picture,
   as grays hold still.
 * **Haze comes before the mix,** as it is known by the darkest channel of the colours; in gray there
-  is only brightness, and a white wall counts as haze. It therefore stands in the panel's first
-  section, over the filter.
+  is only brightness, and a white wall counts as haze. Its slider stands after Clarity all the same, as in
+  Adjust Colours: one looks for it among its like, not at its place in the order of the steps. It goes
+  on, off and back with that section, and a gray picture has it disabled.
 * **Clarity reads the mixed gray,** its base too. By the picture's own luminance, sky and leaves can be
   equal where a red filter sets them 2 EV apart, and the edge the filter makes was then taken for
   detail and exaggerated, or lost.

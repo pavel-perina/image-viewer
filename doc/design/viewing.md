@@ -62,6 +62,10 @@ change nothing useful. The first press of a double click does this too, for that
 * Its colours are chosen in Helmlab's GenSpace: the three channels share one lightness and chroma, the overlaps a
   lighter one, each with the hue of its pure colour. A blue with equal red and green looked purple.
   `tools/histogram_colours.py` shows them.
+* The axis is in the file's values, not in EV as Tone's graph is: here one asks what is stored. The two
+  strips under it (`graph_axis`, shared with that graph) are the value as stored over how it is shown, which
+  differ with Auto Contrast; the colour profile is left out of them. With Fit range, strips and numbers cover
+  only the part shown. Whole numbers are marked at powers of two, floats at round decimals.
 * `HistogramView` is a plain item with no knowledge of images, so other views can reuse it.
 * `SubimageInfo` carries how a page is stored and its EXIF, because both can differ per page.
   `describeImage` turns them into text in core, so it needs no Qt and is easy to test.
@@ -210,6 +214,8 @@ change nothing useful. The first press of a double click does this too, for that
 * With a colour profile that is not sRGB, the sRGB hex and values are added, converted through
   the profile. The swatch shows the sRGB colour then. Raw values stay first, because they are
   what the file holds.
+* OKLCH is given as CSS writes it. It is worked out from the values as stored, through the profile and
+  without cutting to sRGB, so it keeps 16 bits and colours a hex value cannot hold.
 * A click or drag reads; releasing remembers the pixel read last. Arrows move by one pixel and
   only read; Enter remembers. The right button pans and the wheel zooms, as in crop.
 * Remembered colours are kept in the settings, newest first, up to 48, without repeating the

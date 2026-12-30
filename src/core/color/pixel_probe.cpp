@@ -1,8 +1,10 @@
 #include "core/color/pixel_probe.h"
 
 #include <algorithm>
+#include <cmath>
 #include <format>
 #include <new>
+#include <numbers>
 
 #include "core/color/color.h"
 #include "core/edit/image_ops.h"
@@ -31,6 +33,20 @@ double maximumOf(PixelFormat format) {
 std::array<std::uint8_t, 3> rgbOf(const ImageBuffer& bgrx) {
     const auto* p = reinterpret_cast<const std::uint8_t*>(bgrx.data());
     return {p[2], p[1], p[0]};
+}
+
+// The hue of less chroma than this is only rounding, and the text would call it gray anyway.
+constexpr double kLeastChroma = 0.0005;
+
+std::array<double, 3> oklchOf(const ImageBuffer& linear) {
+    const auto* f = reinterpret_cast<const float*>(linear.data());
+    const Oklab lab = linearToOklab(f[0], f[1], f[2]);
+    const double chroma = std::hypot(lab.a, lab.b);
+    if (chroma < kLeastChroma) {
+        return {lab.L, 0, 0};
+    }
+    const double degrees = std::atan2(lab.b, lab.a) * 180 / std::numbers::pi;
+    return {lab.L, chroma, degrees < 0 ? degrees + 360 : degrees};
 }
 
 template <typename Format>
@@ -108,9 +124,11 @@ Result<PixelProbe> probePixel(ImageSource& source, int subimage, int x, int y, c
         const DisplayRange range = fullRange(pixel.format());
         probe.eightBit = rgbOf(toDisplay(pixel, range));
         // Colour management on and an sRGB display: what the file's profile makes of it.
-        if (const auto toSrgb = displayTransform(info, ColorTarget{true, nullptr})) {
+        const auto toSrgb = displayTransform(info, ColorTarget{true, nullptr});
+        if (toSrgb) {
             probe.srgb = rgbOf(toDisplay(pixel, range, toSrgb.get()));
         }
+        probe.oklch = oklchOf(toPreviewLinear(pixel, range, toSrgb.get()));
     } catch (const std::bad_alloc&) {
         return std::unexpected("not enough memory");
     }
@@ -248,6 +266,10 @@ std::string fractionsText(const PixelProbe& probe) {
     const double maximum = maximumOf(probe.format);
     const int digits = maximum > 255 ? 5 : 3;
     return joined(probe, [&](double v) { return std::format("{:.{}f}", v / maximum, digits); });
+}
+
+std::string oklchText(const std::array<double, 3>& oklch) {
+    return std::format("oklch({:.1f}% {:.3f} {:.1f})", oklch[0] * 100, oklch[1], oklch[2]);
 }
 
 std::string eightBitText(const std::array<std::uint8_t, 3>& rgb) {

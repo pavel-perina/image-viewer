@@ -1447,6 +1447,8 @@ void ImageView::setPreparingAdjustments(bool preparing) {
 
 bool ImageView::autoContrast() const { return m_impl->autoContrast; }
 void ImageView::setAutoContrast(bool enabled) { m_impl->setAutoContrast(enabled); }
+double ImageView::displayLow() const { return m_impl->displayRange.low; }
+double ImageView::displayHigh() const { return m_impl->displayRange.high; }
 bool ImageView::keepAutoContrast() const { return m_impl->keepAutoContrast; }
 
 void ImageView::setKeepAutoContrast(bool keep) {
@@ -2211,6 +2213,7 @@ void ImageView::probe(QPointF point) {
                                                   : QStringLiteral("32-bit float"));
         pixel.insert(QStringLiteral("srgbHex"), result->srgb ? QString::fromStdString(hexText(*result->srgb)) : QString());
         pixel.insert(QStringLiteral("srgbValues"), result->srgb ? QString::fromStdString(eightBitText(*result->srgb)) : QString());
+        pixel.insert(QStringLiteral("oklch"), QString::fromStdString(oklchText(result->oklch)));
         pixel.insert(QStringLiteral("color"), QColor(colour[0], colour[1], colour[2]));
         QMetaObject::invokeMethod(this, [this, request, pixel = std::move(pixel)] {
             if (request == m_impl->probeRequest) {  // only the latest, while the mouse drags

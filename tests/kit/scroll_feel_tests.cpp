@@ -100,6 +100,13 @@ struct ListFixture {
         }
     }
 
+    // A view that jumps leaves its old rows to be deleted by the event loop, which has stopped by the
+    // time the test ends; LeakSanitizer counted them as leaked.
+    ~ListFixture() {
+        root.reset();
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    }
+
     void send(QQuickItem* over, Qt::ScrollPhase phase, QPointF pixels, QPoint angle = {}) {
         const QPointF at = over->mapToScene(QPointF(over->width() / 2, over->height() / 2));
         // A touchpad's steps come from the system, which Qt on Wayland says, and a wheel's do not.

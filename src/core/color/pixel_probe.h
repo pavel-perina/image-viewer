@@ -20,6 +20,10 @@ struct PixelProbe {
     std::array<std::uint8_t, 3> eightBit{};
     // Converted to sRGB through the file's colour profile, when it has one that differs.
     std::optional<std::array<std::uint8_t, 3>> srgb;
+    // The same colour as OKLCH, from the values as stored rather than from 8 bits: lightness, 1
+    // for white, chroma, and hue in degrees from 0 to 360, 0 for gray. Not cut to sRGB, so
+    // colours outside it and floats past white keep their own.
+    std::array<double, 3> oklch{};
 };
 
 // The pixel at x, y of level 0, in stored coordinates, before any orientation.
@@ -42,6 +46,9 @@ std::string valuesText(const PixelProbe& probe);
 // The values from 0 to 1 of the format's range, "0.251, 0.314, 0.376", with more digits for
 // 16 bits; floats as they are.
 std::string fractionsText(const PixelProbe& probe);
+
+// "oklch(42.9% 0.034 248.2)", as CSS writes it.
+std::string oklchText(const std::array<double, 3>& oklch);
 
 // "64, 80, 96".
 std::string eightBitText(const std::array<std::uint8_t, 3>& rgb);

@@ -118,6 +118,29 @@ TEST(Probe, ConvertsToSrgbThroughTheProfile) {
     EXPECT_LT((*p.srgb)[0], 100);
 }
 
+// Why: OKLCH is copied into style sheets, so it must agree with other tools and with the picture's
+// colour profile, and not lose the depth of the file. Input: sRGB red at 8 and 16 bits, a gray, and
+// the same numbers with an Adobe RGB profile. The truth: CSS Color 4 gives red as oklch(62.8% 0.258
+// 29.2); a gray has no chroma and hue 0; Adobe RGB's green lies outside sRGB, so its chroma is
+// above the 0.295 of sRGB's own green.
+TEST(Probe, GivesOklchThroughTheProfile) {
+    TiffImage red = withPixelAt(5, 5, {255, 0, 0});
+    const ProbeFile eight(red);
+    EXPECT_EQ(oklchText(probe(eight, 5, 5).oklch), "oklch(62.8% 0.258 29.2)");
+    EXPECT_EQ(oklchText(probe(eight, 6, 5).oklch), "oklch(60.0% 0.000 0.0)");
+    red.bits = 16;
+    const ProbeFile sixteen(red);
+    EXPECT_EQ(oklchText(probe(sixteen, 5, 5).oklch), "oklch(62.8% 0.258 29.2)");
+
+    TiffImage green = withPixelAt(5, 5, {0, 255, 0});
+    green.bits = 16;
+    const ProbeFile srgb(green);
+    EXPECT_NEAR(probe(srgb, 5, 5).oklch[1], 0.295, 0.001);
+    green.iccProfile = adobeRgbProfile();
+    const ProbeFile adobe(green);
+    EXPECT_GT(probe(adobe, 5, 5).oklch[1], 0.31);
+}
+
 TEST(Probe, RefusesPixelsOutsideTheImage) {
     const ProbeFile file(withPixelAt(0, 0, {0, 0, 0}));
     EXPECT_FALSE(probePixel(*file.source, 0, 50, 0, {}));

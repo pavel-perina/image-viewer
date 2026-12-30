@@ -61,8 +61,11 @@ ToolSection {
     // where they may be folded, so that opening them moves nothing above their caption.
     component Graph: ToneGraphView {
         Layout.fillWidth: true
-        Layout.preferredHeight: 110
+        Layout.preferredHeight: 138
         graph: section.view.toneGraph
+        labelFont.pointSize: Theme.smallSize
+        labelFont.family: Qt.application.font.family
+        labelColor: Theme.textMuted
         // Where the slider pointed at acts.
         zone: whitesRow.engaged ? "whites" : highlightsRow.engaged ? "highlights"
             : midtonesRow.engaged ? "midtones" : shadowsRow.engaged ? "shadows"

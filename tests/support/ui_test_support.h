@@ -193,12 +193,14 @@ inline std::shared_ptr<const iv::Histogram> histogramOf(const ImageView& view) {
     return view.histogram().value<std::shared_ptr<const iv::Histogram>>();
 }
 
-// Puts a HistogramView in a window and returns what it draws.
+// Puts a HistogramView in a window and returns the bars it draws, 256 by 100 without what is
+// under them.
 inline QImage drawHistogram(const std::shared_ptr<const iv::Histogram>& histogram, bool log = false, bool fit = false) {
     QQuickWindow window;
-    window.resize(256, 100);
     auto* view = new iv::HistogramView(window.contentItem());
-    view->setSize(QSizeF(256, 100));
+    view->setSize(QSizeF(256, 200));
+    view->setHeight(300 - view->fieldBottom());
+    window.resize(256, static_cast<int>(view->height()));
     view->setHistogram(QVariant::fromValue(histogram));
     view->setLogScale(log);
     view->setFitRange(fit);
@@ -209,13 +211,14 @@ inline QImage drawHistogram(const std::shared_ptr<const iv::Histogram>& histogra
         QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
         QThread::msleep(5);
     }
-    return window.grabWindow();
+    return window.grabWindow().copy(0, 0, 256, 100);
 }
 
 inline int barHeight(const QImage& image, int x) {
     const QRgb background = qRgb(16, 16, 16);
+    const QRgb grid = qRgb(44, 44, 44);
     int bar = 0;
-    for (int y = image.height() - 1; y >= 0 && image.pixel(x, y) != background; --y) {
+    for (int y = image.height() - 1; y >= 0 && image.pixel(x, y) != background && image.pixel(x, y) != grid; --y) {
         ++bar;
     }
     return bar;

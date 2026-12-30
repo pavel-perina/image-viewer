@@ -42,10 +42,15 @@ Rectangle {
             HistogramView {
                 id: histogramView
                 Layout.fillWidth: true
-                Layout.preferredHeight: 130
+                Layout.preferredHeight: 158
                 histogram: panel.view.histogram
                 logScale: panel.logScale
                 fitRange: panel.fitRange
+                displayLow: panel.view.displayLow
+                displayHigh: panel.view.displayHigh
+                labelFont.pointSize: Theme.smallSize
+                labelFont.family: Qt.application.font.family
+                labelColor: Theme.textMuted
             }
 
             Label {
