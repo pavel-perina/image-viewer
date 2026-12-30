@@ -102,5 +102,18 @@ while IFS= read -r file; do
 done < <(find "$appdir/usr" -name '*.so*' -type f; echo "$appdir/usr/bin/imageviewer")
 
 python3 /src/installer/linux/check_licences.py "$appdir" /build/graph.json "$QT_DIR"
+
+# The AppImage's own icon, which appimagetool makes from a PNG and not from the SVG: the largest
+# of the Windows icon, which is made from that SVG.
+python3 - /src/src/app/windows/imageviewer.ico "$appdir/imageviewer.png" <<'PY'
+import struct, sys
+ico = open(sys.argv[1], "rb").read()
+entries = [struct.unpack_from("<8xII", ico, 6 + 16 * i) for i in range(struct.unpack_from("<H", ico, 4)[0])]
+size, offset = max(entries)
+png = ico[offset:offset + size]
+if not png.startswith(b"\x89PNG"):
+    sys.exit("the largest picture of the Windows icon is not a PNG")
+open(sys.argv[2], "wb").write(png)
+PY
 linuxdeploy-x86_64.AppImage --appdir "$appdir" --output appimage
 echo "Made $LDAI_OUTPUT"
