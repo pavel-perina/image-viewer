@@ -177,8 +177,9 @@ saturation or colour tables, and colours to gray would be one section too many i
   what the glass is used for, not computed from its transmission. No filter dims the whole picture,
   as grays hold still.
 * **Haze comes before the mix,** as it is known by the darkest channel of the colours; in gray there
-  is only brightness, and a white wall counts as haze. It therefore stands in the panel's first
-  section, over the filter.
+  is only brightness, and a white wall counts as haze. Its slider stands after Clarity all the same, as in
+  Adjust Colours: one looks for it among its like, not at its place in the order of the steps. It goes
+  on, off and back with that section, and a gray picture has it disabled.
 * **Clarity reads the mixed gray,** its base too. By the picture's own luminance, sky and leaves can be
   equal where a red filter sets them 2 EV apart, and the edge the filter makes was then taken for
   detail and exaggerated, or lost.

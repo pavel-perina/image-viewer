@@ -9,7 +9,7 @@ import ImageViewer
 // Black and White: the colours turned to gray, by a filter or by how bright each is to become,
 // then exposure, tone and local contrast of that gray, shown over the picture by the view's
 // shader while they change and applied as one edit. Sections are stacked in the order they
-// apply. A picture that is gray already takes all but the colours.
+// apply, but for Haze. A picture that is gray already takes all but the colours and Haze.
 ToolPanel {
     id: panel
 
@@ -45,11 +45,11 @@ ToolPanel {
     property bool mixOn: true
     property bool detailOn: true
 
-    readonly property bool mixInUse: !view.grayImage && (filter !== 0 || haze !== 0)
-    readonly property bool detailInUse: clarity !== 0 || areaContrast !== 0 || darkAreas !== 0 || lightAreas !== 0
+    readonly property bool mixInUse: !view.grayImage && filter !== 0
+    readonly property bool detailInUse: clarity !== 0 || (haze !== 0 && !view.grayImage) || areaContrast !== 0 || darkAreas !== 0 || lightAreas !== 0
     readonly property var settings: Object.assign({}, toneSection.settings, {
         grayMix: mixOn ? mix : GrayMixer.filterStops(0),
-        haze: mixOn && !view.grayImage ? haze / 100 : 0,
+        haze: detailOn && !view.grayImage ? haze / 100 : 0,
         clarity: detailOn ? clarity / 100 : 0, areaContrast: detailOn ? areaContrast / 100 : 0,
         darkAreas: detailOn ? darkAreas / 100 : 0, lightAreas: detailOn ? lightAreas / 100 : 0,
         cube: false
@@ -73,12 +73,12 @@ ToolPanel {
 
     function resetMix() {
         mix = GrayMixer.filterStops(0)
-        haze = 0
         pickMessage = ""
     }
 
     function resetDetail() {
         clarity = 0
+        haze = 0
         areaContrast = 0
         darkAreas = 0
         lightAreas = 0
@@ -176,20 +176,10 @@ ToolPanel {
         on: panel.mixOn
         available: !panel.view.grayImage
         unavailableText: "The picture is gray"
-        switchTip: "Off leaves the filter and haze out and keeps their values"
+        switchTip: "Off leaves the filter out and keeps its values"
         onSwitched: (on) => panel.mixOn = on
         onResetRequested: panel.resetMix()
 
-        // First, while there is colour to know haze by.
-        SliderRow {
-            objectName: "bwHaze"
-            label: "Haze"
-            value: panel.haze
-            from: -100
-            to: 100
-            onModified: (value) => panel.haze = value
-            onDoneEditing: panel.doneEditing()
-        }
         RowLayout {
             Layout.fillWidth: true
             Label { text: "Filter" }
@@ -293,6 +283,18 @@ ToolPanel {
             from: -100
             to: 100
             onModified: (value) => panel.clarity = value
+            onDoneEditing: panel.doneEditing()
+        }
+        // Here with its like, as in Adjust Colours, though it is applied before the colours are
+        // mixed, while there is colour to know haze by; so a gray picture has none to take.
+        SliderRow {
+            objectName: "bwHaze"
+            label: "Haze"
+            enabled: !panel.view.grayImage
+            value: panel.haze
+            from: -100
+            to: 100
+            onModified: (value) => panel.haze = value
             onDoneEditing: panel.doneEditing()
         }
         // Hills apart from fog, clouds from sky, with their texture as it was.

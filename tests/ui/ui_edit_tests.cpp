@@ -3203,6 +3203,32 @@ TEST(BlackWhite, DarkAndLightAreasReachThePreviewAndReset) {
     expect(0, 0);
 }
 
+// Why: Haze is applied before the colours are mixed but stands with Clarity, so it must go with that
+// section and not with the filter's. Input: Haze at 40 by its row, then each section switched off, and
+// each reset. The truth: the edit's haze is 0.4, whatever the filter's section does, and 0 once
+// its own is off or reset.
+TEST(BlackWhite, HazeGoesWithLocalContrast) {
+    QTemporaryDir dir;
+    BlackWhiteFixture f(writeTwoColours(dir));
+    ASSERT_TRUE(settled(f.image));
+    QMetaObject::invokeMethod(f.page, "startBlackWhite");
+    const auto haze = [&] { return f.panel->property("settings").toMap().value(QStringLiteral("haze")).toDouble(); };
+    ASSERT_NE(f.named("bwHaze"), nullptr);
+    QMetaObject::invokeMethod(f.named("bwHaze"), "modified", Q_ARG(double, 40));
+    EXPECT_DOUBLE_EQ(haze(), 0.4);
+    EXPECT_TRUE(f.panel->property("detailInUse").toBool());
+    EXPECT_FALSE(f.panel->property("mixInUse").toBool());
+    f.panel->setProperty("mixOn", false);
+    QMetaObject::invokeMethod(f.panel, "resetMix");
+    EXPECT_DOUBLE_EQ(haze(), 0.4);
+    f.panel->setProperty("detailOn", false);
+    EXPECT_DOUBLE_EQ(haze(), 0);
+    f.panel->setProperty("detailOn", true);
+    EXPECT_DOUBLE_EQ(haze(), 0.4);
+    QMetaObject::invokeMethod(f.panel, "resetDetail");
+    EXPECT_DOUBLE_EQ(haze(), 0);
+}
+
 // Why: the other half of that promise: the view must hand over the same maps while a slider moves, not a copy made
 // anew. Input: Clarity set and its maps made, then sliders that read them moved. The truth: one image throughout, by
 // its cache key, until the mix of colours changes and new maps are due.
@@ -3225,7 +3251,7 @@ TEST(BlackWhite, SlidersKeepTheMapsTheyRead) {
 }
 
 // Why: a picture that is gray already has no colours to mix, but tone and Clarity still serve it.
-// Input: the panel over a gray picture. The truth: the colours unavailable, nothing to apply until
+// Input: the panel over a gray picture. The truth: the colours and Haze unavailable, nothing to apply until
 // exposure is set.
 TEST(BlackWhite, AGrayPictureTakesAllButTheColours) {
     QTemporaryDir dir;
@@ -3241,6 +3267,7 @@ TEST(BlackWhite, AGrayPictureTakesAllButTheColours) {
     ASSERT_TRUE(f.image->grayImage());
     QMetaObject::invokeMethod(f.page, "startBlackWhite");
     EXPECT_FALSE(f.named("bwMix")->property("available").toBool());
+    EXPECT_FALSE(f.named("bwHaze")->isEnabled()) << "haze is known by its colour";
     EXPECT_FALSE(f.panel->property("changes").toBool());
     f.panel->setProperty("exposure", 0.5);
     EXPECT_TRUE(f.panel->property("changes").toBool());
