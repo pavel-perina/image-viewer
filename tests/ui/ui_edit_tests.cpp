@@ -874,6 +874,7 @@ TEST(Probe, ReadsThePixelShownAsTheFileStoresIt) {
     EXPECT_EQ(pixel.value(QStringLiteral("fractions")).toString(), QStringLiteral("0.39216, 0.15686, 0.39216"));
     EXPECT_EQ(pixel.value(QStringLiteral("hex")).toString(), QStringLiteral("#642864"));
     EXPECT_TRUE(pixel.value(QStringLiteral("srgbHex")).toString().isEmpty()) << "no profile, nothing to convert";
+    EXPECT_TRUE(pixel.value(QStringLiteral("oklch")).toString().startsWith(QStringLiteral("oklch(")));
 
     // Outside what is shown, nothing is read.
     f.view->probe(QPointF(4.5, 1));

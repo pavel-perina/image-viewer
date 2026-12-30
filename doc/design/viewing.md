@@ -211,6 +211,8 @@ change nothing useful. The first press of a double click does this too, for that
 * With a colour profile that is not sRGB, the sRGB hex and values are added, converted through
   the profile. The swatch shows the sRGB colour then. Raw values stay first, because they are
   what the file holds.
+* OKLCH is given as CSS writes it. It is worked out from the values as stored, through the profile and
+  without cutting to sRGB, so it keeps 16 bits and colours a hex value cannot hold.
 * A click or drag reads; releasing remembers the pixel read last. Arrows move by one pixel and
   only read; Enter remembers. The right button pans and the wheel zooms, as in crop.
 * Remembered colours are kept in the settings, newest first, up to 48, without repeating the

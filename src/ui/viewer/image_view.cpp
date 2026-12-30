@@ -2213,6 +2213,7 @@ void ImageView::probe(QPointF point) {
                                                   : QStringLiteral("32-bit float"));
         pixel.insert(QStringLiteral("srgbHex"), result->srgb ? QString::fromStdString(hexText(*result->srgb)) : QString());
         pixel.insert(QStringLiteral("srgbValues"), result->srgb ? QString::fromStdString(eightBitText(*result->srgb)) : QString());
+        pixel.insert(QStringLiteral("oklch"), QString::fromStdString(oklchText(result->oklch)));
         pixel.insert(QStringLiteral("color"), QColor(colour[0], colour[1], colour[2]));
         QMetaObject::invokeMethod(this, [this, request, pixel = std::move(pixel)] {
             if (request == m_impl->probeRequest) {  // only the latest, while the mouse drags

@@ -47,7 +47,7 @@ ToolPanel {
             return
         const entry = {
             x: pixel.x, y: pixel.y, hex: pixel.hex, values: pixel.values, fractions: pixel.fractions,
-            depth: pixel.depth, srgbHex: pixel.srgbHex, srgbValues: pixel.srgbValues,
+            depth: pixel.depth, srgbHex: pixel.srgbHex, srgbValues: pixel.srgbValues, oklch: pixel.oklch,
             color: pixel.color.toString()
         }
         const first = entries.length > 0 ? entries[0] : null
@@ -104,6 +104,8 @@ ToolPanel {
                 { label: "Fractions", value: panel.shown.fractions },
                 { label: "sRGB", value: panel.shown.srgbHex ? panel.shown.srgbHex : "" },
                 { label: "sRGB values", value: panel.shown.srgbValues ? panel.shown.srgbValues : "" },
+                // Pixels remembered by older versions have none.
+                { label: "OKLCH", value: panel.shown.oklch ? panel.shown.oklch : "" },
             ].filter(row => row.value !== "") : []
 
             // The label above, so that 16-bit and float values have the whole width.

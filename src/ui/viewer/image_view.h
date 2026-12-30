@@ -357,7 +357,7 @@ public:
 
     // Reads the pixel at a point of the image as shown, at full size, and reports it with
     // probed: x and y as shown, hex, values and fractions as stored, depth, srgbHex and
-    // srgbValues when the colour profile makes them differ, and color for a swatch.
+    // srgbValues when the colour profile makes them differ, oklch, and color for a swatch.
     Q_INVOKABLE void probe(QPointF point);
     // Finds the white balance that makes a rectangle of the image as shown neutral, from its
     // mean colour in the picture as it is now, before any colour preview, and reports it with
