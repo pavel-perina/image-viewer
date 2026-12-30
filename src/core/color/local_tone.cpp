@@ -85,6 +85,10 @@ constexpr double kLightAreasMost = 1.7;
 // How much of a pixel's distance from its surroundings Dark areas adds as it lightens: an area lifted evenly keeps
 // its texture in stops, but looks flat.
 constexpr double kDarkAreasTexture = 0.65;
+// Light areas gives texture back what the bend towards white takes, at most this many times, and to small distances
+// from the surroundings only: past this one, on the scale of ln(tone / (1 - tone)), it fades, so edges stay as they are.
+constexpr double kLightAreasTextureMost = 3.0;
+constexpr double kLightAreasTextureReach = 1.0;
 
 // The gain that is left of an exposure for a linear tone. In dark tones it is all of it, and it bends towards white,
 // which is not reached, as it is ln(tone / (1 - tone)) that moves: black and white hold still and tones keep their
@@ -99,12 +103,23 @@ double areasGain(const LocalTone& edit, double tone, double surroundings) {
     const double dark = edit.darkAreas * std::max(0.0, 1 - around / kDarkAreasEnd);
     const double light = edit.lightAreas * std::max(0.0, (around - kLightAreasStart) / (1 - kLightAreasStart));
     double move = kDarkAreasMost * dark + kLightAreasMost * light;
-    if (dark > 0) {
+    if (dark > 0 || light > 0) {
         const auto place = [](double linear) {
             const double y = std::clamp(linear, 1e-5, 1 - 1e-5);
             return std::log(y / (1 - y));
         };
-        move += kDarkAreasTexture * dark * (place(tone) - place(surroundings));
+        const double distance = place(tone) - place(surroundings);
+        if (dark > 0)
+            move += kDarkAreasTexture * dark * distance;
+        if (light > 0) {
+            // How deep a small step on that scale is as shown: the slope of the scale times about that of sRGB.
+            const auto depth = [](double y) { return std::pow(y, 5.0 / 12.0) * (1 - y); };
+            const double before = std::clamp(surroundings, 1e-5, 1 - 1e-5);
+            const double after = before * bentGain(std::exp(kLightAreasMost * light), before);
+            const double lost = std::clamp(depth(before) / depth(after), 1.0, kLightAreasTextureMost);
+            const double far = distance / kLightAreasTextureReach;
+            move += (lost - 1) * distance / (1 + far * far);
+        }
     }
     return bentGain(std::exp(move), tone);
 }

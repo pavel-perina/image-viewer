@@ -272,8 +272,15 @@ float areasGain(float tone, float surroundings) {
     const float dark = darkAreas * max(0.0, 1.0 - around / 0.56);
     const float light = lightAreas * max(0.0, (around - 0.15) / 0.85);
     float move = 3.0 * dark + 1.7 * light;
+    const float distance = areasPlace(tone) - areasPlace(surroundings);
     if (dark > 0.0) {
-        move += 0.65 * dark * (areasPlace(tone) - areasPlace(surroundings));
+        move += 0.65 * dark * distance;
+    }
+    if (light > 0.0) {
+        const float before = clamp(surroundings, 1e-5, 1.0 - 1e-5);
+        const float after = before * bentGain(exp(1.7 * light), before);
+        const float lost = clamp(pow(before / after, 5.0 / 12.0) * (1.0 - before) / (1.0 - after), 1.0, 3.0);
+        move += (lost - 1.0) * distance / (1.0 + distance * distance);
     }
     return bentGain(exp(move), tone);
 }

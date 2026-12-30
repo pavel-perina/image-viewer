@@ -222,6 +222,10 @@ saturation or colour tables, and colours to gray would be one section too many i
   cut out.
 * **Dark areas adds texture as it lightens,** 0.65 of the pixel's distance from its surroundings on the same scale.
   Lifted evenly, an area brightens faster than it gains contrast and looks flat. Darkening adds none.
+* **Light areas gives texture back as it lightens:** the bend towards white left a third of the depth of faint texture
+  on snow at level 220, at 100. A pixel's distance from its surroundings grows by what the bend takes there, at most
+  3 times, so texture is kept, not added. It fades past a distance of 1 on that scale, so a tree on
+  snow is not darkened.
 * **Tried and left out:** polynomials of the pixel and its surroundings, which need many numbers that say nothing about
   why; a plain exposure, which cuts off whites; and M in linear light or in stops, which put the middle of what is
   seen in the wrong place.

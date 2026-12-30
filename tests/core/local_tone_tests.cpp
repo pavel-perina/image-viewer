@@ -243,6 +243,34 @@ TEST(LocalTone, DarkAndLightAreasMoveTheirOwnAreas) {
     }
 }
 
+// Why: Light areas crowds light tones under white, and the faint texture of snow went with it, to a third. Input: snow
+// at level 220 of 255 with a texture of 6 levels, shaded from side to side by 20, with a dark post on it; Light areas at
+// a half and at 1. The truth: the snow is lighter, its texture keeps at least 0.85 of its depth in levels as shown and
+// gains none, nothing reaches white, and the post is not darkened.
+TEST(LocalTone, LightAreasKeepTheTextureOfSnow) {
+    const auto snow = [](int x, int y) {
+        const double level = x >= 296 && x < 304 ? 60 : 210 + 20.0 * x / 600 + ((x / 4 + y / 4) % 2 ? 3 : -3);
+        return std::log2(srgbDecode(level / 255));
+    };
+    const ImageBuffer image = picture(600, 400, snow);
+    const auto level = [](const ImageBuffer& p, int x, int y) { return 255 * reinterpret_cast<const float*>(p.row(y))[x]; };
+    // Down a column, so that the shading does not count.
+    const auto depth = [&](const ImageBuffer& p, int x) { return std::abs(level(p, x, 202) - level(p, x, 206)); };
+    for (const double amount : {0.5, 1.0}) {
+        ColorEdit edit;
+        edit.local.lightAreas = amount;
+        edit.shoulder = false;
+        const ImageBuffer out = applyColor(image, edit);
+        for (const int x : {60, 200, 400, 540}) {
+            EXPECT_GT(level(out, x, 202), level(image, x, 202) + 5) << amount << " at " << x;
+            EXPECT_GT(depth(out, x), 0.85 * depth(image, x)) << amount << " at " << x;
+            EXPECT_LT(depth(out, x), 1.05 * depth(image, x)) << amount << " at " << x;
+            EXPECT_LT(std::max(level(out, x, 202), level(out, x, 206)), 254) << amount << " at " << x;
+        }
+        EXPECT_GT(level(out, 300, 200), level(image, 300, 200) - 0.5) << amount;
+    }
+}
+
 // Why: with Light areas ending in the middle grays, the street under a darkened sky was not touched at all and looked cut
 // out. Input: flat pictures from dark to light, Light areas at -1. The truth: each is darkened, and more the lighter
 // its surroundings are as they are shown, on the scale the edit moves tones.
