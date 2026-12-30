@@ -54,6 +54,8 @@ qt_add_library(iv_ui STATIC
     viewer/histogram_handle.h
     viewer/histogram_view.cpp
     viewer/histogram_view.h
+    viewer/graph_axis.cpp
+    viewer/graph_axis.h
     tools/image_overlay.cpp
     tools/image_overlay.h
     tools/overlay_style.h

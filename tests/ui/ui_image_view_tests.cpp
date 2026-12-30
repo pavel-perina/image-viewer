@@ -1,8 +1,11 @@
 #include "ui_test_support.h"
 
+#include <QPainter>
+
 #include "core/color/color.h"
 #include "core/model/overview_source.h"
 #include "core/model/viewport.h"
+#include "ui/viewer/graph_axis.h"
 
 TEST(ImageView, RendersTheImageFittedAndCentred) {
     QTemporaryDir dir;
@@ -386,6 +389,28 @@ TEST(ImageView, ChangingContrastDoesNotLoseAPendingHistogram) {
     ASSERT_TRUE(waitUntil([&] { return bool(histogramOf(*fixture.view)); }));
 }
 
+// Why: the info panel's lower strip needs what is shown as black and as white. Input: a 16-bit
+// gray picture that uses little of its range. The truth: the format's range without Auto
+// Contrast, and a narrower one inside it with it, told by a signal.
+TEST(ImageView, SaysWhichValuesAreShownAsBlackAndWhite) {
+    QTemporaryDir dir;
+    TiffImage gray;
+    gray.bits = 16;
+    gray.samples = 1;
+    const QString path = dir.filePath(QStringLiteral("gray.tif"));
+    iv::test::writeTiff(QFileInfo(path).filesystemFilePath(), {gray});
+
+    ViewFixture fixture;
+    ASSERT_TRUE(fixture.load(path));
+    fixture.view->setAutoContrast(false);
+    EXPECT_EQ(fixture.view->displayLow(), 0);
+    EXPECT_EQ(fixture.view->displayHigh(), 65535);
+    QSignalSpy changed(fixture.view, &ImageView::pageChanged);
+    fixture.view->setAutoContrast(true);
+    EXPECT_GT(changed.count(), 0);
+    EXPECT_LT(fixture.view->displayHigh() - fixture.view->displayLow(), 65535);
+}
+
 TEST(HistogramView, DrawsGrayAndRgbDifferently) {
     auto gray = emptyHistogram(256, true);
     gray->channels[0][100] = 50;
@@ -463,14 +488,106 @@ TEST(HistogramView, FitRangeSpreadsTheValuesInUse) {
 
     iv::HistogramView view;
     view.setHistogram(QVariant::fromValue(std::shared_ptr<const iv::Histogram>(histogram)));
-    EXPECT_TRUE(view.description().startsWith(QStringLiteral("0 to 65535")));
+    EXPECT_EQ(view.axisLabels().front().text, QStringLiteral("0"));
+    EXPECT_EQ(view.axisLabels().back().text, QStringLiteral("65535"));
     view.setFitRange(true);
-    EXPECT_TRUE(view.description().startsWith(QStringLiteral("1000 to 4000")));
+    EXPECT_EQ(view.axisLabels().front().text, QStringLiteral("1000"));
+    EXPECT_EQ(view.axisLabels().back().text, QStringLiteral("4000"));
+    EXPECT_EQ(view.description(), QStringLiteral("Measured at 10 x 10"));
 
     const QImage image = drawHistogram(histogram, false, true);
     EXPECT_GT(barHeight(image, 0), 0);
     EXPECT_GT(barHeight(image, 255), 0);
     EXPECT_EQ(barHeight(image, 128), 0);
+}
+
+// Why: the axis is in the file's own values, so its numbers must fit 8 bits, 16 bits, a part of
+// them and floats alike. Input: histograms of each kind, 300 wide. The truth: the ends of what
+// is shown and round values between, powers of two apart for whole numbers and 1, 2 or 5 times a
+// power of ten for floats, each at its place.
+TEST(HistogramView, TheAxisHasTheFilesOwnValues) {
+    iv::HistogramView view;
+    view.setWidth(300);
+    const auto texts = [&](const std::shared_ptr<iv::Histogram>& histogram) {
+        view.setHistogram(QVariant::fromValue(std::shared_ptr<const iv::Histogram>(histogram)));
+        QStringList result;
+        for (const iv::AxisLabel& label : view.axisLabels()) {
+            result.append(label.text);
+        }
+        return result.join(QLatin1Char(' '));
+    };
+    EXPECT_EQ(texts(emptyHistogram(256, true)), QStringLiteral("0 64 128 192 255"));
+    EXPECT_NEAR(view.axisLabels()[2].x, 128.0 / 255 * 300, 0.01);
+    EXPECT_EQ(texts(emptyHistogram(65536, true)), QStringLiteral("0 16384 32768 49152 65535"));
+
+    auto floats = emptyHistogram(4096, true);
+    floats->bitsPerBin = 0;
+    floats->low = -0.3;
+    floats->high = 1.5;
+    EXPECT_EQ(texts(floats), QStringLiteral("-0.3 0 0.5 1 1.5"));
+
+    auto part = emptyHistogram(65536, true);
+    part->channels[0][1000] = 10;
+    part->channels[0][4000] = 10;
+    view.setFitRange(true);
+    EXPECT_EQ(texts(part), QStringLiteral("1000 1024 2048 3072 4000"));
+}
+
+// Why: the strips under the histogram say what is stored and how it is shown, which differ with
+// Auto Contrast. Input: an 8-bit histogram shown as it is, then with 64 as black and 191 as white.
+// The truth: alike in every column at first; then the lower strip black up to 64, white from 191,
+// and middle gray halfway, and the upper one as it was.
+TEST(HistogramView, TheStripsShowWhatIsStoredOverHowItIsShown) {
+    QQuickWindow window;
+    window.resize(256, 140);
+    auto* view = new iv::HistogramView(window.contentItem());
+    view->setSize(QSizeF(256, 140));
+    view->setHistogram(QVariant::fromValue(std::shared_ptr<const iv::Histogram>(emptyHistogram(256, true))));
+    window.show();
+    const auto draw = [&] {
+        waitUntil([] { return false; }, 150);
+        return window.grabWindow();
+    };
+    const int upper = static_cast<int>(view->fieldBottom()) + 3;
+    const int lower = static_cast<int>(view->tableBottom()) - 3;
+    const QImage same = draw();
+    ASSERT_FALSE(same.isNull());
+    for (int x = 0; x < 256; ++x) {
+        EXPECT_NEAR(qGray(same.pixel(x, upper)), x, 1) << x;
+        EXPECT_EQ(same.pixel(x, upper), same.pixel(x, lower)) << x;
+    }
+    view->setDisplayLow(64);
+    view->setDisplayHigh(191);
+    const QImage stretched = draw();
+    EXPECT_EQ(qGray(stretched.pixel(60, lower)), 0);
+    EXPECT_NEAR(qGray(stretched.pixel(128, lower)), 128, 3);
+    EXPECT_EQ(qGray(stretched.pixel(195, lower)), 255);
+    EXPECT_NEAR(qGray(stretched.pixel(60, upper)), 60, 1);
+}
+
+// Why: numbers that touch cannot be read, and the ends matter most. Input: labels close together
+// on a strip 100 wide. The truth: the first and the last are written, those that would touch one
+// of them are not, so the ink is only at the two ends.
+TEST(GraphAxis, LeavesOutNumbersThatWouldTouch) {
+    QImage image(100, 20, QImage::Format_RGB32);
+    image.fill(Qt::black);
+    QPainter painter(&image);
+    iv::paintAxisLabels(&painter, QRectF(0, 0, 100, 20), {{0, QStringLiteral("0")}, {4, QStringLiteral("888")}, {96, QStringLiteral("888")}, {100, QStringLiteral("1")}},
+                        QGuiApplication::font(), Qt::white);
+    painter.end();
+    const auto inked = [&](int from, int to) {
+        for (int x = from; x < to; ++x) {
+            for (int y = 0; y < image.height(); ++y) {
+                if (qGray(image.pixel(x, y)) > 60) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    };
+    EXPECT_TRUE(inked(0, 12));
+    EXPECT_TRUE(inked(88, 100));
+    EXPECT_FALSE(inked(14, 86));
 }
 
 TEST(HistogramView, EmptyIsSafe) {

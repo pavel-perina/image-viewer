@@ -123,6 +123,8 @@ edited_image.h
 histogram_view.h
 histogram_view.cpp
 histogram_handle.h
+graph_axis.h
+graph_axis.cpp
 tone_graph_view.h
 tone_graph_view.cpp
 color_lut.h

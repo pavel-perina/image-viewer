@@ -2235,7 +2235,7 @@ TEST(Adjust, ASectionsBoxShowsWhetherItChangesThePicture) {
 
 // Why: the graph must draw the curve where the edit takes each tone, on axes in stops, and end
 // it at white, as the picture is clipped there. Input: the graph of +1 EV on tones of middle
-// gray, drawn 240 by 110. The truth: the curve bright at -4 EV in, -3 out, and nothing bright
+// gray, drawn 240 by 138. The truth: the curve bright at -4 EV in, -3 out, and nothing bright
 // where the unchanged tone would be; flat along white at +0.5 EV in, which +1 EV takes past it;
 // the tones before drawn at the bottom near middle gray.
 TEST(ToneGraphView, DrawsTheCurveWhereTheEditTakesEachTone) {
@@ -2246,9 +2246,9 @@ TEST(ToneGraphView, DrawsTheCurveWhereTheEditTakesEachTone) {
     edit.exposure = 1;
     const auto graph = std::make_shared<const iv::ToneGraph>(iv::toneGraph(tones, edit));
     QQuickWindow window;
-    window.resize(240, 110);
+    window.resize(240, 138);
     auto* view = new iv::ToneGraphView(window.contentItem());
-    view->setSize(QSizeF(240, 110));
+    view->setSize(QSizeF(240, 138));
     view->setGraph(QVariant::fromValue(graph));
     window.show();
     waitUntil([] { return false; }, 150);
@@ -2266,27 +2266,29 @@ TEST(ToneGraphView, DrawsTheCurveWhereTheEditTakesEachTone) {
     EXPECT_GT(brightest(view->xOf(-4), view->yOf(-3)), 180);
     EXPECT_LT(brightest(view->xOf(-4), view->yOf(-4.5)), 120);
     EXPECT_GT(brightest(view->xOf(0.5), view->yOf(0) + 1), 180) << "flat along white";
-    EXPECT_GT(qGray(image.pixel(static_cast<int>(view->xOf(std::log2(0.18))), 108)), 40) << "the tones before";
+    EXPECT_GT(qGray(image.pixel(static_cast<int>(view->xOf(std::log2(0.18))), static_cast<int>(view->fieldBottom()) - 2)), 40) << "the tones before";
 }
 
 // Why: the zone pointed at is drawn as how much of its slider acts on each tone. Input: an
-// empty graph with the zone "shadows", drawn 240 by 110. The truth: lighter than the field
-// halfway up at -5 EV, its centre, and the field itself there at white, where Shadows does not
+// empty graph with the zone "shadows", drawn 240 by 138. The truth: lighter than the field
+// low at -5 EV, its centre, and the field itself there at white, where Shadows does not
 // act.
 TEST(ToneGraphView, DrawsTheZonePointedAt) {
     const auto graph = std::make_shared<const iv::ToneGraph>(iv::toneGraph(iv::StopsHistogram{}, iv::ColorEdit{}));
     QQuickWindow window;
-    window.resize(240, 110);
+    window.resize(240, 138);
     auto* view = new iv::ToneGraphView(window.contentItem());
-    view->setSize(QSizeF(240, 110));
+    view->setSize(QSizeF(240, 138));
     view->setGraph(QVariant::fromValue(graph));
     view->setZone(QStringLiteral("shadows"));
     window.show();
     waitUntil([] { return false; }, 150);
     const QImage image = window.grabWindow();
     ASSERT_FALSE(image.isNull());
-    EXPECT_GT(qGray(image.pixel(static_cast<int>(view->xOf(-5)), 80)), 35);
-    EXPECT_LT(qGray(image.pixel(static_cast<int>(view->xOf(0)) + 3, 80)), 25);
+    // Between two lines of the grid, and under the curve.
+    const int y = static_cast<int>(view->yOf(-7));
+    EXPECT_GT(qGray(image.pixel(static_cast<int>(view->xOf(-5)), y)), 35);
+    EXPECT_LT(qGray(image.pixel(static_cast<int>(view->xOf(0)) + 3, y)), 25);
 }
 
 // Why: the graph is wider than its bins, and putting each bin in one column left every few
@@ -2297,17 +2299,53 @@ TEST(ToneGraphView, EvenTonesLeaveNoEmptyColumns) {
     std::fill(tones.counts.begin(), tones.counts.end(), 100);
     const auto graph = std::make_shared<const iv::ToneGraph>(iv::toneGraph(tones, iv::ColorEdit{}));
     QQuickWindow window;
-    window.resize(280, 110);
+    window.resize(280, 138);
     auto* view = new iv::ToneGraphView(window.contentItem());
-    view->setSize(QSizeF(280, 110));
+    view->setSize(QSizeF(280, 138));
     view->setGraph(QVariant::fromValue(graph));
     window.show();
     waitUntil([] { return false; }, 150);
     const QImage image = window.grabWindow();
     ASSERT_FALSE(image.isNull());
+    const int y = static_cast<int>(view->fieldBottom()) - 3;
     for (int x = 1; x < 279; ++x) {
-        EXPECT_GT(qGray(image.pixel(x, 105)), 40) << x;
+        EXPECT_GT(qGray(image.pixel(x, y)), 40) << x;
     }
+}
+
+// Why: the strips under the graph are read as a table, the gray that goes in over the gray that
+// comes out, so each column must hold the pair the edit makes. Input: the graph of no change and
+// of +1 EV, drawn 240 by 138. The truth: unchanged, both strips are alike in every column; with
+// +1 EV, the lower one at -3 EV is as the upper one at -2 EV; at -0.8 EV it is lighter than the
+// upper one but not white, as the shoulder holds it back, and at +0.5 EV it is white.
+TEST(ToneGraphView, TheStripsPairEachToneWithWhatItBecomes) {
+    QQuickWindow window;
+    window.resize(240, 138);
+    auto* view = new iv::ToneGraphView(window.contentItem());
+    view->setSize(QSizeF(240, 138));
+    window.show();
+    const auto draw = [&](double exposure) {
+        iv::ColorEdit edit;
+        edit.exposure = exposure;
+        view->setGraph(QVariant::fromValue(std::make_shared<const iv::ToneGraph>(iv::toneGraph(iv::StopsHistogram{}, edit))));
+        waitUntil([] { return false; }, 150);
+        return window.grabWindow();
+    };
+    const int upper = static_cast<int>(view->fieldBottom()) + 3;
+    const int lower = static_cast<int>(view->tableBottom()) - 3;
+    const auto grayAt = [&](const QImage& image, double stops, int y) { return qGray(image.pixel(static_cast<int>(view->xOf(stops)), y)); };
+
+    const QImage unchanged = draw(0);
+    ASSERT_FALSE(unchanged.isNull());
+    for (int x = 0; x < 240; ++x) {
+        EXPECT_NEAR(qGray(unchanged.pixel(x, upper)), qGray(unchanged.pixel(x, lower)), 1) << x;
+    }
+    const QImage brighter = draw(1);
+    EXPECT_NEAR(grayAt(brighter, -3, lower), grayAt(brighter, -2, upper), 4);
+    EXPECT_GT(grayAt(brighter, -3, lower), grayAt(brighter, -3, upper) + 20);
+    EXPECT_GT(grayAt(brighter, -0.8, lower), grayAt(brighter, -0.8, upper) + 20);
+    EXPECT_LT(grayAt(brighter, -0.8, lower), 250);
+    EXPECT_GE(grayAt(brighter, 0.5, lower), 253);
 }
 
 // Why: a slider should make about the same change for the same distance everywhere: the

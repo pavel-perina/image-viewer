@@ -58,6 +58,10 @@ class ImageView : public QQuickItem {
     // while the tiles shown stay, so that nothing flashes when they take over.
     Q_PROPERTY(bool preparingAdjustments READ preparingAdjustments WRITE setPreparingAdjustments NOTIFY preparingAdjustmentsChanged)
     Q_PROPERTY(bool autoContrast READ autoContrast WRITE setAutoContrast NOTIFY pageChanged)
+    // The sample values shown as black and as white: the format's range, or the picture's own with
+    // Auto Contrast.
+    Q_PROPERTY(double displayLow READ displayLow NOTIFY pageChanged)
+    Q_PROPERTY(double displayHigh READ displayHigh NOTIFY pageChanged)
     // Auto Contrast for every image that can have it, rather than by its kind; turning it on
     // turns it on for the image shown too.
     Q_PROPERTY(bool keepAutoContrast READ keepAutoContrast WRITE setKeepAutoContrast NOTIFY keepAutoContrastChanged)
@@ -196,6 +200,8 @@ public:
     void setPreparingAdjustments(bool preparing);
     bool autoContrast() const;
     void setAutoContrast(bool enabled);
+    double displayLow() const;
+    double displayHigh() const;
     bool keepAutoContrast() const;
     void setKeepAutoContrast(bool keep);
     QColor backdropFirst() const;

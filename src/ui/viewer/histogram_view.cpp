@@ -1,5 +1,6 @@
 #include "ui/viewer/histogram_view.h"
 
+#include <QFontMetricsF>
 #include <QImage>
 #include <QPainter>
 
@@ -16,6 +17,7 @@ namespace iv {
 namespace {
 
 constexpr QRgb kBackground = qRgb(16, 16, 16);
+constexpr QRgb kGrid = qRgb(44, 44, 44);
 
 // Indexed by which channels cover a pixel: bit 0 red, bit 1 green, bit 2 blue. A gray
 // histogram covers all three. The base colours share one LCH lightness and chroma, and the
@@ -54,6 +56,22 @@ BinRange usedBins(const Histogram& histogram) {
     return {first, last};
 }
 
+// The step between the axis's numbers, for at most four steps across: a power of two for whole
+// numbers, as their ranges are, and 1, 2 or 5 times a power of ten for others.
+double labelStep(double span, bool whole) {
+    const double least = span / 4;
+    if (whole) {
+        return std::max(1.0, std::exp2(std::ceil(std::log2(least))));
+    }
+    const double power = std::pow(10.0, std::floor(std::log10(least)));
+    for (const double factor : {1.0, 2.0, 5.0}) {
+        if (factor * power >= least) {
+            return factor * power;
+        }
+    }
+    return 10 * power;
+}
+
 // Adds up the bins that fall into each column of pixels.
 std::vector<std::uint64_t> toColumns(const std::vector<std::uint64_t>& channel, BinRange bins, int width) {
     std::vector<std::uint64_t> columns(static_cast<std::size_t>(width), 0);
@@ -75,6 +93,10 @@ struct HistogramView::Impl {
     QVariant value;
     bool logScale = false;
     bool fitRange = false;
+    double displayLow = 0;
+    double displayHigh = 255;
+    QFont labelFont;
+    QColor labelColor{150, 150, 150};
 
     BinRange visibleBins() const {
         if (!histogram || histogram->binCount() == 0) {
@@ -88,11 +110,41 @@ struct HistogramView::Impl {
         return histogram->low + (histogram->high - histogram->low) * bin / last;
     }
 
+    QString valueText(double value) const {
+        return histogram->bitsPerBin == 0 ? QString::number(value, 'g', 4) : QString::number(static_cast<qint64>(std::lround(value)));
+    }
+
+    // The numbers from the first to the last value shown, at places from 0 to 1.
+    std::vector<AxisLabel> labels() const {
+        if (!histogram || histogram->binCount() == 0) {
+            return {};
+        }
+        const BinRange bins = visibleBins();
+        const double first = binValue(bins.first);
+        const double last = binValue(bins.last);
+        std::vector<AxisLabel> labels{{0, valueText(first)}};
+        if (last > first) {
+            const double step = labelStep(last - first, histogram->bitsPerBin != 0);
+            for (double i = std::floor(first / step) + 1; i * step < last; ++i) {
+                labels.push_back({(i * step - first) / (last - first), valueText(i * step)});
+            }
+        }
+        labels.push_back({1, valueText(last)});
+        return labels;
+    }
+
     QImage render(int width, int height) const {
         QImage image(width, height, QImage::Format_RGB32);
         image.fill(kBackground);
         if (!histogram || histogram->binCount() == 0) {
             return image;
+        }
+        const std::vector<AxisLabel> marks = labels();
+        for (std::size_t i = 1; i + 1 < marks.size(); ++i) {
+            const int x = std::min(static_cast<int>(marks[i].x * width), width - 1);
+            for (int y = 0; y < height; ++y) {
+                reinterpret_cast<QRgb*>(image.scanLine(y))[x] = kGrid;
+            }
         }
         const BinRange bins = visibleBins();
         const int channelCount = histogram->gray ? 1 : 3;
@@ -146,9 +198,7 @@ struct HistogramView::Impl {
     }
 };
 
-HistogramView::HistogramView(QQuickItem* parent) : QQuickPaintedItem(parent), m_impl(std::make_unique<Impl>()) {
-    setOpaquePainting(true);
-}
+HistogramView::HistogramView(QQuickItem* parent) : QQuickPaintedItem(parent), m_impl(std::make_unique<Impl>()) {}
 
 HistogramView::~HistogramView() = default;
 
@@ -182,28 +232,89 @@ void HistogramView::setFitRange(bool enabled) {
     }
 }
 
+double HistogramView::displayLow() const { return m_impl->displayLow; }
+
+void HistogramView::setDisplayLow(double value) {
+    if (value != m_impl->displayLow) {
+        m_impl->displayLow = value;
+        emit displayChanged();
+        update();
+    }
+}
+
+double HistogramView::displayHigh() const { return m_impl->displayHigh; }
+
+void HistogramView::setDisplayHigh(double value) {
+    if (value != m_impl->displayHigh) {
+        m_impl->displayHigh = value;
+        emit displayChanged();
+        update();
+    }
+}
+
+QFont HistogramView::labelFont() const { return m_impl->labelFont; }
+
+void HistogramView::setLabelFont(const QFont& font) {
+    if (font != m_impl->labelFont) {
+        m_impl->labelFont = font;
+        emit labelsChanged();
+        update();
+    }
+}
+
+QColor HistogramView::labelColor() const { return m_impl->labelColor; }
+
+void HistogramView::setLabelColor(const QColor& color) {
+    if (color != m_impl->labelColor) {
+        m_impl->labelColor = color;
+        emit labelsChanged();
+        update();
+    }
+}
+
+std::vector<AxisLabel> HistogramView::axisLabels() const {
+    std::vector<AxisLabel> labels = m_impl->labels();
+    for (AxisLabel& label : labels) {
+        label.x *= width();
+    }
+    return labels;
+}
+
+double HistogramView::tableBottom() const { return axisTableBottom(height(), m_impl->labelFont); }
+
+double HistogramView::fieldBottom() const { return tableBottom() - kGrayTableHeight; }
+
 QString HistogramView::description() const {
     const auto& histogram = m_impl->histogram;
     if (!histogram || histogram->binCount() == 0) {
         return {};
     }
-    const BinRange bins = m_impl->visibleBins();
-    const bool isFloat = histogram->bitsPerBin == 0;
-    const auto text = [&](int bin) {
-        const double value = m_impl->binValue(bin);
-        return isFloat ? QString::number(value, 'g', 4) : QString::number(static_cast<qint64>(std::lround(value)));
-    };
-    return QStringLiteral("%1 to %2, measured at %3 x %4")
-        .arg(text(bins.first), text(bins.last))
+    return QStringLiteral("Measured at %1 x %2")
         .arg(histogram->measuredSize.width)
         .arg(histogram->measuredSize.height);
 }
 
 void HistogramView::paint(QPainter* painter) {
     const qreal scale = painter->device() ? painter->device()->devicePixelRatioF() : 1.0;
-    const int width = std::max(1, static_cast<int>(std::lround(this->width() * scale)));
-    const int height = std::max(1, static_cast<int>(std::lround(this->height() * scale)));
-    painter->drawImage(QRectF(0, 0, this->width(), this->height()), m_impl->render(width, height));
+    const double field = fieldBottom();
+    const int columns = std::max(1, static_cast<int>(std::lround(width() * scale)));
+    const int rows = std::max(1, static_cast<int>(std::lround(field * scale)));
+    painter->drawImage(QRectF(0, 0, width(), field), m_impl->render(columns, rows));
+
+    const auto& histogram = m_impl->histogram;
+    if (!histogram || histogram->binCount() == 0) {
+        return;
+    }
+    const BinRange bins = m_impl->visibleBins();
+    const double first = m_impl->binValue(bins.first);
+    const double last = m_impl->binValue(bins.last);
+    const auto grayBetween = [&](double black, double white) {
+        return [=](double place) { return white > black ? (std::lerp(first, last, place) - black) / (white - black) : 0.0; };
+    };
+    paintGrayTable(painter, QRectF(0, field, width(), kGrayTableHeight), grayBetween(histogram->low, histogram->high),
+                   grayBetween(m_impl->displayLow, m_impl->displayHigh));
+    paintAxisLabels(painter, QRectF(0, tableBottom() + 1, width(), height() - tableBottom() - 1), axisLabels(), m_impl->labelFont,
+                    m_impl->labelColor);
 }
 
 }  // namespace iv

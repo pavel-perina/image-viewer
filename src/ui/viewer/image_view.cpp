@@ -1447,6 +1447,8 @@ void ImageView::setPreparingAdjustments(bool preparing) {
 
 bool ImageView::autoContrast() const { return m_impl->autoContrast; }
 void ImageView::setAutoContrast(bool enabled) { m_impl->setAutoContrast(enabled); }
+double ImageView::displayLow() const { return m_impl->displayRange.low; }
+double ImageView::displayHigh() const { return m_impl->displayRange.high; }
 bool ImageView::keepAutoContrast() const { return m_impl->keepAutoContrast; }
 
 void ImageView::setKeepAutoContrast(bool keep) {

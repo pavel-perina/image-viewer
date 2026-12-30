@@ -90,7 +90,9 @@ picture is taken as having and correct that to neutral (`core/color/white_balanc
   only when the picture, its white balance or the norm changes, and then moved along the curve, so it
   follows a slider at once. Each 8- or 16-bit value is spread over the tones it stands for, as whole
   counts drew a comb in the shadows. While a zone's slider is pointed at or held, the graph shades
-  how much of it acts on each tone.
+  how much of it acts on each tone. Under it lie two strips that touch, the gray in over the gray out,
+  so each column is one row of a lookup table and no change looks like one gradient; then the input's
+  numbers in EV. The output's grid has no numbers, as they crowded the curve.
 
 ## Local tone and Clarity
 
