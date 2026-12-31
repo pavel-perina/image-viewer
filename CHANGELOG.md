@@ -21,6 +21,7 @@ code are left to the git history.
 
 * The histogram and the graph of exposure and tone have numbers, and under them two strips of gray: what
   goes in, over what comes out.
+* The histogram's blue looks blue.
 * The probe gives OKLCH too, as CSS writes it.
 * Clarity, Area contrast and Haze follow their sliders about three times faster on large photos.
 
